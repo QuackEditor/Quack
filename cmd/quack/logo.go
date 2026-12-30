@@ -48,6 +48,21 @@ func scaleIcon(src image.Image, size int) *image.NRGBA {
 
 func appIcon(size int) *image.NRGBA { return scaleIcon(windowArt(), size) }
 
+func (p *painter) prepareIcons(factor scale, welcome bool) <-chan *image.NRGBA {
+	ready := make(chan *image.NRGBA, 1)
+	go func() {
+		icon := appIcon(128)
+		if welcome {
+			p.welcomeImage(factor.px(logoSize[iconStartDuck]))
+		}
+		// Reserve a quarter of the atlas for the first batch of uploads.
+		// The GL thread releases the scratch space on the first flush.
+		p.staging = make([]byte, 0, 256*1024)
+		ready <- icon
+	}()
+	return ready
+}
+
 // Keep only the displayed pixels. The light-theme shadow and the color
 // tiles use the same scaled image, including after an atlas reset.
 func (p *painter) welcomeImage(size int) *image.NRGBA {

@@ -379,3 +379,52 @@ func TestProjectSearchTiming(t *testing.T) {
 		t.Logf("query=%s hits=%d first_ms=%.3f done_ms=%.3f", q, count, ms(first), ms(time.Since(start)))
 	}
 }
+
+// Exercise both shaders on one GL context. Simulate a first browser frame
+// arriving after idle cleanup to check that it schedules cleanup again.
+func TestGPUWebProgram(t *testing.T) {
+	if os.Getenv("QUACK_BENCH") == "" {
+		t.Skip("set QUACK_BENCH to run with OpenGL")
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	s, err := openSession(t.TempDir())
+	must(t, err)
+	defer s.close()
+	a, err := newApp(s, "", false, false)
+	must(t, err)
+	w := a.win
+	defer w.close()
+	defer a.textRuns.close()
+	a.render()
+	editor := w.program
+	if editor == 0 || w.webProgram {
+		t.Fatal("expected the editor-only program at launch")
+	}
+	w.compiler.done = true
+	w.lastFade = .5
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 1), out: make(chan string, 2)}
+	p := &webPane{id: 2, area: box{w: 32, h: 32}, viewport: webViewport{w: 32, h: 32}, extension: &extensionWeb{}}
+	defer p.release()
+	a.web = webViews{client: c, state: "ready", live: map[int]*webPane{2: p}}
+	frame := webEvent{line: "frame 2 32 32", pixels: make([]byte, 2*webCapacity)}
+	c.in <- frame
+	a.pollWeb()
+	if !a.paint || !w.webProgram || w.program == editor || w.compiler.done || w.lastFade != 0 || p.texture == 0 {
+		t.Fatal("first WebView did not install a fresh program and invalidate the batch", a.web.detail)
+	}
+	for i, loc := range w.webThumbLoc {
+		if loc < 0 {
+			t.Fatal("missing scrollbar uniform", i)
+		}
+	}
+	a.render()
+	program := w.program
+	c.in <- frame
+	a.pollWeb()
+	if w.program != program || a.paint || !a.web.repaint {
+		t.Fatal("subsequent frame rebuilt the program or the batch")
+	}
+}

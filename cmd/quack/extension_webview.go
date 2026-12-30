@@ -39,8 +39,10 @@ func (a *app) saveWebViews(w *world) {
 	if len(pending) == 0 && len(a.web.live) == 0 {
 		return
 	}
-	if n := len(pending); n > 0 && pending[n-1].slot == webSide {
+	if a.pendingWebSide() {
+		n := len(pending)
 		side := pending[n-1]
+		side.Width = a.web.requested
 		w.WebSide = &side
 		pending = pending[:n-1]
 	}
@@ -73,12 +75,21 @@ func (a *app) saveWebViews(w *world) {
 	w.WebTabs = append(w.WebTabs, pending...)
 }
 
+// Sidebars are always queued after the tabs, even as replies arrive out of order.
+func (a *app) pendingWebSide() bool {
+	pending := a.extensions.reopen
+	return len(pending) > 0 && pending[len(pending)-1].slot == webSide
+}
+
 func (a *app) queueWebViews(w *world) {
 	tabs := slices.Clone(w.WebTabs)
 	if len(tabs) == 0 && w.WebTab != nil {
 		tabs = append(tabs, *w.WebTab)
 	}
 	if w.WebSide != nil {
+		// Use the final column width for wrapping and terminal sizing from
+		// the first layout. A resize during activation takes precedence.
+		a.web.requested = w.WebSide.Width
 		tabs = append(tabs, *w.WebSide)
 		tabs[len(tabs)-1].slot = webSide
 	}
@@ -90,8 +101,11 @@ func (a *app) queueWebViews(w *world) {
 
 // Remove a request that won't insert a tab. Later positions no longer
 // need to leave room for it.
-func (x *extensionStore) dropWebView(i int) {
-	if x.reopen[i].slot == webTab {
+func (a *app) dropWebView(i int) {
+	x := &a.extensions
+	if x.reopen[i].slot == webSide {
+		a.paint = true // release the reserved column
+	} else {
 		for j := i + 1; j < len(x.reopen); j++ {
 			if x.reopen[j].slot == webTab {
 				x.reopen[j].Index--
@@ -104,6 +118,25 @@ func (x *extensionStore) dropWebView(i int) {
 // Ask for fresh packaged pages without repeating the commands that opened
 // them. Responses can arrive in any order, even within one extension.
 func (a *app) reopenWebViews() {
+	a.reopenFrom(&a.extensions.extensionScan)
+}
+
+// The loader may already have the manifests before the first frame.
+// Queue approved pages now, leaving theme and command updates for pollExtensions.
+func (a *app) preloadWebViews() {
+	x := &a.extensions
+	if len(x.reopen) == 0 {
+		return
+	}
+	select {
+	case scan := <-x.scanning:
+		x.scanning <- scan
+		a.reopenFrom(&scan)
+	default:
+	}
+}
+
+func (a *app) reopenFrom(scan *extensionScan) {
 	x := &a.extensions
 	// Limit concurrent requests for packaged HTML. Each completion
 	// calls back here to start the next page.
@@ -113,14 +146,14 @@ func (a *app) reopenWebViews() {
 			i++
 			continue
 		}
-		ext := x.byID(s.Extension)
+		ext := scan.byID(s.Extension)
 		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webHelper() == "" {
-			x.dropWebView(i)
+			a.dropWebView(i)
 			continue
 		}
 		spec, ok := ext.WebViews[s.View]
 		if !ok {
-			x.dropWebView(i)
+			a.dropWebView(i)
 			continue
 		}
 		q := extbridge.Run{View: s.View, Action: "reopen", Location: "tab"}
@@ -129,10 +162,14 @@ func (a *app) reopenWebViews() {
 		}
 		s.run = a.launchExtension(ext, spec.Title, extbridge.WebMessage, q)
 		if s.run == 0 {
-			x.dropWebView(i)
+			a.dropWebView(i)
 			continue
 		}
 		x.runs[s.run].reopen = true
+		// Start the browser alongside the approved extension's HTML request.
+		if a.win != nil && a.web.client == nil {
+			a.web.start()
+		}
 		i++
 	}
 }
@@ -144,7 +181,7 @@ func (a *app) claimWeb(slot int, w *extensionWeb) {
 	for i := len(x.reopen) - 1; i >= 0; i-- {
 		s := x.reopen[i]
 		if slot == webSide && s.slot == webSide || s.Extension == w.owner.ID && s.View == w.name {
-			x.dropWebView(i)
+			a.dropWebView(i)
 		}
 	}
 }
@@ -355,8 +392,6 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				p := a.createWeb(slot, w)
 				if slot == webTab {
 					a.restoreWebTab(s, p, i)
-				} else {
-					a.web.requested = s.Width
 				}
 				a.paint = true
 				c.reply(m.ID, p.id, nil)

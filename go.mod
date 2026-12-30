@@ -36,4 +36,4 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 )
 
-replace browser => github.com/stagas/ombrine v0.0.0-20261229225804-6fdbcd127e56
+replace browser => github.com/QuackEditor/ombrine-webview v0.0.0-20261230145207-a7f2fef3aca3

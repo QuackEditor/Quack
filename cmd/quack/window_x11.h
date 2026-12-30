@@ -534,6 +534,14 @@ static QuackX11 *installX11(SDL_Window *window) {
     return s;
 }
 
+// Start the window manager's work while the GL thread prepares shaders.
+// SDL_ShowWindow will check the map state, pump configure/focus events and
+// apply pending window state before we use the drawable size.
+static void beginShowX11(QuackX11 *s) {
+    XMapRaised(s->display, s->window);
+    XFlush(s->display);
+}
+
 static void removeX11(QuackX11 *s) {
     if (!s) return;
     endResizeX11(s);
@@ -550,5 +558,6 @@ static void resizeFrameX11(QuackX11 *s, int w, int h) {}
 static void endResizeX11(QuackX11 *s) {}
 static void beginProjectX11(QuackX11 *s) {}
 static void swapX11(QuackX11 *s, SDL_Window *win) {}
+static void beginShowX11(QuackX11 *s) {}
 static void removeX11(QuackX11 *s) {}
 #endif

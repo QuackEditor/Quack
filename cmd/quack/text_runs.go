@@ -185,6 +185,10 @@ type fallbackFont struct {
 	px   int
 }
 
+func fallbackPath(r rune) string {
+	return matchFont("sans-serif:charset=" + strconv.FormatInt(int64(r), 16))
+}
+
 // Query the installed fonts only on a miss, at most once per Unicode block
 // and size. Try already opened faces first, especially for large CJK ranges.
 func (r *textRuns) fallbackMask(text string, width, px int) (*image.Alpha, int) {
@@ -207,7 +211,7 @@ func (r *textRuns) fallbackMask(text string, width, px int) (*image.Alpha, int) 
 	r.triedBlocks[key] = true
 	paths := nativeFallbackPaths()
 	if paths == nil {
-		paths = []string{matchFont("sans-serif:charset=" + strconv.FormatInt(int64(first), 16))}
+		paths = []string{fallbackPath(first)}
 	}
 	for _, path := range paths {
 		known := false

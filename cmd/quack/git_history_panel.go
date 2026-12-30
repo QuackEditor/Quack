@@ -1,6 +1,10 @@
 package main
 
-import "math"
+import (
+	"context"
+	"math"
+	"time"
+)
 
 // The branch panel keeps the commit graph and the Git controls below the
 // file tree. Only the branch name and its command change the preference, so
@@ -217,6 +221,35 @@ func (a *app) closeGraph() {
 		a.graph = nil
 		a.sideMotion = wheelMotion{}
 	}
+}
+
+// Start the saved panel alongside window creation. Refs need only the
+// project path. The walk uses the same HEAD as the first status snapshot.
+// Neither worker needs the UI thread to advance to the first batch.
+func (a *app) preloadGraph() {
+	w := a.World
+	if a.remote != nil || a.root == "" || !a.prefs.GraphPanel || a.LeftSidebarHidden ||
+		w == nil || w.Graph == nil || w.Changes != nil || w.History != nil {
+		return
+	}
+	root := a.root
+	h, ctx, count := newHistoryWalk("")
+	statusCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	result := make(chan gitStatus, 1)
+	a.git.started, a.git.cancel, a.git.result, a.git.preload = time.Now(), cancel, result, h
+	go func() {
+		h.source.refs, h.source.err = historyRefs(ctx, root)
+		close(h.source.ready)
+	}()
+	go func() {
+		status := readGitStatus(statusCtx, root, gitStatus{})
+		cancel()
+		h.head, h.branch = status.head, status.branch
+		result <- status
+		if status.branch != "" {
+			h.walk(ctx, root, "", nil, count)
+		}
+	}()
 }
 
 // Load the graph when the panel first needs it. While something else covers

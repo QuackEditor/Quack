@@ -749,6 +749,11 @@ func (a *app) render() {
 		a.fonts()
 	}
 	a.layoutSidebars()
+	// The dock now has its final grid. Start visible shells while the
+	// editor builds its draw list. Background tabs wait for the usual tick.
+	if a.termVisible() && a.term.restoring && a.term.resumeThrough == 0 && a.settings == nil && !a.terminalPlacementPending() {
+		a.openSavedTerminals(true)
+	}
 	a.layoutWeb()
 	a.bindEditor()
 	a.syncFind()

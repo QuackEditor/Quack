@@ -111,6 +111,7 @@ func readMono(path string) *opentype.Font {
 type systemFonts struct {
 	mono, sans, strong *opentype.Font // strong is nil when no bold file exists
 	path, sansPath     string         // sansPath is empty for the default
+	uiFile, boldFile   string         // resolved even for the default
 }
 
 func loadFonts(selected string, paths ...string) (systemFonts, error) {
@@ -118,11 +119,15 @@ func loadFonts(selected string, paths ...string) (systemFonts, error) {
 	if mono == nil {
 		return systemFonts{path: path}, errors.New("install a monospace font such as DejaVu Sans Mono or set QUACK_FONT to a monospace TTF file")
 	}
+	f := systemFonts{mono: mono, path: path}
 	if sans := readFont(selected); sans != nil {
-		return systemFonts{mono, sans, readFont(boldPath(sans, selected)), path, selected}, nil
+		f.sans, f.sansPath, f.uiFile = sans, selected, selected
+		f.boldFile = boldPath(sans, selected)
+		f.strong = readFont(f.boldFile)
+	} else {
+		f.defaultInterface()
 	}
-	sans, strong := interfaceFonts(mono)
-	return systemFonts{mono, sans, strong, path, ""}, nil
+	return f, nil
 }
 
 func codeFont(paths []string) (*opentype.Font, string) {
@@ -137,15 +142,18 @@ func codeFont(paths []string) (*opentype.Font, string) {
 
 // The interface uses DejaVu Sans where it is installed, then the system's
 // sans-serif font, then the code font.
-func interfaceFonts(mono *opentype.Font) (sans, strong *opentype.Font) {
-	if sans = readFont(dejavuSansPath); sans != nil {
-		strong = readFont(dejavuBoldPath)
-	} else if sans = readFont(matchFont("sans-serif")); sans != nil {
-		strong = readFont(matchFont("sans-serif:weight=semibold"))
-	} else {
-		sans = mono
+func (f *systemFonts) defaultInterface() {
+	f.sansPath = ""
+	f.uiFile, f.boldFile = dejavuSansPath, dejavuBoldPath
+	if f.sans = readFont(f.uiFile); f.sans == nil {
+		f.uiFile = matchFont("sans-serif")
+		if f.sans = readFont(f.uiFile); f.sans != nil {
+			f.boldFile = matchFont("sans-serif:weight=semibold")
+		} else {
+			f.sans, f.uiFile, f.boldFile = f.mono, f.path, ""
+		}
 	}
-	return sans, strong
+	f.strong = readFont(f.boldFile)
 }
 
 // Find the bold file that belongs to a chosen interface font.

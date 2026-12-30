@@ -11,6 +11,9 @@ if [ "$(cmake -E sha256sum "$work/SDL.tar.gz" | cut -d ' ' -f1)" != "$digest" ];
     exit 1
 fi
 tar xf "$work/SDL.tar.gz" -C "$work"
+if [ "$(uname -s)" = Linux ]; then
+    patch -d "$work/SDL-release-$version" -p1 < "$(dirname "$0")/sdl3-x11.patch"
+fi
 if [ "$(uname -s)" = NetBSD ]; then
     # The NetBSD 11 binary package disables OpenGL. Use GLX from the X sets.
     set -- -DCMAKE_MAKE_PROGRAM=/usr/pkg/bin/gmake -DCMAKE_PREFIX_PATH=/usr/X11R7 \

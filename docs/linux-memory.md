@@ -32,7 +32,7 @@ Cleanup only runs after the first frame and a quiet interval. Across 30 interlea
 
 Each figure is the median of three launches per build, comparing `7041950` with `81746d0`. Both used fresh profiles, X11, Mesa and 1.70× scale. The project window was 2021 × 1191 and the welcome window was 1460 × 1053.
 
-After three seconds without input or explicit wakeups, [the window event loop](../cmd/quack/native.go) releases the shader compiler on the GL thread if the driver supports it. Cleanup runs once per context, only on an idle timeout of at least 100 ms. It uses the existing SDL wait. On glibc, a worker calls `malloc_trim(0)` to return free pages. The project’s native heap fell from 12.29 to 3.86 MiB. The driver decides how much memory it can release.
+After three seconds without input or explicit wakeups, [the window event loop](../cmd/quack/native.go) releases the shader compiler on the GL thread if the driver supports it. Cleanup runs on an idle timeout of at least 100 ms. The first WebView frame loads the editor shader with browser support and schedules another cleanup if the compiler was already released. It uses the existing SDL wait. On glibc, a worker calls `malloc_trim(0)` to return free pages. The project’s native heap fell from 12.29 to 3.86 MiB. The driver decides how much memory it can release.
 
 The [welcome logo](../cmd/quack/logo.go) now uses a 512 × 512 export of the same SVG. The atlas can display up to 511 pixels. The shadow and color layers share one scaled image, which the editor drops when opening a project. Before compiler cleanup, welcome RSS at the first half-second sample fell from 105.56 to 98.93 MiB.
 

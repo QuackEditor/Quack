@@ -375,10 +375,14 @@ type gitTracker struct {
 	started   time.Time
 	next      time.Time
 	result    chan gitStatus
+	preload   *gitHistory // owned by the worker until result arrives
 	cancel    context.CancelFunc
 }
 
 func (g *gitTracker) stop() {
+	if g.preload != nil {
+		g.preload.cancel()
+	}
 	if g.cancel != nil {
 		g.cancel()
 	}
@@ -397,6 +401,17 @@ func (a *app) pollGit(now time.Time) {
 				g.cancel()
 			}
 			g.cancel, g.result = nil, nil
+			if h := g.preload; h != nil {
+				g.preload = nil
+				if g.requested || status.branch == "" || !a.prefs.GraphPanel || a.LeftSidebarHidden || a.panelHistory() != nil {
+					h.cancel()
+				} else {
+					a.graph = h
+					if r := a.returning; r != nil && r.Graph != nil {
+						h.keep, h.restore, h.col = r.Graph.Selected, r.Graph.Row, r.Graph.Col
+					}
+				}
+			}
 			if !g.requested {
 				if g.digest != status.digest {
 					if g.head != status.head || g.branch != status.branch {

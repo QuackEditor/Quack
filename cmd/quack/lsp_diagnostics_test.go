@@ -254,3 +254,28 @@ func TestWrappedDiagnosticAtLineEnd(t *testing.T) {
 		t.Fatal("missed the final diagnostic cell", s, a.mx)
 	}
 }
+
+func TestInitialDiagnosticSync(t *testing.T) {
+	a := scrollApp()
+	a.current().Name = "demo.ts"
+	a.prefs.EnableLSP = true
+	c := a.languageClient()
+	defer a.stopLSP()
+	var requests bytes.Buffer
+	c.input = json.NewEncoder(&requests)
+	c.replies = make(chan lspbridge.Reply, 1)
+	c.replies <- lspbridge.Reply{}
+	now := time.Now()
+	a.syncDiagnostics(now, 0)
+	d := &c.diagnostics
+	if d.pending == nil || !d.due.IsZero() {
+		t.Fatal("initial sync waited for typing")
+	}
+	for range d.pending {
+	}
+	a.doc().version++
+	a.tickDiagnostics(now)
+	if !d.due.Equal(now.Add(diagnosticDelay)) {
+		t.Fatal("editing lost its debounce")
+	}
+}

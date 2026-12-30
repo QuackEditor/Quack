@@ -780,3 +780,60 @@ func TestGraphPanelContentResize(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphPanelPreload(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	a.git = gitTracker{}
+	a.prefs.GraphPanel = true
+	want, err := gitRun(t.Context(), a.root, "", "rev-parse", "HEAD~1")
+	must(t, err)
+	a.World = &world{Graph: &savedHistory{Selected: want, Col: 3}}
+	a.returning = &worldReturn{world: a.World}
+	a.LeftSidebarHidden = true
+	a.preloadGraph()
+	if a.git.result != nil {
+		t.Fatal("started Git for hidden sidebar")
+	}
+	a.LeftSidebarHidden = false
+	a.preloadGraph()
+	h := a.git.preload
+	if h == nil || a.graph != nil {
+		t.Fatal("expected private graph walk before status handoff")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(a.git.result) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("no startup status")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.pollGit(time.Now())
+	if a.graph != h || a.git.preload != nil || h.head != a.git.head || h.branch != a.git.branch || h.refresh {
+		t.Fatal("did not adopt startup snapshot")
+	}
+	for !a.readHistory(h) {
+		if time.Now().After(deadline) {
+			t.Fatal("startup needed an event loop to start the walk")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.pollWorld()
+	a.pollHistory()
+	if a.graph != h || len(h.rows) != 2 || h.selected < 0 || h.rows[h.selected].id != want || h.col != 3 {
+		t.Fatal("lost preloaded rows or saved selection", len(h.rows), h.selected, h.col, h.err)
+	}
+}
+
+func TestGraphPanelPreloadSuperseded(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	a.git = gitTracker{}
+	a.prefs.GraphPanel = true
+	a.World = &world{Graph: &savedHistory{}}
+	a.preloadGraph()
+	old := a.git.preload
+	a.git.requested = true
+	waitGraph(t, a)
+	if old == nil || a.graph == nil || a.graph == old || a.git.preload != nil {
+		t.Fatal("startup graph survived a newer status request")
+	}
+}

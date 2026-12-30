@@ -107,6 +107,27 @@ func TestSidebarDividerHighlight(t *testing.T) {
 	check(false)
 }
 
+func TestSearchKeepsFocusOnSplitterPress(t *testing.T) {
+	for _, quick := range []bool{false, true} {
+		a := scrollApp()
+		a.Tabs = nil
+		a.focus, a.quick = "search", quick
+		a.search.set("query")
+		a.search.anchor = a.search.at
+		e := event{kind: evDown, button: 1, x: a.Width - 1, y: 20}
+		a.mouse(e)
+		if a.drag != "split" || a.focus != "search" {
+			t.Fatal("splitter took search focus", a.drag, a.focus)
+		}
+		e.kind = evUp
+		a.mouse(e)
+		a.typed("x")
+		if a.search.text != "queryx" || a.quick != quick {
+			t.Fatal("search did not receive typing after release", a.search.text)
+		}
+	}
+}
+
 func TestSearchBlursOnOutsidePress(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -114,7 +135,6 @@ func TestSearchBlursOnOutsidePress(t *testing.T) {
 	}{
 		{"empty sidebar", 70, bar + 90},
 		{"empty editor", 430, bar + 50},
-		{"splitter", 199, 20},
 		{"logo", 20, 20},
 		{"empty tab strip", 430, 20},
 		{"status bar", 430, bar + 145},

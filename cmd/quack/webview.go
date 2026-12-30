@@ -411,7 +411,7 @@ func (a *app) layoutWeb() {
 					v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", size.w, size.h, size.zoom))
 					if !p.opened {
 						p.opened = true
-						v.send(p.id, "html "+p.extension.html)
+						v.send(p.id, "html "+p.extension.html+" "+a.webThemePacket(p.extension))
 					}
 				}
 			} else if old.w > 0 && p.opened {

@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -202,6 +204,7 @@ func TestWebViewPanes(t *testing.T) {
 	open(webTab, "Tab")
 	open(webTab, "Tab")
 	open(webSide, "Side")
+	a.palette = &themes[1]
 	a.reserveWebSide()
 	a.layoutWeb()
 	a.resolvePageTabs()
@@ -235,6 +238,20 @@ func TestWebViewPanes(t *testing.T) {
 	for _, want := range []string{tabID + " hide", sideID + " text cHJvbXB0Cg==", sideID + " key Enter 2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q", want)
+		}
+	}
+	for _, id := range []string{tabID, sideID} {
+		prefix := id + " html dGVzdA== "
+		i := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, prefix) })
+		if i < 0 {
+			t.Fatal("missing startup theme", id)
+		}
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(lines[i], prefix))
+		must(t, err)
+		var packet struct{ Theme map[string]string }
+		must(t, json.Unmarshal(raw, &packet))
+		if packet.Theme["background"] != fmt.Sprintf("#%06x", uint32(a.bg)&0xffffff) || packet.Theme["size"] == "" {
+			t.Fatal("wrong startup theme", packet)
 		}
 	}
 	a.closeWeb(a.web.panes[webSide])

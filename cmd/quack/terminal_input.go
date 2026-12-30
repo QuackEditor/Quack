@@ -200,6 +200,7 @@ func (a *app) terminalMouse(e event) bool {
 		t.current.active = p
 		a.paint = true
 		if e.x >= b.x+b.w-scrollW && s.limit() > 0 {
+			a.dragButton = e.button
 			a.startDrag(s, e.y, "problemScroll")
 			return true
 		}

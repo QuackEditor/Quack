@@ -121,3 +121,21 @@ func TestTerminalTabClose(t *testing.T) {
 		t.Fatal("last tab did not stop helper")
 	}
 }
+
+func TestTerminalScrollbarRelease(t *testing.T) {
+	a := problemsApp(t)
+	p := &termPane{area: box{300, 450, 600, 200}, cols: 70, rows: 10, history: 1000}
+	tab := &termTab{panes: []*termPane{p}, active: p}
+	a.term = &terminalPanel{tabs: []*termTab{tab}, current: tab, visible: true}
+	s := a.termScroll(p)
+	top, h := s.thumbAt(0)
+	e := event{kind: evDown, x: 898, y: top + h/2, button: 1}
+	if !a.terminalMouse(e) || a.drag != "problemScroll" || a.dragButton != 1 {
+		t.Fatal("scrollbar did not capture the initiating button", a.drag, a.dragButton)
+	}
+	e.kind = evUp
+	a.mouse(e)
+	if a.drag != "" {
+		t.Fatal("scrollbar kept capturing tab clicks", a.drag)
+	}
+}

@@ -582,7 +582,7 @@ func (a *app) panelVisible(id barButton) bool {
 	case bottomPanelButton:
 		return a.problemsHeight() > 0
 	case rightPanelButton:
-		return !a.RightSidebarHidden && (a.web.panes[webSide] != nil || a.EmptyRightSidebar)
+		return !a.RightSidebarHidden && (a.web.panes[webSide] != nil || a.EmptyRightSidebar || a.pendingWebSide())
 	}
 	return false
 }
@@ -604,7 +604,7 @@ func (a *app) togglePanel(id barButton) {
 			a.showProblemsPanel()
 		}
 	case rightPanelButton:
-		if a.web.panes[webSide] == nil {
+		if a.web.panes[webSide] == nil && !a.pendingWebSide() {
 			a.EmptyRightSidebar = !visible
 			a.RightSidebarHidden = false
 		} else {

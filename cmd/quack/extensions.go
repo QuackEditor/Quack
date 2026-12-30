@@ -1540,7 +1540,7 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 	if r.reopen {
 		for i, s := range a.extensions.reopen {
 			if s.run == id {
-				a.extensions.dropWebView(i)
+				a.dropWebView(i)
 				break
 			}
 		}

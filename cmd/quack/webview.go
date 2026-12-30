@@ -176,7 +176,11 @@ func (a *app) closeWeb(p *webPane) {
 		}
 	}
 	if len(v.live) == 0 {
+		width := v.requested
 		v.stop()
+		if a.pendingWebSide() {
+			v.requested = width
+		}
 	}
 	a.paint = true
 }
@@ -475,9 +479,15 @@ func (a *app) drawWebSide() {
 	if a.web.panes[webSide] == nil {
 		a.fillBox(b, a.pane)
 		h := a.beginPanelHeader(b)
-		a.note(b.x+12, h.mid+4, a.fitName(&a.small, "Choose command…", max(0, b.w-panelHeaderHeight-18)), a.fg)
+		label := "Choose command…"
+		if a.pendingWebSide() {
+			label = "Opening…"
+		}
+		a.note(b.x+12, h.mid+4, a.fitName(&a.small, label, max(0, b.w-panelHeaderHeight-18)), a.fg)
 		h.finishWithClose()
-		a.drawSidebarCommands(a.sidebarCommandLayout(b))
+		if !a.pendingWebSide() {
+			a.drawSidebarCommands(a.sidebarCommandLayout(b))
+		}
 	} else {
 		a.drawWeb(webSide)
 	}
@@ -566,7 +576,7 @@ func (a *app) rightSidebarLayout() box {
 
 func (a *app) sidebarCommandLayout(b box) commandLayout {
 	n := len(a.extensions.sidebarCommands)
-	if a.remote != nil {
+	if a.remote != nil || a.pendingWebSide() {
 		n = 0
 	}
 	list := box{b.x + 6, b.y + webBar, b.w - 12, max(0, b.h-webBar)}

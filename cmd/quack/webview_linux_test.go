@@ -446,6 +446,11 @@ func TestWorldWebSide(t *testing.T) {
 		if x.client != nil || b.captureWorld().WebSide == nil {
 			t.Fatal("expected a pending sidebar before discovery")
 		}
+		b.w, b.Width = 1400, 250
+		b.reserveWebSide()
+		if b.w != 988 || b.web.width != 412 || b.web.client != nil {
+			t.Fatal("wrong layout before discovery", b.w, b.web.width)
+		}
 		c := newExtensionClient()
 		x.client, x.runs = c, make(map[uint64]*extensionRun)
 		b.scanExtensions()
@@ -453,10 +458,21 @@ func TestWorldWebSide(t *testing.T) {
 		if s := b.captureWorld().WebSide; s == nil || s.Width != 412 {
 			t.Fatal("lost the sidebar during activation", s)
 		}
+		if file != "" {
+			b.web.requested = 375
+			if s := b.captureWorld().WebSide; s == nil || s.Width != 375 {
+				t.Fatal("lost resize while waiting for the extension", s)
+			}
+		}
+		b.w = 1400
+		b.reserveWebSide()
+		before := b.w
 		b.focus = "code"
 		answerWebSideReopen(t, b)
-		if b.web.requested != 412 {
-			t.Fatal("lost the saved sidebar width", b.web.requested)
+		b.w = 1400
+		b.reserveWebSide()
+		if b.w != before || b.web.width != 1400-before {
+			t.Fatal("sidebar changed editor width when the page arrived", before, b.w)
 		}
 		b.closeWeb(b.web.panes[webSide])
 		if b.captureWorld().WebSide != nil {
@@ -1036,4 +1052,32 @@ func TestWebViewFontFiles(t *testing.T) {
 	if !filepath.IsAbs(files.Mono) || filepath.Base(files.Mono) != "relative path.ttf" {
 		t.Fatal(files)
 	}
+}
+
+func TestWebViewPendingSidebar(t *testing.T) {
+	a := scrollApp()
+	a.Width = 250
+	a.RightSidebarHidden = true
+	a.queueWebViews(&world{WebSide: &savedWebView{Extension: "missing", View: "chat", Width: 410}})
+	check := func(want int) {
+		t.Helper()
+		a.w = 1400
+		a.reserveWebSide()
+		if a.web.width != want || a.w != 1400-want || a.EmptyRightSidebar {
+			t.Fatal(a.web.width, a.w, a.EmptyRightSidebar)
+		}
+	}
+	check(0)
+	a.togglePanel(rightPanelButton)
+	check(410)
+	a.togglePanel(rightPanelButton)
+	check(0)
+	a.togglePanel(rightPanelButton)
+	check(410)
+	a.paint = false
+	a.reopenWebViews()
+	if !a.paint || a.pendingWebSide() {
+		t.Fatal("missing extension left its column reserved")
+	}
+	check(0)
 }

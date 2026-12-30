@@ -24,7 +24,7 @@ const (
 
 // TypeScriptCommand keeps approval and startup in sync for the native compiler.
 func TypeScriptCommand(root string, lookup toolpath.Lookup) string {
-	// A selected tsc speaks the native protocol. Never probe node_modules.
+	// Only the editor offers project launchers. The helper uses the selected path.
 	base := strings.ToLower(filepath.Base(lookup.Override))
 	if base == "tsc" || base == "tsc.exe" {
 		return "tsc"

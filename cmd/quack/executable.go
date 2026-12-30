@@ -52,6 +52,13 @@ func (r toolRequest) extensionID() string {
 	return r.ext.ID
 }
 
+func (r toolRequest) settingsID() string {
+	if r.group() != "" {
+		return "lsp:" + r.group()
+	}
+	return r.extensionID()
+}
+
 func (r toolRequest) key() string { return r.extensionID() + " " + r.scope + " " + r.name }
 
 func (r toolRequest) grant(loc toolpath.Location) toolGrant {
@@ -88,7 +95,7 @@ func (r toolRequest) authorized() (string, error) {
 		return "", extbridge.Errorf(extbridge.NotFound, err.Error())
 	}
 	if loc != r.approved {
-		return "", extbridge.Errorf(extbridge.PermissionDenied, "Review "+r.name+" in Extensions settings")
+		return "", extbridge.Errorf(extbridge.PermissionDenied, "Review "+r.name+" in Project tools")
 	}
 	return loc.Path, nil
 }
@@ -141,12 +148,12 @@ func (a *app) toolWork(work func() func(), cancel func()) {
 func (a *app) reviewTool(r toolRequest, done func(bool)) {
 	cancel := func() { done(false) }
 	a.toolWork(func() func() {
-		loc, err := r.resolve()
-		return func() { a.askTool(r, loc, err, done) }
+		loc, local, err := r.discover(r.group() != "")
+		return func() { a.askTool(r, loc, local, err, done) }
 	}, cancel)
 }
 
-func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func(bool)) {
+func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Location, err error, done func(bool)) {
 	valid := func() bool {
 		if a.remote != nil || a.root != r.root {
 			return false
@@ -162,7 +169,7 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func
 		deny()
 		return
 	}
-	if err == nil && a.tool(r.ext, r.name, r.scope).approved == loc {
+	if len(local) == 0 && err == nil && a.tool(r.ext, r.name, r.scope).approved == loc {
 		done(true)
 		return
 	}
@@ -172,18 +179,15 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func
 	}
 	list := []menuAction{choice(iconClose, "Deny", deny)}
 	label := r.name
+	if r.ext == nil && r.scope == "typescript" {
+		if len(local) > 0 {
+			label = "TypeScript"
+		} else if loc.Path != "" {
+			label = filepath.Base(loc.Path)
+		}
+	}
 	if r.scope == "arguments" {
 		label += " with arbitrary arguments"
-	}
-	if err == nil {
-		list = append(list, choice(iconCheck, "Allow for this project", func() {
-			if !valid() {
-				deny()
-				return
-			}
-			a.rememberTool(r, loc)
-			done(true)
-		}))
 	}
 	set := func(path string) {
 		if !valid() || !filepath.IsAbs(toolpath.Expand(path)) {
@@ -191,14 +195,34 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func
 			deny()
 			return
 		}
-		id := r.extensionID()
-		if r.group() != "" {
-			id = "lsp:" + r.group()
+		r.lookup.Override = path
+		a.reviewTool(r, done)
+	}
+	if len(local) > 0 {
+		list = append(list, projectChoices(local, set)...)
+		if err == nil {
+			list = append(list, section("Outside this project", choice(iconRight, loc.Path, func() { a.askTool(r, loc, nil, nil, done) }))...)
 		}
-		a.setToolOverride(true, id, r.name, path)
-		a.reviewTool(a.tool(r.ext, r.name, r.scope), done)
+	} else if err == nil {
+		list = append(list, choice(iconCheck, "Allow for this project", func() {
+			if !valid() {
+				deny()
+				return
+			}
+			if r.lookup.Override != "" && r.lookup.Override != a.lookup(r.extensionID(), r.group(), r.name).Override {
+				a.setToolOverride(true, r.settingsID(), r.name, r.lookup.Override)
+			}
+			a.rememberTool(r, loc)
+			done(true)
+		}))
 	}
 	list = append(list, choice(iconFolderOpen, "Browse…", func() { a.browseTool("", set, deny) }))
+	if len(local) > 0 {
+		list = append(list, choice(iconRight, "Enter path…", func() { a.askText("Executable", "", set); a.picker.cancel = deny }))
+		a.askMenu(choice(iconFolderOpen, "Choose executable for "+label, nil), list...)
+		a.picker.cancel = deny
+		return
+	}
 	path := loc.Path
 	if err != nil {
 		path = r.lookup.Override
@@ -237,13 +261,13 @@ var errToolDenied = extbridge.Errorf(extbridge.PermissionDenied, "Executable den
 // Resolve before prompting. Recheck in the worker after pending saves.
 func (c *extensionClient) authorize(a *app, call uint64, r toolRequest, done func(toolRequest, error)) {
 	c.worker(call, func() {
-		loc, err := r.resolve()
+		loc, local, err := r.discover(false)
 		c.post(func(a *app) {
 			if a.extensions.client != c || a.root != r.root || !a.extensionAllowed(r.ext) {
 				done(r, errToolDenied)
 				return
 			}
-			a.askTool(r, loc, err, func(ok bool) {
+			a.askTool(r, loc, local, err, func(ok bool) {
 				if !ok || c.ctx.Err() != nil {
 					if err != nil {
 						done(r, extbridge.Errorf(extbridge.NotFound, err.Error()))

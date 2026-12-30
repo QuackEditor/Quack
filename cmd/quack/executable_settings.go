@@ -218,6 +218,7 @@ func (a *app) toolScope(id, label string, names []string, project bool) {
 					command = lspbridge.TypeScriptCommand(root, lookup)
 				}
 				loc, err := lookup.Resolve(root, command)
+				local := projectToolsFor(root, group, name)
 				return func() {
 					path := loc.Path
 					if err != nil {
@@ -232,11 +233,17 @@ func (a *app) toolScope(id, label string, names []string, project bool) {
 						a.setToolOverride(project, id, name, s)
 						again()
 					}
-					a.askMenu(choice(iconKey, scope+" · "+name, nil), choice(iconBack, "Back", again),
+					items := []menuAction{choice(iconBack, "Back", again)}
+					items = append(items, projectChoices(local, func(path string) {
+						a.setToolOverride(true, id, name, path)
+						a.toolScope(id, label, names, true)
+					})...)
+					items = append(items,
 						choice(iconFolderOpen, "Browse…", func() { a.browseTool("", set, again) }),
 						choice(iconRight, "Enter path…", func() { edit("Executable", firstText(lookup.Override, loc.Path), set) }),
 						choice(iconClose, "Reset to automatic", func() { set("") }),
 						choice(iconRight, "Current project · "+path, again))
+					a.askMenu(choice(iconKey, scope+" · "+name, nil), items...)
 					a.picker.cancel = again
 				}
 			}, again)

@@ -73,6 +73,9 @@ func TestTerminalSessions(t *testing.T) {
 }
 
 func TestTerminalLiveRestart(t *testing.T) {
+	// The PTY echoes each keystroke. A concurrent shell prompt can
+	// otherwise land in the middle of the marker before the first frame.
+	t.Setenv("PS1", "")
 	t.Setenv("SHELL", "/bin/sh")
 	t.Setenv("ENV", "")
 	var editor, helper net.Conn = net.Pipe()

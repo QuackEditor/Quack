@@ -47,17 +47,20 @@ func (p *termPane) directory() string {
 		}
 	}
 	dir := p.frame.Directory
+	if !remote {
+		if dir = tb.LocalDirectory(dir, p.start.Dir); dir != "" {
+			return dir
+		}
+		return p.start.Dir
+	}
 	if strings.HasPrefix(dir, "file:") {
 		u, err := url.Parse(dir)
 		if err != nil {
 			return p.start.Dir
 		}
 		dir = u.Path
-		if !remote && runtime.GOOS == "windows" {
-			dir = filepath.FromSlash(strings.TrimPrefix(dir, "/"))
-		}
 	}
-	if remote && path.IsAbs(dir) || !remote && filepath.IsAbs(dir) {
+	if path.IsAbs(dir) {
 		return dir
 	}
 	return p.start.Dir
@@ -130,7 +133,8 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 			if !sp.Local && !path.IsAbs(dir) {
 				dir = a.remote.root
 			}
-			if sp.Local && !filepath.IsAbs(dir) {
+			// An older version could save any folder that a program reported.
+			if sp.Local && (!filepath.IsAbs(dir) || !tb.Reachable(dir, a.localTerminalRoot())) {
 				dir = a.localTerminalRoot()
 			}
 			p := a.terminalPane(sp.ID, dir, sp.Local)

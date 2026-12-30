@@ -120,12 +120,20 @@ func (a *app) layoutTerminalTabs(t *termSection, bar box, pad int) {
 		active := slices.Index(t.tabs, t.active) * minimum
 		t.offset = clamp(t.offset, active+minimum-space, active)
 	}
+	// Share unused space between labels and their close buttons so the
+	// last close stays beside the toolbar as tabs disappear.
+	extra := max(0, space-total)
 	x := bar.x - t.offset
-	for _, tab := range t.tabs {
+	for i, tab := range t.tabs {
 		w := min(tab.header.w, limit)
 		if spare > 0 && tab.header.w > limit {
 			w++
 			spare--
+		}
+		if extra > 0 {
+			share := extra / (len(t.tabs) - i)
+			w += share
+			extra -= share
 		}
 		tab.header = box{x, bar.y, w, bar.h}
 		tab.close = panelClose(tab.header)

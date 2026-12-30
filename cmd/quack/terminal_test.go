@@ -683,3 +683,31 @@ func TestTerminalRestartMultipleWindowSizes(t *testing.T) {
 		t.Fatal("final dimensions did not reach visible panes")
 	}
 }
+
+func TestTerminalCloseAtSamePosition(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{send: make(chan tb.Request, 64)}
+	for range 6 {
+		a.newTerminal("", true, false)
+	}
+	s := a.term.current
+	bar := a.terminalBar()
+	s.tabs[2].frame.Title = "user@host:/work/longer-project-name"
+	x := termTool(bar, 1).x - termToolGap - bar.h/2
+	y := bar.y + bar.h/2
+	for count := len(s.tabs); count > 0; count-- {
+		a.drawProblems()
+		last := s.tabs[count-1]
+		if !last.close.has(x, y) || last.close.x+bar.h != bar.x+termTabSpace(bar) {
+			t.Fatalf("%d tabs: close button moved to %v", count, last.close)
+		}
+		a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+		if len(s.tabs) != count-1 {
+			t.Fatalf("missed close with %d tabs", count)
+		}
+	}
+	if !a.termVisible() || len(a.term.sections) != 0 {
+		t.Fatal("expected an empty terminal panel")
+	}
+}

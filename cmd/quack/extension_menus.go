@@ -8,6 +8,21 @@ import (
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
+// A single sidebar view can supply a recognizable default for the whole
+// extension. Menu construction only uses native icons, without loading assets.
+func (c extensionCommand) menuIcon() symbol {
+	name := c.ext.Commands[c.id].Icon
+	if name == "" && len(c.ext.Views) == 1 {
+		for _, view := range c.ext.Views {
+			name = view.Icon
+		}
+	}
+	if _, ok := viewIcons[name]; ok {
+		return viewButtonIcon(name)
+	}
+	return iconExtension
+}
+
 // One extra row keeps the anchored menu within the window, even with many
 // extensions. Resolve visibility entirely from the already loaded manifests.
 func (a *app) addExtensionMenu(m *treeMenu, kind, name string, selection bool) {
@@ -29,7 +44,7 @@ func (a *app) addExtensionMenu(m *treeMenu, kind, name string, selection bool) {
 			continue
 		}
 		target := &extbridge.CommandTarget{Kind: targetKind, Path: filepath.ToSlash(name)}
-		list = append(list, choice(iconExtension, c.name, func() {
+		list = append(list, choice(c.menuIcon(), c.name, func() {
 			if a.extensions.byID(c.ext.ID) != c.ext || m.doc != nil && (m.doc != a.doc() || m.doc.version != m.version) || m.tab != nil && (!slices.Contains(a.Tabs, m.tab) || m.tab.Name != name) {
 				return
 			}

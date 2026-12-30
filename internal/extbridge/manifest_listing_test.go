@@ -43,3 +43,16 @@ func TestListingMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandMenuIcons(t *testing.T) {
+	const base = `{"id":"pond.tools","name":"Tools","version":"1.0.0","api":11,"main":"main.ts","commands":{"run":{"title":"Run","menus":["tab","file"],"icon":"flask"}}}`
+	m, err := ParseManifest([]byte(base))
+	if err != nil || m.Commands["run"].Icon != "flask" {
+		t.Fatal(m, err)
+	}
+	for _, bad := range []string{strings.Replace(base, "flask", "unknown", 1), strings.Replace(base, "flask", "assets/menu.png", 1), strings.Replace(base, `"menus":["tab","file"],`, "", 1)} {
+		if _, err := ParseManifest([]byte(bad)); err == nil {
+			t.Fatal("accepted invalid menu icon", bad)
+		}
+	}
+}

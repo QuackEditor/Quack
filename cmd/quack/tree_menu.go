@@ -207,7 +207,7 @@ func (m *treeMenu) action(i int) treeAction {
 	if m.extension != nil {
 		at := m.extensionIndex()
 		if i == at {
-			return treeAction{"extension", m.extension.label, iconExtension}
+			return treeAction{"extension", m.extension.label, m.extension.icon}
 		}
 		if i > at {
 			i--

@@ -1,6 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "quack.json",
+  "definitions": { "menuIcon": { "enum": ["flask", "play", "file-play", "cursor", "refresh", "trash", "output", "branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"] } },
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "name", "version", "api"],
@@ -113,8 +114,9 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["title"],
-        "dependencies": { "when": ["menus"] },
+        "dependencies": { "when": ["menus"], "icon": ["menus"] },
         "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Shown in the command palette after the name of the extension." },
+          "icon": { "description": "Built-in context menu icon, for example flask. Defaults to the native icon of a single sidebar view, otherwise the extension symbol.", "allOf": [{ "$ref": "#/definitions/menuIcon" }] },
           "menus": { "description": "API 4. Show this command on right-click.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["file", "folder", "editor", "selection", "tab"] } },
           "when": { "type": "object", "additionalProperties": false, "required": ["extensions"], "properties": {
             "extensions": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "type": "string", "pattern": "^\\.[a-z0-9_+-]{1,32}$" } }
@@ -143,7 +145,7 @@
         "required": ["title"],
         "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." },
           "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." },
-          "icon": { "description": "API 11. Sidebar heading symbol or a small transparent PNG packaged with the extension. Shown at 18 logical pixels.", "oneOf": [{ "enum": ["flask", "play", "file-play", "cursor", "refresh", "trash", "output", "branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"] }, { "type": "string", "pattern": "[.]png$", "maxLength": 255 }] },
+          "icon": { "description": "API 11. Sidebar heading symbol or a small transparent PNG packaged with the extension. Shown at 18 logical pixels.", "oneOf": [{ "$ref": "#/definitions/menuIcon" }, { "type": "string", "pattern": "[.]png$", "maxLength": 255 }] },
           "refreshOnFocus": { "type": "boolean", "description": "Ask for the items again when the window gets the focus, at most once a minute." } }
       }
     },

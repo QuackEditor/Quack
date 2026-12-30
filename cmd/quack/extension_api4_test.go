@@ -447,3 +447,31 @@ func TestExtensionPageTabLateRefresh(t *testing.T) {
 		t.Fatal("revoked page remained open")
 	}
 }
+
+func TestExtensionMenuIcons(t *testing.T) {
+	manifest := strings.Replace(api4Manifest, `"api":4`, `"api":11,"views":{"tests":{"title":"Tests","icon":"flask"}}`, 1)
+	a := manifestApp(t, manifest)
+	ext := a.extensions.installed[0]
+	check := func(want symbol) {
+		t.Helper()
+		for _, kind := range []string{"tab", "file", "folder", "editor"} {
+			m := &treeMenu{fileTree: kind == "file"}
+			a.addExtensionMenu(m, kind, "a.txt", kind == "editor")
+			if m.extension == nil || m.action(m.extensionIndex()).icon != want {
+				t.Fatalf("%s menu: expected icon %d, got %+v", kind, want, m.extension)
+			}
+		}
+	}
+	check(iconFlask)
+	ext.Views["other"] = extbridge.View{Title: "Other", Icon: "folder"}
+	check(iconExtension)
+	cmd := ext.Commands["go"]
+	cmd.Icon = "file-play"
+	ext.Commands["go"] = cmd
+	check(iconFilePlay)
+	delete(ext.Views, "other")
+	check(iconFilePlay)
+	if a.extensions.client != nil {
+		t.Fatal("resolving menu icons started the extension host")
+	}
+}

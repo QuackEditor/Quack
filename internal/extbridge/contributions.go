@@ -26,7 +26,10 @@ func (m *Manifest) validateContributions() error {
 		}
 	}
 	for id, c := range m.Commands {
-		if c.Menus == nil && c.When == nil {
+		if c.Icon != "" && !slices.Contains(viewIcons, c.Icon) {
+			return fmt.Errorf("commands.%s.icon: use a built-in view icon", id)
+		}
+		if c.Menus == nil && c.When == nil && c.Icon == "" {
 			continue
 		}
 		if m.API < 4 || len(c.Menus) == 0 {

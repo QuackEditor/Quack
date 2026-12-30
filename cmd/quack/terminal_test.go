@@ -97,3 +97,27 @@ func TestTerminalPhysicalAnchor(t *testing.T) {
 		t.Fatal("anchor does not match pixel snapping")
 	}
 }
+
+func TestTerminalTabClose(t *testing.T) {
+	a := problemsApp(t)
+	p := &termPane{id: 1, running: true}
+	q := &termPane{id: 2, running: true}
+	r := &termPane{id: 3, running: true, shown: true}
+	first := &termTab{panes: []*termPane{p, q}, active: q}
+	active := &termTab{panes: []*termPane{r}, active: r}
+	panel := &terminalPanel{tabs: []*termTab{first, active}, current: active, visible: true, send: make(chan tb.Request, 4), stop: make(chan struct{})}
+	a.term = panel
+	a.closeTerminalTab(first)
+	if len(panel.tabs) != 1 || panel.current != active || !r.shown || len(panel.send) != 2 {
+		t.Fatal("closing a background split disturbed active session")
+	}
+	for _, id := range []int{1, 2} {
+		if q := <-panel.send; q.Op != "close" || q.ID != id {
+			t.Fatal(q)
+		}
+	}
+	a.closeTerminalTab(active)
+	if a.term != nil {
+		t.Fatal("last tab did not stop helper")
+	}
+}

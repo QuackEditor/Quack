@@ -16,6 +16,7 @@ import (
 )
 
 type terminalPanel struct {
+	first         int
 	tabs          []*termTab
 	current       *termTab
 	visible, last bool
@@ -27,6 +28,7 @@ type terminalPanel struct {
 	dark          bool
 }
 type termTab struct {
+	close  box
 	header box
 	panes  []*termPane
 	active *termPane
@@ -247,20 +249,34 @@ func (a *app) closeTerminal(p *termPane) {
 	if i < 0 {
 		return
 	}
+	if len(tab.panes) == 1 {
+		a.closeTerminalTab(tab)
+		return
+	}
 	if p.running {
 		a.termSend(p, tb.Request{Op: "close"})
 	}
 	tab.panes = slices.Delete(tab.panes, i, i+1)
-	if len(tab.panes) > 0 {
-		tab.active = tab.panes[min(i, len(tab.panes)-1)]
-	} else {
-		i = slices.Index(t.tabs, tab)
-		t.tabs = slices.Delete(t.tabs, i, i+1)
-		if len(t.tabs) == 0 {
-			a.stopTerminals()
-		} else {
-			a.showTerminal(t.tabs[min(i, len(t.tabs)-1)])
+	tab.active = tab.panes[min(i, len(tab.panes)-1)]
+	a.paint = true
+}
+
+func (a *app) closeTerminalTab(tab *termTab) {
+	t := a.term
+	i := slices.Index(t.tabs, tab)
+	if i < 0 {
+		return
+	}
+	for _, p := range tab.panes {
+		if p.running {
+			a.termSend(p, tb.Request{Op: "close"})
 		}
+	}
+	t.tabs = slices.Delete(t.tabs, i, i+1)
+	if len(t.tabs) == 0 {
+		a.stopTerminals()
+	} else if t.current == tab {
+		a.showTerminal(t.tabs[min(i, len(t.tabs)-1)])
 	}
 	a.paint = true
 }

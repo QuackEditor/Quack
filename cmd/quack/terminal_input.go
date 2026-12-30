@@ -164,9 +164,20 @@ func (a *app) terminalMouse(e event) bool {
 			}
 			for _, tab := range t.tabs {
 				if tab.header.has(e.x, e.y) {
-					a.showTerminal(tab)
+					if e.button == 2 || tab.close.has(e.x, e.y) {
+						a.closeTerminalTab(tab)
+					} else {
+						a.showTerminal(tab)
+					}
 					break
 				}
+			}
+		}
+		if e.kind == evWheel && len(t.tabs) > 1 && e.dy != 0 {
+			if e.dy > 0 {
+				a.terminalCommand(prevTerm)
+			} else {
+				a.terminalCommand(nextTerm)
 			}
 		}
 		if e.kind == evMouse {

@@ -120,7 +120,7 @@ Each WebView has its own temporary browser session. Press `Escape` to return key
 
 ## Terminal
 
-Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell running. Use **+** for a new tab, the split button for a side-by-side shell and the trash button to close the focused pane. Closing the last pane stops the separate `quack-term` process.
+Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell running. Use **+** for a new tab, the split button for a side-by-side shell and the trash button to close the focused pane. Use the × beside a tab to close all its panes. Scroll over the tab strip to switch sessions. Closing the last pane stops the separate `quack-term` process.
 
 New shells start in the project directory. Right-click a file or folder in the tree and choose **Open in Terminal** to start there. SSH projects open a remote shell by default. Choose **New Local Terminal** from the terminal context menu for a local shell in your home directory.
 

@@ -811,9 +811,10 @@ func (a *app) plainReveal() {
 }
 func (a *app) searchMode() bool { return a.quick || a.search.text != "" }
 
-// Empty Quick Open keeps its input and close button, but leaves the tree
-// in place. Compare with File still lists candidates immediately.
-func (a *app) wantsResults() bool { return a.quickCompare || a.search.text != "" }
+// Keep the tree for empty Quick Open until the project has a history.
+func (a *app) wantsResults() bool {
+	return a.quickCompare || a.search.text != "" || a.quick && len(a.QuickFiles) > 0
+}
 
 func (a *app) stopSearch() {
 	if a.cancel != nil {
@@ -860,6 +861,10 @@ func (a *app) scheduleSearch() {
 		}
 	}
 	a.stopSearch()
+	if a.quick && !a.quickCompare && a.search.text == "" {
+		a.runSearch()
+		return
+	}
 	delay := 35 * time.Millisecond
 	if a.remote != nil {
 		delay = 250 * time.Millisecond
@@ -879,7 +884,11 @@ func (a *app) runSearch() {
 	a.cancel = cancel
 	a.output = make(chan result, 128)
 	if a.quick {
-		go quickSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote)
+		var recent []string
+		if !a.quickCompare {
+			recent = slices.Clone(a.QuickFiles)
+		}
+		go quickFileSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote, recent)
 		return
 	}
 	drafts := map[string]*tree{}
@@ -953,6 +962,16 @@ func (a *app) jump(i int) {
 			a.scheduleSearch()
 		}
 		return
+	}
+	if a.quick {
+		// All file choices, including :line and @symbol, go through openMode.
+		defer func() {
+			if !a.quick && a.activeName() == v.path && a.current() != nil && !a.current().missing {
+				a.QuickFiles = slices.DeleteFunc(a.QuickFiles, func(name string) bool { return name == v.path })
+				a.QuickFiles = slices.Insert(a.QuickFiles, 0, strings.Clone(v.path))
+				a.QuickFiles = a.QuickFiles[:min(len(a.QuickFiles), recentLimit)]
+			}
+		}()
 	}
 	if a.quick && v.path != a.search.text {
 		if _, symbol, ok := quickSymbol(a.search.text); ok && symbol != "" {

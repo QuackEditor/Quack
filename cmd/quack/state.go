@@ -577,16 +577,17 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
-	peers     chan syncPeer
-	Window    windowGeometry
-	Wraps     map[string]bool        `json:",omitempty"`
-	Indents   map[string]indentation `json:",omitempty"`
-	Languages map[string]string      `json:",omitempty"`
-	Tabs      []*tab
-	Active    int
-	Expanded  map[string]bool
-	TreeRow   position
-	Width     int
+	peers      chan syncPeer
+	Window     windowGeometry
+	Wraps      map[string]bool        `json:",omitempty"`
+	Indents    map[string]indentation `json:",omitempty"`
+	Languages  map[string]string      `json:",omitempty"`
+	QuickFiles []string               `json:",omitempty"`
+	Tabs       []*tab
+	Active     int
+	Expanded   map[string]bool
+	TreeRow    position
+	Width      int
 
 	LeftSidebarHidden  bool `json:",omitempty"`
 	EmptyRightSidebar  bool `json:",omitempty"`
@@ -899,6 +900,9 @@ func (s *session) renamed(old, next string) error {
 		dirs[changePath(k)] = v
 	}
 	s.Expanded = dirs
+	for i, name := range s.QuickFiles {
+		s.QuickFiles[i] = changePath(name)
+	}
 	renameFileSettings(s.Wraps, changePath)
 	renameFileSettings(s.Indents, changePath)
 	renameFileSettings(s.Languages, changePath)

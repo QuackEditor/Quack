@@ -143,6 +143,7 @@ type result struct {
 	groups            *replacementGroups
 	group, clipped    bool
 	continues         bool
+	recent            uint8 // Quick Open only, higher means more recent
 	problem           string
 }
 
@@ -580,12 +581,16 @@ func subsequence(name, query string) bool {
 	return true
 }
 
-// Closer matches have a lower rank: the start of a file name, then text
-// inside the name, then inside the path, then letters across gaps.
-func quickRank(path, query string) int {
-	path = strings.ToLower(path)
+// Exact names and paths first, then recent choices, then prefix,
+// substring, path and subsequence matches.
+func (v result) quickRank(query string) int {
+	path := strings.ToLower(v.path)
 	name := path[strings.LastIndexAny(path, `/\`)+1:]
 	switch {
+	case path == query || name == query:
+		return -recentLimit - 1 - int(v.recent)
+	case v.recent > 0:
+		return -int(v.recent)
 	case strings.HasPrefix(name, query):
 		return 0
 	case strings.Contains(name, query):
@@ -597,15 +602,32 @@ func quickRank(path, query string) int {
 }
 
 func quickSearch(ctx context.Context, root, query string, out chan<- result, remote *sshProject) {
+	quickFileSearch(ctx, root, query, out, remote, nil)
+}
+
+func quickFileSearch(ctx context.Context, root, query string, out chan<- result, remote *sshProject, recent []string) {
 	defer close(out)
 	q := strings.ToLower(query)
+	// Only promote files found by the normal listing, including tracked
+	// exceptions to ignore rules. Keep looking for them past the result cap.
+	pending := make(map[string]int, len(recent))
+	for i, name := range recent {
+		if subsequence(strings.ToLower(name), q) {
+			pending[name] = len(recent) - i
+		}
+	}
+	onlyRecent := q == "" && len(recent) > 0
 	n := 0
-	matches := func(name string) bool { return subsequence(strings.ToLower(name), q) }
+	more := func() bool { return len(pending) > 0 || !onlyRecent && n < maxResults }
+	matches := func(name string) bool {
+		return pending[name] > 0 || !onlyRecent && n < maxResults && subsequence(strings.ToLower(name), q)
+	}
 	emit := func(name string) bool {
 		select {
-		case out <- result{path: name, pos: -1}:
+		case out <- result{path: name, pos: -1, recent: uint8(pending[name])}:
+			delete(pending, name)
 			n++
-			return n < maxResults
+			return more()
 		case <-ctx.Done():
 			return false
 		}
@@ -624,14 +646,14 @@ func quickSearch(ctx context.Context, root, query string, out chan<- result, rem
 			seen[name] = true
 			return emit(name)
 		})
-		if err == nil && ctx.Err() == nil && n < maxResults {
+		if err == nil && ctx.Err() == nil && more() {
 			extra := ignoredTrackedFiles(ctx, root)
 			for name := range extra {
 				if seen[name] || !matches(name) {
 					delete(extra, name)
 				}
 			}
-			visitTrackedFiles(ctx, root, extra, emit)
+			visitTrackedFiles(ctx, root, extra, func(name string) bool { return !matches(name) || emit(name) })
 		}
 	}
 	if err != nil && n == 0 && ctx.Err() == nil && err != io.EOF {

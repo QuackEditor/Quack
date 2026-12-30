@@ -445,3 +445,62 @@ func TestProjectSearchRepeatedMatch(t *testing.T) {
 		t.Fatal(seen)
 	}
 }
+
+func TestQuickOpenProjectHistory(t *testing.T) {
+	a := previewApp(t)
+	must(t, os.WriteFile(filepath.Join(a.root, "go.txt"), []byte("prefix"), 0600))
+	must(t, os.WriteFile(filepath.Join(a.root, "garden.out"), []byte("fuzzy"), 0600))
+	search := func(query string, want ...string) {
+		t.Helper()
+		press(a, "P", ctrl)
+		if query != "" {
+			a.typed(query)
+		}
+		if !a.startSearch.IsZero() {
+			a.runSearch()
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for a.searchBusy() {
+			a.drain()
+			if time.Now().After(deadline) {
+				t.Fatal("Quick Open timed out")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		var got []string
+		for _, v := range a.results {
+			got = append(got, v.path)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%q: got %v, want %v", query, got, want)
+		}
+	}
+	search("d.go", "d.go")
+	press(a, "Return", 0)
+	search("garden.out", "garden.out")
+	press(a, "Return", 0)
+	search("", "garden.out", "d.go")
+	press(a, "Down", 0)
+	press(a, "Return", 0)
+	must(t, a.persist())
+	root := a.root
+	a.session.close()
+	var err error
+	a.session, err = openSession(root)
+	must(t, err)
+	search("", "d.go", "garden.out")
+	a.clearSearch()
+	search("go", "d.go", "garden.out", "go.txt", "a.go", "b.go", "c.go")
+	a.clearSearch()
+	must(t, os.Remove(filepath.Join(root, "garden.out")))
+	search("", "d.go")
+	a.clearSearch()
+	must(t, a.session.rename("d.go", "new.go"))
+	search("", "new.go")
+	other, err := openSession(t.TempDir())
+	must(t, err)
+	defer other.close()
+	if len(other.QuickFiles) != 0 {
+		t.Fatal("history crossed projects")
+	}
+}

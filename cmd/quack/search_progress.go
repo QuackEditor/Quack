@@ -104,9 +104,9 @@ func (a *app) addResult(v result) {
 	at := len(a.results)
 	after := func(i int) bool { return comparePaths(a.results[i].path, v.path) > 0 }
 	if a.quick {
-		rank := quickRank(v.path, a.resultQuery)
+		rank := v.quickRank(a.resultQuery)
 		after = func(i int) bool {
-			d := quickRank(a.results[i].path, a.resultQuery) - rank
+			d := a.results[i].quickRank(a.resultQuery) - rank
 			return d > 0 || d == 0 && comparePaths(a.results[i].path, v.path) > 0
 		}
 	}
@@ -123,6 +123,11 @@ func (a *app) addResult(v result) {
 		a.resultSelect = first
 	} else if a.resultSelect >= at && a.resultSelect != first {
 		a.resultSelect += len(rows)
+	}
+	// A late recent file displaces the lowest ranked result.
+	if a.quick && len(a.results) > maxResults {
+		a.results = a.results[:maxResults]
+		a.resultSelect = min(a.resultSelect, maxResults-1)
 	}
 }
 

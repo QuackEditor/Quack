@@ -130,12 +130,15 @@ func (a *app) outputList(b box) scrollList {
 		return s
 	}
 	columns := max(4, (b.w-24-scrollW)/max(1, a.cw))
+	// Appends leave unindexed lines. Check before layout also rewraps on resize.
+	appended := len(ch.ends) < len(ch.lines)
 	s.pos, s.count = &ch.row, ch.layout(columns)
 	ch.stride = s.stride
 	if limit := s.limit(); ch.lastLimit != limit {
-		// Appends follow the last line unless the reader has scrolled up.
-		// Replacing a report starts at its heading.
-		if !ch.report && s.offset() >= ch.lastLimit {
+		// When everything fit, zero meant both top and bottom. Only new output
+		// should start following the bottom when the scrollbar first appears.
+		follow := !ch.report && (ch.lastLimit > 0 || appended) && s.offset() >= ch.lastLimit
+		if follow || s.offset() > limit {
 			s.moveTo(limit)
 		}
 		ch.lastLimit, ch.report = limit, false

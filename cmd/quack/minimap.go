@@ -303,7 +303,7 @@ func (a *app) pollMinimap(now time.Time) {
 	a.waitForMap(now)
 	m, d := &a.minimap, a.mapDocument()
 	// A temporary collapse during a drag shouldn't discard the texture.
-	if a.resizingWindow() && a.prefs.Minimap && a.mapReady() && a.mapWidth() == 0 {
+	if a.resizingEditor() && a.prefs.Minimap && a.mapReady() && a.mapWidth() == 0 {
 		return
 	}
 	disabled := d == nil || a.mapWidth() == 0 || d.src != nil && d.src.ready != nil
@@ -321,7 +321,7 @@ func (a *app) pollMinimap(now time.Time) {
 		return
 	}
 	k := a.mapKey(d)
-	if a.resizingWindow() && k.wrap != nil && a.mapReady() {
+	if a.resizingEditor() && k.wrap != nil && a.mapReady() {
 		// The editor still reflows. Keep the old track and its visual rows
 		// together instead of counting the whole file at each new width.
 		previous := m.have

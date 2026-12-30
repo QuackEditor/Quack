@@ -173,11 +173,11 @@ func (w *wrapLayout) measure(base int) {
 }
 
 // Remember even short lines with one range per contiguous visited area.
-// No array or walk proportional to file length is needed on open or resize.
-func (w *wrapLayout) ensure(lo, hi int) {
+// Return the whole measured range containing the requested lines.
+func (w *wrapLayout) ensure(lo, hi int) wrapRange {
 	lo = max(0, lo)
 	if hi <= lo {
-		return
+		return wrapRange{}
 	}
 	i := 0
 	for i < len(w.measured) && w.measured[i].hi < lo {
@@ -187,7 +187,7 @@ func (w *wrapLayout) ensure(lo, hi int) {
 	for j < len(w.measured) && w.measured[j].lo <= hi {
 		span := w.measured[j]
 		if span.lo <= lo && span.hi >= hi {
-			return
+			return span
 		}
 		for ; next < span.lo; next++ {
 			w.measure(next)
@@ -207,6 +207,7 @@ func (w *wrapLayout) ensure(lo, hi int) {
 		w.measured = w.measured[:i+1+copy(w.measured[i+1:], w.measured[j:])]
 	}
 	w.measured[i] = wrapRange{lo, hi}
+	return w.measured[i]
 }
 
 func (w *wrapLayout) breaks(base, side int) *wrapBreaks {
@@ -226,7 +227,7 @@ func (a *app) wrappedEditorList() scrollList {
 	}
 	base, sub := w.index.source(int(w.pos))
 	n := s.pageRows() + 3
-	w.ensure(base-n, min(s.count, base+n*2))
+	w.ensureViewport(base, sub, n, s.count)
 	// When scrolling into the final measured block, extend it before the
 	// viewport can cross the unfinished boundary into the next source line.
 	w.extend(base, sub+2*n)
@@ -240,6 +241,31 @@ func (a *app) wrappedEditorList() scrollList {
 	s.pos = &w.pos
 	s.count = w.index.view(s.count)
 	return s
+}
+
+// Keep a page of overscan in each direction, in visual rows. On a new
+// width a single paragraph can already cover the entire viewport.
+func (w *wrapLayout) ensureViewport(base, sub, page, count int) {
+	if w.index.rows != nil {
+		// Once the minimap has counted the file, both ends are known.
+		row := w.index.view(base) + sub
+		lo, _ := w.index.source(max(0, row-page))
+		hi, _ := w.index.source(row + 2*page - 1)
+		w.ensure(lo, min(count, hi+1))
+		return
+	}
+	if base < 0 || base >= count {
+		w.ensure(base-page, min(count, base+2*page))
+		return
+	}
+	span := w.ensure(base, base+1)
+	for span.lo > 0 && w.index.view(base)+sub-w.index.view(span.lo) < page {
+		span = w.ensure(span.lo-1, span.lo)
+	}
+	end := w.index.view(base) + sub + 2*page
+	for span.hi < count && w.index.view(span.hi) < end {
+		span = w.ensure(span.hi, span.hi+1)
+	}
 }
 
 func (a *app) wrappedEditorColumns() scrollList {
@@ -290,6 +316,9 @@ func (w *wrapLayout) segment(row, side int) wrapSegment {
 }
 
 func (s wrapSegment) cells(at int) int {
+	if s.t.byteColumns(s.size) {
+		return at - s.from
+	}
 	return s.t.prefix(at).cells(s.size) - s.t.prefix(s.from).cells(s.size)
 }
 func (s wrapSegment) rtl() hebrewRuns {

@@ -692,6 +692,16 @@ func (a *app) mouse(e event) {
 	d := a.doc()
 	if e.kind == evMouse {
 		a.refreshSymbolLink()
+		if a.drag == "split" {
+			// Several motions can arrive before paint. Gutter hit testing
+			// would reflow a changed document at every intermediate width.
+			a.resizeSidebar(x)
+			if a.win != nil {
+				a.win.pointer(cursorWE)
+			}
+			a.paint = true
+			return
+		}
 		icon := cursorArrow
 		replaceField, replaceAll := a.replaceRow()
 		hit, virtual := a.gutterHit(x, y)
@@ -708,7 +718,7 @@ func (a *app) mouse(e event) {
 			}
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
-		case a.drag == "split" || a.onSplit(x):
+		case a.onSplit(x):
 			icon = cursorWE
 		case a.drag == "" && a.overProblemsButton(x, y):
 			icon = cursorHand
@@ -770,8 +780,6 @@ func (a *app) mouse(e event) {
 			a.win.pointer(icon)
 		}
 		switch a.drag {
-		case "split":
-			a.resizeSidebar(x)
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "problemSplit":

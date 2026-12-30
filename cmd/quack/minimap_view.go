@@ -306,7 +306,11 @@ func (w wrapIndex) mapOffset(px, stride int, dst wrapIndex) int {
 	return min(first+sub, dst.view(base+1)-1)*stride + px%stride
 }
 
-func (a *app) resizingWindow() bool {
+func (a *app) resizingEditor() bool {
+	switch a.drag {
+	case "split", "webResize", "corner":
+		return true
+	}
 	return a.painter != nil && a.win != nil && !a.win.resizeUntil.IsZero()
 }
 

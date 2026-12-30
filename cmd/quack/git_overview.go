@@ -401,6 +401,8 @@ func loadOverview(root, title string, count int, read func(context.Context, stri
 	return &commitOverview{title: title, count: count, loading: ch, cancel: cancel}
 }
 
+const noChangesLabel = "No changes"
+
 func (a *app) pollOverview(o *commitOverview) {
 	if !o.busy() {
 		return
@@ -411,7 +413,7 @@ func (a *app) pollOverview(o *commitOverview) {
 		if r.err == nil {
 			o.count = len(o.files)
 			if o.count == 0 {
-				o.note = "No changes"
+				o.note = noChangesLabel
 			}
 		} else {
 			o.note = "Could not read the changes · " + strings.Join(strings.Fields(r.err.Error()), " ")
@@ -649,8 +651,8 @@ func (a *app) drawOverviewHunk(o *commitOverview, r overviewRow, y int, over boo
 func (a *app) drawOverview(o *commitOverview) {
 	s := a.overviewList()
 	x, w := a.Width, a.w-a.Width
-	a.drawComparisonHeading()
-	mid := a.barHeight() + revisionBar/2
+	heading := a.beginPanelHeader(a.comparisonHeader())
+	mid := heading.mid
 	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.title, w/2)) + 12
 	label := changedFilesLabel(o.count)
 	if at+a.width(&a.small, label) < a.revisionClose().x-90 {
@@ -662,11 +664,15 @@ func (a *app) drawOverview(o *commitOverview) {
 			a.note(at, mid+4, "−"+strconv.Itoa(o.removed), a.red)
 		}
 	}
-	a.finishComparisonHeading()
+	heading.finishWithClose()
 	if o.loading != nil {
 		if v := a.inspection(); (v == nil || v.labelAt.IsZero()) && (a.review == nil || a.review.labelAt.IsZero()) {
 			a.drawEditorLoading()
 		}
+		return
+	}
+	if o.note == noChangesLabel {
+		a.emptyPanelLabel(x, s.top(), w, o.note)
 		return
 	}
 	if o.note != "" {
@@ -834,7 +840,7 @@ func (a *app) overviewMouse(e event) bool {
 		}
 		return true
 	}
-	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.contentBottom() {
+	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.editorBottom() || a.problemsHandle().has(e.x, e.y) {
 		return false
 	}
 	r, ok := a.overviewAt(e.x, e.y)

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
 func press(a *app, key string, mod modifiers) { a.key(command{key: key, mod: mod}.event()) }
@@ -464,4 +466,42 @@ func TestCommandContexts(t *testing.T) {
 	if a.doc().main() != (cursor{4, 5}) || a.doc().dirty() {
 		t.Fatal("hex find")
 	}
+}
+
+func TestPaletteShowPanels(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h, a.scale = 960, 700, 1
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	show := func(name string, output bool) {
+		t.Helper()
+		press(a, "P", ctrl|shift)
+		a.typed(name)
+		if a.picker == nil || len(a.picker.matches) == 0 || a.picker.matches[0].name != name {
+			t.Fatalf("missing %s", name)
+		}
+		press(a, "Return", 0)
+		a.closeEmptyProblems()
+		if a.problemsHeight() == 0 || a.logs.visible != output {
+			t.Fatalf("%s did not open the empty panel", name)
+		}
+		a.drawProblems()
+		b := a.problemsPanel()
+		clickAt(a, b.x+80, b.y+problemsBar+12)
+	}
+	for i := 0; i < 2; i++ {
+		show("Show Problems Panel", false)
+	}
+	a.review = &gitReview{page: &commitOverview{}}
+	for i := 0; i < 2; i++ {
+		show("Show Output Panel", true)
+	}
+	if a.logs.current != nil || len(a.logs.channels) != 0 || a.panelTools().pick.w != 0 {
+		t.Fatal("empty output should have no channel picker")
+	}
+	ch := a.logs.channel(&installedExtension{Manifest: &extbridge.Manifest{ID: "test", Name: "Tests"}}, "Tests")
+	if a.logs.current != ch || a.panelTools().pick.w == 0 {
+		t.Fatal("first output channel did not become available")
+	}
+	show("Show Problems Panel", false)
 }

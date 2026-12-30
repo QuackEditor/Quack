@@ -312,11 +312,10 @@ func (a *app) drawReview() {
 	r := a.review
 	s := a.reviewList()
 	s.bound()
-	top := a.barHeight()
 	x := a.Width
 	w := a.w - x
-	mid := (top + s.header) / 2
-	a.drawComparisonHeading()
+	heading := a.beginPanelHeader(a.comparisonHeader())
+	mid := heading.mid
 	label := "Staged · HEAD → Index"
 	if !r.item.staged {
 		label = "Unstaged · Deleted"
@@ -331,7 +330,7 @@ func (a *app) drawReview() {
 	if len(r.lines) > 0 {
 		a.drawDiffViews()
 	}
-	a.finishComparisonHeading()
+	heading.finishWithClose()
 	a.clip = box{x, s.header, w, s.height}
 	if r.loading != nil && r.labelAt.IsZero() {
 		a.drawEditorLoading()
@@ -423,7 +422,7 @@ func (a *app) reviewMouse(e event) bool {
 		}
 		return e.kind != evWheel
 	}
-	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.contentBottom() || e.kind == evWheel {
+	if e.x <= a.Width+splitGrab || e.y < a.barHeight() || e.y >= a.editorBottom() || a.problemsHandle().has(e.x, e.y) || e.kind == evWheel {
 		return false
 	}
 	if e.kind == evMouse {

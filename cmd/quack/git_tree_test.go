@@ -325,3 +325,49 @@ func TestGitTreeOpenWorkingFile(t *testing.T) {
 		t.Fatal("did not return to the existing draft")
 	}
 }
+
+func TestGitTreeEmptySections(t *testing.T) {
+	a := previewApp(t)
+	a.h = 600
+	a.git.branch = "main"
+	a.toggleGitView()
+	prepareStatusPainter(a)
+	// Give italic glyphs distinct atlas coordinates to check the painted label.
+	a.italic.glyphs = make(map[rune]glyph)
+	for r := ' '; r <= '~'; r++ {
+		a.italic.glyphs[r] = glyph{at: box{x: 800 + int(r), w: 6, h: 10}, advance: 6, dy: -8}
+	}
+	check := func(p sidebarPane, label string) {
+		t.Helper()
+		height := 0
+		if label != "" {
+			height = p.stride + 2*treePad
+		}
+		if p.count != 0 || p.height != height || p.limit() != 0 {
+			t.Fatalf("%q: unexpected empty section %+v", label, p)
+		}
+		a.list = a.list[:0]
+		a.drawSidebarPane(p)
+		var got string
+		for _, q := range a.list {
+			if q.u >= 800 && q.u < 928 {
+				got += string(rune(q.u - 800))
+			}
+		}
+		if got != label {
+			t.Fatalf("italic label %q, want %q", got, label)
+		}
+	}
+	work, staged := a.sidebarPanes()
+	check(work, "No unstaged files")
+	check(staged, "No staged files")
+	clickAt(a, a.Width-17, work.header+4)
+	work, staged = a.sidebarPanes()
+	check(work, "")
+	check(staged, "No staged files")
+	clickAt(a, a.Width-17, staged.header+4)
+	clickAt(a, a.Width-17, work.header+4)
+	work, staged = a.sidebarPanes()
+	check(work, "No unstaged files")
+	check(staged, "")
+}

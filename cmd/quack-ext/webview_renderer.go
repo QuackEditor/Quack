@@ -246,11 +246,15 @@ func (r *webRenderer) command(line string) error {
 		p.w, p.h, p.zoom, p.hidden = w, h, z, false
 	case "html":
 		if p != nil && p.page == nil {
-			b, err := base64.StdEncoding.DecodeString(arg)
+			body, theme, _ := strings.Cut(arg, " ")
+			b, err := base64.StdEncoding.DecodeString(body)
 			if err != nil {
 				return err
 			}
-			r.open(p, string(b))
+			if _, err := base64.StdEncoding.DecodeString(theme); err != nil {
+				return err
+			}
+			r.open(p, webDocument(string(b), theme))
 		}
 	case "close":
 		delete(r.panes, id)
@@ -271,7 +275,7 @@ func (r *webRenderer) command(line string) error {
 			if _, err := base64.StdEncoding.DecodeString(arg); err != nil {
 				return err
 			}
-			p.page.Eval("window.dispatchEvent(new CustomEvent('quack',{detail:" + strconv.Quote(arg) + "}))")
+			p.page.Eval(webDispatch(arg))
 		case "copy":
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()

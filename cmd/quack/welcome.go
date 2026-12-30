@@ -269,7 +269,7 @@ func (l welcomeLayout) hidden(id int) bool {
 
 func (a *app) welcomeBar() barLayout {
 	topBar := a.barHeight()
-	strip, _ := layoutBar(a.w, 0, topBar, false, a.frameStyle())
+	strip, _ := layoutTitleActions(a.w, 0, topBar, false, a.frameStyle(), false)
 	left, end := 0, strip.buttons[settingsButton].x
 	if a.frameStyle() == macFrame {
 		left = a.titleInset()

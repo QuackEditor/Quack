@@ -172,7 +172,7 @@ func (a *app) settingsView() {
 	a.fill(0, 0, a.w, a.h, a.pane)
 	a.fill(0, 0, a.w, topBar, a.top)
 	a.bottomLine(0, topBar, a.w, a.border)
-	a.strip, _ = layoutBar(a.w, a.Width, topBar, false, a.frameStyle())
+	a.strip, _ = layoutTitleActions(a.w, a.Width, topBar, false, a.frameStyle(), false)
 	a.layoutSettingsTabs()
 	left := s.tabs.view.x + s.tabs.view.w
 	a.strip.drag = box{left, 0, a.strip.buttons[settingsButton].x - left, topBar}

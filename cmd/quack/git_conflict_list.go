@@ -367,8 +367,8 @@ func (a *app) drawConflicts() {
 	hover := a.sidebarHover()
 	a.clip = b
 	a.fillBox(b, a.pane)
-	a.fill(0, b.y, b.w, gitHeaderHeight, a.top)
-	mid := b.y + gitHeaderHeight/2
+	heading := a.beginPanelHeader(b)
+	mid := heading.mid
 	tint := a.red
 	if left == 0 {
 		tint = a.gitNew
@@ -390,6 +390,7 @@ func (a *app) drawConflicts() {
 	end := a.note(34, mid+4, a.fitName(&a.small, title, more.x-34-a.width(&a.small, count)-14), a.fg)
 	a.note(end+10, mid+4, count, tint)
 	a.toolIcon(more, iconDown, hover && more.has(a.mx, a.my), false)
+	heading.finish()
 	a.topLine(0, b.y, b.w, a.thumb)
 
 	a.drawSidebarRows(p, hover, a.drawConflictRow)

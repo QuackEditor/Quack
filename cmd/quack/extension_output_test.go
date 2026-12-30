@@ -66,9 +66,13 @@ func TestExtensionOutputPanel(t *testing.T) {
 	if a.logs.current.name != "Log" || len(a.logs.channels) != 2 {
 		t.Fatal("write switched channels")
 	}
-	press(a.panelTools().pick)
-	if a.treeMenu == nil || len(a.treeMenu.actions) != 2 {
-		t.Fatal("channel picker")
+	tools := a.panelTools()
+	for _, y := range []int{tools.clear.y, tools.clear.y + tools.clear.h - 1} {
+		a.treeMenu = nil
+		a.problemsPress(event{button: 1, x: tools.pick.x + 5, y: y}, false)
+		if a.treeMenu == nil || len(a.treeMenu.actions) != 2 || a.drag != "" {
+			t.Fatalf("channel picker missed header edge at y=%d", y)
+		}
 	}
 	a.treeMenu.actions[1].run()
 	a.treeMenu = nil
@@ -98,7 +102,26 @@ func TestExtensionViewButtons(t *testing.T) {
 		t.Fatal(v.buttons)
 	}
 	l := a.viewLayout()
-	a.pressView(event{x: l.tools.x + 1, y: l.tools.y + 5, button: 1})
+	a.win = &window{}
+	x, y := l.tools.x+panelHeaderHeight/2, l.tools.y+panelHeaderHeight/2
+	hover := func(x, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != want {
+			t.Fatalf("toolbar cursor %d, want %d", a.win.cursor, want)
+		}
+	}
+	hover(x, cursorHand)
+	v.buttons[0].Disabled = true
+	hover(x, cursorArrow)
+	clickAt(a, x, y)
+	if len(c.out) != 0 {
+		t.Fatal("disabled button ran a command")
+	}
+	hover(x+panelHeaderHeight, cursorHand) // More actions
+	v.buttons[0].Disabled = false
+	hover(x, cursorHand)
+	a.pressView(event{x: x, y: y, button: 1})
 	if q := answerQuack(t, a, c, extbridge.RunCommand, nil); q.Command != "go" {
 		t.Fatal(q)
 	}
@@ -171,4 +194,90 @@ func BenchmarkOutputVisibleRows(b *testing.B) {
 		a.list = a.list[:0]
 		a.drawProblems()
 	}
+}
+
+func TestBottomPanelRestart(t *testing.T) {
+	a := previewApp(t)
+	a.h = 700
+	a.resizeProblems(183)
+	restart := func(height int, output bool) {
+		t.Helper()
+		root := a.root
+		must(t, a.persist())
+		a.session.close()
+		s, err := openSession(root)
+		must(t, err)
+		a.session = s
+		a.closeEmptyProblems()
+		if a.problemsHeight() != height || a.logs.visible != output {
+			t.Fatalf("after restart: height %d, output %v", a.problemsHeight(), a.logs.visible)
+		}
+	}
+	a.showProblemsPanel()
+	restart(183, false)
+	a.showOutputPanel(true)
+	restart(183, true)
+	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test", Name: "Tests"}}
+	ch := a.logs.channel(ext, "Build")
+	ch.add(parseOutput("private log text", nil))
+	restart(183, true)
+	if a.logs.current != nil || len(a.logs.channels) != 0 {
+		t.Fatal("restored a stale channel")
+	}
+	a.logs.channel(ext, "Other")
+	restart(183, true)
+	a.logs.channel(ext, "Other")
+	if build := a.logs.channel(ext, "Build"); a.logs.current != build || len(build.lines) != 0 {
+		t.Fatal("did not restore the selected channel when it returned")
+	}
+	restart(183, true)
+	other := a.logs.channel(ext, "Other")
+	a.logs.selectChannel(other)
+	a.logs.channel(ext, "Build")
+	if a.logs.current != other {
+		t.Fatal("late restore overrode an explicit selection")
+	}
+	a.showOutputPanel(false)
+	restart(0, false)
+}
+
+func TestOutputScrollbarCursor(t *testing.T) {
+	a := problemsApp(t)
+	a.win = &window{}
+	move := func(x, y, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != want {
+			t.Fatalf("cursor at %d,%d = %d, want %d", x, y, a.win.cursor, want)
+		}
+	}
+	a.showProblemsPanel()
+	s := a.problemsList()
+	y := s.origin() + s.stride/2
+	move(a.w-scrollW-1, y, cursorHand)
+	move(a.w-scrollW, y, cursorArrow)
+
+	ch := &outputChannel{label: "Tests"}
+	a.logs.current = ch
+	a.showOutputPanel(true)
+	ch.add(parseOutput(strings.Repeat("line\n", 50), nil))
+	s = a.problemsList()
+	s.moveTo(0)
+	y = s.origin() + s.stride/2
+	move(a.w-scrollW-1, y, cursorText)
+	move(a.w-scrollW, y, cursorArrow)
+	ch.lines[0].location = &outputLocation{Path: "demo.ts"}
+	move(a.w-scrollW-1, y, cursorHand)
+	move(a.w-scrollW, y, cursorArrow)
+	thumb, _ := s.thumb()
+	x := a.w - scrollCenterInset
+	move(x, s.top()+1, cursorArrow)
+	move(x, s.top()+s.height-1, cursorArrow)
+	move(x, thumb+3, cursorArrow)
+	a.mouse(event{kind: evDown, button: 1, x: x, y: thumb + 3})
+	move(a.Width+60, thumb+3, cursorArrow)
+	a.mouse(event{kind: evUp, button: 1, x: x, y: thumb + 3})
+	ch.clear()
+	ch.add(parseOutput("short", nil))
+	move(x, y, cursorText)
 }

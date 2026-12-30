@@ -340,6 +340,14 @@ func (p *painter) cachePixels(w, h int, pixels []byte) box {
 	return at
 }
 
+// Use exact device-pixel edges for adjacent bands that share a snapped
+// divider. The next different logical clip goes back to normal rounding.
+func (p *painter) clipBand(b box, top, bottom int) {
+	p.clip = b
+	p.pixelClip()
+	p.clipOutput.y, p.clipOutput.h = top, bottom-top
+}
+
 func (p *painter) pixelClip() box {
 	if p.clipInput != p.clip || p.clipScale != p.scale {
 		p.clipInput, p.clipScale, p.clipOutput = p.clip, p.scale, p.rect(p.clip)

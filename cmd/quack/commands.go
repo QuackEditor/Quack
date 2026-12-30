@@ -143,6 +143,8 @@ const (
 	newTab
 	toggleProblems
 	toggleOutput
+	showProblemsPanel
+	showOutputPanel
 	resolveConflicts
 	mergeUseCurrent // in the order of mergeAction
 	mergeUseIncoming
@@ -292,6 +294,8 @@ var commands = []command{
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
+	{"Show Problems Panel", "", 0, showProblemsPanel},
+	{"Show Output Panel", "", 0, showOutputPanel},
 	{"Toggle Problems Panel", "", 0, toggleProblems},
 	{"Toggle Output Panel", "", 0, toggleOutput},
 	{"Insert Snippet", "", 0, insertSnippet},
@@ -323,7 +327,7 @@ func (c command) available(d *document) bool {
 		return true
 	}
 	switch c.id {
-	case toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+	case showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
 		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
@@ -476,14 +480,10 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
-	case toggleOutput:
-		if a.session == nil || a.logs.current == nil {
-			a.message("No extension output yet")
-			return
-		}
-		a.logs.visible = !a.logs.visible
-		a.ProblemsPanel = false
-		a.paint = true
+	case showProblemsPanel:
+		a.showProblemsPanel()
+	case showOutputPanel, toggleOutput:
+		a.showOutputPanel(c.id == showOutputPanel || !a.logs.visible)
 	case toggleProblems:
 		a.toggleProblems()
 	case toggleWordWrap, defaultWordWrap:

@@ -353,16 +353,15 @@ func (a *app) drawCommits(s scrollList) {
 	text, graphX := a.graphFont(), a.graphPx(historyGraphX)
 	gear := a.syncGear()
 	right := a.Width - 10
+	heading := a.beginPanelHeader(box{0, s.header, a.Width, gitHeaderHeight})
 	if a.listInPanel() {
+		a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
 		right = a.graphSearchButton().x - 4
 		if v := a.inspection(); v != nil {
 			inspected = v.id
 		}
-	} else {
-		a.fill(0, s.header, a.Width, s.inset, a.top)
-		if gear.w > 0 {
-			right = gear.x - 4
-		}
+	} else if gear.w > 0 {
+		right = gear.x - 4
 	}
 	title := "HEAD → " + h.branch
 	if strings.HasPrefix(h.branch, "HEAD ") {
@@ -396,7 +395,7 @@ func (a *app) drawCommits(s scrollList) {
 			}
 		}
 	}
-	end := a.note(10, s.header+15, label, a.dim)
+	end := a.note(10, heading.mid+4, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
 		if h.base == nil && h.graph == nil && label != "" {
@@ -404,8 +403,8 @@ func (a *app) drawCommits(s scrollList) {
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))
 			if status, tint, fetched := a.syncStatus(right - end - dot - branch - 10); status != "" {
-				end = a.note(end, s.header+15, " · ", a.dim)
-				end = a.drawSyncStatus(end, s.header+15, status, tint, fetched)
+				end = a.note(end, heading.mid+4, " · ", a.dim)
+				end = a.drawSyncStatus(end, heading.mid+4, status, tint, fetched)
 			}
 		}
 	}
@@ -415,12 +414,17 @@ func (a *app) drawCommits(s scrollList) {
 		}
 		title = a.fitName(&a.small, title, space)
 	}
-	a.noteRight(right, s.header+15, title, a.fg)
-	a.clip = box{0, s.top(), a.Width, s.height}
+	a.noteRight(right, heading.mid+4, title, a.fg)
+	heading.finish()
+	// The rows start at the moving header but end at the fixed bottom.
+	anchor := a.shiftY
+	top, bottom := a.drawY(s.top()), a.px(s.top()+s.height)
+	body := box{0, s.top(), a.Width, s.height}
 	track := a.sidebarTrack(s)
 	if track.w > 0 {
-		a.clip.w = track.x
+		body.w = track.x
 	}
+	a.clipBand(body, top, bottom)
 	hover := -1
 	if a.commitHint != nil {
 		hover = a.commitHint.index
@@ -442,7 +446,9 @@ func (a *app) drawCommits(s scrollList) {
 		a.graphNote(10, s.top()+a.graphPx(20), label, a.dim)
 	}
 	now, offset := time.Now().Unix(), a.historyTextOffset()
-	a.shiftY = s.shift(a.scale)
+	scroll := s.shift(a.scale)
+	a.shiftY.logical += scroll.logical
+	a.shiftY.physical += scroll.physical
 	first := s.index(s.top() - 1)
 	last := min(len(h.rows), s.index(s.top()+s.height)+1)
 	for i := first; i < last; i++ {
@@ -512,19 +518,26 @@ func (a *app) drawCommits(s scrollList) {
 	if h.graph == nil {
 		columns.bound()
 		a.shiftX = columns.shift(a.scale)
-		a.clip.x, a.clip.w = graphX-7, min(columns.height, offset)+3
+		body.x, body.w = graphX-7, min(columns.height, offset)+3
+		a.clipBand(body, top, bottom)
 		for i := max(0, first-1); i < last; i++ {
 			a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)
 		}
 		a.shiftX = scrollShift{}
 	}
 	a.shiftY = scrollShift{}
-	a.clip.x, a.clip.w = 0, a.Width
-	a.drawScrollbar(s, a.Width, a.drag == a.commitPane().scrollMode() || a.overSidebar(track))
+	if track.w > 0 {
+		body.x, body.w = 0, a.Width
+		a.clipBand(body, top, bottom)
+		active := a.drag == a.commitPane().scrollMode() || a.overSidebar(track)
+		inset := a.px(s.arrowHeight() / 2)
+		a.drawScrollbarAt(s, a.Width, active, top+inset, bottom-inset)
+	}
 	a.full()
 	if a.historyLanes(s) {
 		a.drawHistoryTrack(s, columns)
 	}
+	a.shiftY = anchor
 }
 
 // Return how much of the short hash a commit ID search matched.

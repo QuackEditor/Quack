@@ -20,13 +20,22 @@ const (
 func (a *app) layoutSidebars() {
 	a.web.width = 0
 	a.fitSidebar()
+	if a.LeftSidebarHidden && a.settings == nil && a.welcome == nil {
+		if a.leftPanelFocused() {
+			a.LeftSidebarHidden = false
+		} else {
+			a.Width = 0
+		}
+	}
 	a.reserveWebSide()
 }
+
+func (a *app) windowWidth() int { return a.w + a.web.width }
 
 // Follow the window at the chosen share. Limits only affect the width on
 // screen, so a small window doesn't change the share for a larger one.
 func (a *app) fitSidebar() {
-	windowWidth := a.w + a.web.width
+	windowWidth := a.windowWidth()
 	if a.SidebarShare <= 0 || a.SidebarShare >= 1 {
 		a.SidebarShare = defaultSidebarShare
 		if a.Width != oldSidebarWidth && windowWidth > 0 {
@@ -38,7 +47,7 @@ func (a *app) fitSidebar() {
 
 func (a *app) resizeSidebar(width int) {
 	a.Width = clamp(width, minSidebarWidth, a.maxSidebarWidth())
-	a.SidebarShare = float64(a.Width) / float64(max(1, a.w+a.web.width))
+	a.SidebarShare = float64(a.Width) / float64(max(1, a.windowWidth()))
 }
 
 func (a *app) maxSidebarWidth() int {
@@ -176,9 +185,7 @@ func (a *app) drawSearch() {
 		}
 	}
 	a.bottomLine(0, row.y+row.h, a.Width, a.border)
-	if a.focus == "search" {
-		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
-	}
+	a.underline(row, a.focus == "search")
 }
 
 func (a *app) drawSearchClear(mid int, over bool) {
@@ -186,6 +193,9 @@ func (a *app) drawSearchClear(mid int, over bool) {
 }
 
 func (a *app) sidebar() {
+	if a.Width == 0 {
+		return
+	}
 	p, staged := a.sidebarPanes()
 	a.fill(0, 0, a.Width, a.h, a.pane)
 	a.fill(0, 0, a.Width, p.header, a.top)
@@ -208,7 +218,6 @@ func (a *app) sidebar() {
 	}
 	a.drawConflicts()
 	a.drawGraphPanel()
-	a.syncBar(0, 0, false)
 	a.drawSearchOptions()
 	start := a.searchRow().y
 	a.rightLine(a.Width, start, a.h-start, a.border)
@@ -230,14 +239,13 @@ func (a *app) highlightSidebarHandle(center, top, bottom int) {
 // Highlight a resize handle above everything in the window except popups.
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
-	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
-	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
+	if b := a.graphBar(); b.h > 0 && (a.corner.graph || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
 		a.highlightPanelHandle(b)
 	}
-	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
+	if b := a.problemsPanel(); b.h > 0 && (a.corner.bottom || a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
 		a.highlightPanelHandle(b)
 	}
-	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
+	if a.corner.active() && !a.corner.right || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		a.highlightSidebarHandle(a.drawX(a.Width)-1, a.searchRow().y, a.contentBottom())
 	}
 }
@@ -249,7 +257,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	if e.staged {
 		count, color, icon = len(a.git.staged), a.gitNew, iconCheck
 	}
-	a.clip = box{0, p.header, a.Width, p.inset}
+	heading := a.beginPanelHeader(box{0, p.header, a.Width, p.inset})
 	fold := a.gitFoldButton(p)
 	overFold := hover && fold.has(a.mx, a.my)
 	bg := a.top
@@ -259,14 +267,16 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	if hover && !overFold && a.clip.has(a.mx, a.my) {
 		bg = bg.mix(a.fg, 14)
 	}
-	a.fill(0, p.header, a.Width, p.inset, bg)
+	if bg != a.top {
+		a.fillBox(heading.box, bg)
+	}
 	if e.staged {
 		a.topLine(0, p.header, a.Width, a.border)
 	}
 	if a.focus == "tree" && a.treeSelect == p.first-1 {
 		a.fill(0, p.header, 2, p.inset, a.blue)
 	}
-	mid := p.header + p.inset/2
+	mid := heading.mid
 	font := &a.small
 	n := strconv.Itoa(count)
 	x, right := 34, a.Width-30-a.width(font, n)
@@ -279,6 +289,7 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	end := a.label(font, x, mid+4, title, a.fg)
 	a.label(font, min(end+12, right), mid+4, n, color)
 	a.toolIcon(fold, foldIcon(a.expanded(e)), overFold, false)
+	heading.finish()
 }
 
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
@@ -378,13 +389,21 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		a.emit(0, separatorPx, a.px(a.clip.w), 1, -1, 0, a.border)
 	}
 	a.clip = box{0, topBar, a.Width, s.height}
-	if s.count == 0 && p.first == 0 {
-		label := "Empty folder"
-		if searching {
-			label = "No matches"
+	if s.count == 0 && s.height > 0 {
+		if p.first > 0 {
+			label := "No unstaged files"
+			if a.entries[p.first-1].staged {
+				label = "No staged files"
+			}
+			a.emptyPanelLabel(0, topBar, a.Width, label)
+		} else {
+			label := "Empty folder"
+			if searching {
+				label = "No matches"
+			}
+			mid := topBar + treePad + entryH/2
+			a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 		}
-		mid := topBar + treePad + entryH/2
-		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
 	}
 	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || onTrack)
 	if searching && view.searchInfo != "" {
@@ -740,6 +759,7 @@ func (a *app) render() {
 		if a.lsp != nil {
 			a.drawHover()
 		}
+		a.clip = box{0, 0, a.windowWidth(), a.h}
 		switch a.status.menu {
 		case statusColor:
 			a.drawColorMenu()
@@ -748,6 +768,7 @@ func (a *app) render() {
 		case statusLanguage:
 			a.drawServerMenu()
 		}
+		a.full()
 	}
 	if a.picker != nil {
 		a.drawCommands()

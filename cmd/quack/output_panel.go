@@ -7,7 +7,10 @@ import (
 )
 
 // Both tabs share the split handle, scroll mechanics and bottom inset.
-type panelTools struct{ problems, output, pick, copy, clear, close box }
+type panelTools struct {
+	problems, output, pick, copy, clear, close box
+	problemsTitle                              string
+}
 
 func (a *app) panelTools() panelTools {
 	b := a.problemsHeader()
@@ -20,20 +23,41 @@ func (a *app) panelTools() panelTools {
 		right -= problemsBar
 		return box{right, b.y, problemsBar, b.h}
 	}
-	t.copy = take()
-	if a.logs.visible {
+	if !a.logs.visible && len(a.problems.shown) > 0 || a.logs.visible && a.logs.current != nil {
+		t.copy = take()
+	}
+	if a.logs.visible && a.logs.current != nil {
 		t.clear = take()
 	}
-	pw := min(98, max(0, (right-b.x)*3/5))
+	space := max(0, right-b.x)
+	if a.logs.visible && a.logs.current != nil {
+		space = max(0, space-problemsBar-4)
+	}
+	t.problemsTitle = "Problems"
+	if n, w := a.problemCounts(); n+w > 0 {
+		t.problemsTitle += " " + strconv.Itoa(n+w)
+	}
+	// Share the spare room evenly across all four sides. In a narrow
+	// header, shorten the longer label first, then show just the icons.
+	const minPad, maxPad = 4, 15
+	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
+	ow := toolIconSpace + a.width(&a.small, "Output")
+	if space < pw+ow+4*minPad {
+		t.problemsTitle = a.fitName(&a.small, t.problemsTitle, space-ow-4*minPad-toolIconSpace)
+		pw = toolIconSpace + a.width(&a.small, t.problemsTitle)
+	}
+	pad := min(maxPad, (space-pw-ow)/4)
+	pw, ow = pw+2*pad, ow+2*pad
+	if min(pw, ow) < minToolLabelWidth || pad < minPad {
+		pw = min(14+2*maxPad, space/2)
+		ow = pw
+	}
 	t.problems = box{b.x, b.y, pw, b.h}
-	t.output = box{b.x + pw, b.y, min(65, max(0, right-b.x-pw)), b.h}
-	if a.logs.visible {
-		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32))
+	t.output = box{b.x + pw, b.y, ow, b.h}
+	if a.logs.visible && a.logs.current != nil {
+		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		if w > 0 {
-			t.pick = box{right - w, b.y + 2, w, b.h - 4}
-		} else if t.clear.w > 0 {
-			t.pick = t.clear
-			t.clear = box{}
+			t.pick = box{right - w, b.y, w, b.h}
 		}
 	}
 	return t
@@ -46,21 +70,18 @@ func (a *app) drawPanelTools() {
 	t := a.panelTools()
 	a.clip = a.problemsHeader()
 	n, w := a.problemCounts()
-	title := "Problems"
-	if n+w > 0 {
-		title += " " + strconv.Itoa(n+w)
+	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible)
+	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
+	if !a.logs.visible && n+w > 0 {
+		x, mid := t.output.x+t.output.w+14, t.output.y+t.output.h/2
+		files := "in " + plural(len(a.problems.shown), "file")
+		if x+a.problemCountsWidth(n, w)+a.width(&a.small, files)+8 <= t.copy.x {
+			x = a.drawProblemCounts(x, mid, n, w)
+			a.note(x, mid+4, files, a.dim)
+		}
 	}
-	tab := func(b box, name string, on bool) {
-		over := a.overTool(b)
-		a.toolFace(b, over, on)
-		a.toolText(b, name, false, a.toolInk(over, on))
-	}
-	tab(t.problems, title, !a.logs.visible)
-	tab(t.output, "Output", a.logs.visible)
-	if t.pick.w >= 48 {
-		a.toolButton(t.pick, a.logs.current.label, true, a.overTool(t.pick))
-	} else if t.pick.w > 0 {
-		a.toolIcon(t.pick, iconDown, a.overTool(t.pick), false)
+	if t.pick.w > 0 {
+		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
 	}
 	if t.clear.w > 0 {
 		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
@@ -68,18 +89,17 @@ func (a *app) drawPanelTools() {
 	if t.copy.w > 0 {
 		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
 	}
-	a.toolIcon(t.close, iconClose, a.overTool(t.close), false)
 }
 
 func (a *app) pressPanelTools(e event) {
 	t, p := a.panelTools(), &a.logs
 	switch x, y := e.x, e.y; {
 	case t.close.has(x, y):
-		p.visible, a.ProblemsPanel = false, false
+		a.showOutputPanel(false)
 	case t.problems.has(x, y):
-		p.visible, a.ProblemsPanel = false, true
+		a.showProblemsPanel()
 	case t.output.has(x, y):
-		p.visible, a.ProblemsPanel = true, false
+		a.showOutputPanel(true)
 	case t.clear.has(x, y):
 		p.current.clear()
 	case t.copy.has(x, y):
@@ -89,24 +109,28 @@ func (a *app) pressPanelTools(e event) {
 		}
 		a.copyProblems(p.current.text(outputPoint{}, outputPoint{line: len(p.current.lines)}), nil)
 	case t.pick.has(x, y):
-		var menu []menuAction
-		for _, ch := range p.channels {
-			icon := iconOutput
+		current := -1
+		var items []menuAction
+		for i, ch := range p.channels {
 			if ch == p.current {
-				icon = iconCheck
+				current = i
 			}
-			menu = append(menu, choice(icon, ch.label, func() { p.current = ch; a.paint = true }))
+			items = append(items, choice(ch.icon, ch.label, func() { p.selectChannel(ch) }))
 		}
-		a.showRevisionMenu(e, menu...)
+		a.showDropdown(func() box { return a.panelTools().pick }, current, items...)
 	}
 	a.paint = true
 }
 
 func (a *app) outputList(b box) scrollList {
 	ch := a.logs.current
+	s := scrollList{header: b.y, inset: problemsBar, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, motion: &a.sideMotion}
+	if ch == nil {
+		s.pos = &a.logs.emptyRow
+		return s
+	}
 	columns := max(4, (b.w-24-scrollW)/max(1, a.cw))
-	count := ch.layout(columns)
-	s := scrollList{header: b.y, inset: problemsBar, pos: &ch.row, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, count: count, motion: &a.sideMotion}
+	s.pos, s.count = &ch.row, ch.layout(columns)
 	ch.stride = s.stride
 	if limit := s.limit(); ch.lastLimit != limit {
 		// Appends follow the last line unless the reader has scrolled up.
@@ -219,13 +243,7 @@ func (a *app) selectOutput(e event) {
 }
 
 func (a *app) drawOutput(b box, s scrollList) {
-	track := a.problemsTrack(s)
-	a.clip = box{b.x, s.top(), b.w - track.w, s.height}
-	a.shiftY = s.shift(a.scale)
 	ch := a.logs.current
-	if s.count == 0 {
-		a.note(b.x+12, s.top()+20, "No output", a.dim)
-	}
 	start, end := a.logs.anchor, a.logs.head
 	if end.before(start) {
 		start, end = end, start
@@ -293,7 +311,4 @@ func (a *app) drawOutput(b box, s scrollList) {
 		}
 		col = 0
 	}
-	a.shiftY = scrollShift{}
-	a.full()
-	a.drawScrollbar(s, a.w, a.drag == "problemScroll" || track.has(a.mx, a.my))
 }

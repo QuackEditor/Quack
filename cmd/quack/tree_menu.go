@@ -4,6 +4,7 @@ import "slices"
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
+	dropdown     *dropdown
 	extension    *menuAction
 	git          *stageRequest
 	preview      *revisionPreview
@@ -207,7 +208,7 @@ func (m *treeMenu) action(i int) treeAction {
 	if m.extension != nil {
 		at := m.extensionIndex()
 		if i == at {
-			return treeAction{"extension", m.extension.label, iconExtension}
+			return treeAction{"extension", m.extension.label, m.extension.icon}
 		}
 		if i > at {
 			i--
@@ -253,8 +254,10 @@ func (m *treeMenu) disabled(i int) bool {
 }
 
 type treeMenuLayout struct {
-	panel box
-	rows  []box
+	list, track box
+	scroll      scrollList
+	panel       box
+	rows        []box
 }
 
 // Prefer below and to the right. Flip each axis independently when the
@@ -268,8 +271,11 @@ func menuOrigin(at, size, start, end int) int {
 }
 
 func (a *app) treeMenuLayout() treeMenuLayout {
-	topBar := a.barHeight()
 	m := a.treeMenu
+	if m.dropdown != nil {
+		return a.dropdownLayout(m)
+	}
+	topBar := a.barHeight()
 	gaps := 12
 	for i := 0; i < m.count(); i++ {
 		if m.divider(i) {
@@ -349,9 +355,22 @@ func (a *app) menuShortcut(i int) string {
 	return a.shortcutLabel(key)
 }
 
+// Context menus and dropdowns use the same row fill and icon tint.
+func (a *app) menuRowIcon(m *treeMenu, i int, r box, idle, accent ink) ink {
+	if i != m.selected {
+		return idle
+	}
+	a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
+	return accent
+}
+
 func (a *app) drawTreeMenu() {
 	m, l := a.treeMenu, a.treeMenuLayout()
 	a.full()
+	if m.dropdown != nil {
+		a.drawDropdown(m, l)
+		return
+	}
 	a.panel(l.panel, 10)
 	for i, r := range l.rows {
 		if r.w == 0 {
@@ -364,9 +383,8 @@ func (a *app) drawTreeMenu() {
 		}
 		if m.disabled(i) {
 			fg, glyph, tint = a.muted, a.muted, a.muted
-		} else if i == m.selected {
-			a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
-			glyph = accent
+		} else {
+			glyph = a.menuRowIcon(m, i, r, glyph, accent)
 		}
 		if m.divider(i) {
 			a.divider(r.x+6, r.y-5, r.w-12)
@@ -505,6 +523,9 @@ func (a *app) treeMenuKey(e event) {
 	case "Escape":
 		a.treeMenu = nil
 	case "Up", "Down":
+		if m.dropdown != nil && m.selected < 0 {
+			m.selected = m.dropdown.current
+		}
 		step := 1
 		if e.key == "Up" {
 			step = -1
@@ -517,6 +538,11 @@ func (a *app) treeMenuKey(e event) {
 			if !m.disabled(from) {
 				m.selected = from
 				break
+			}
+		}
+		if m.dropdown != nil && m.selected >= 0 {
+			if s := a.treeMenuLayout().scroll; s.pos != nil {
+				a.revealRow(s, m.selected, 0)
 			}
 		}
 	case "Return", "Keypad Enter":
@@ -544,7 +570,8 @@ func (a *app) treeMenuMouse(e event) {
 	// Keep that point outside for both hover and dismissal.
 	inside := l.panel.has(e.x, e.y) && (e.x != a.treeMenu.x || e.y != a.treeMenu.y)
 	hit := -1
-	if inside {
+	d := a.treeMenu.dropdown
+	if inside && (d == nil || l.list.has(e.x, e.y)) {
 		for i, r := range l.rows {
 			if r.has(e.x, e.y) && !a.treeMenu.disabled(i) {
 				hit = i
@@ -553,9 +580,20 @@ func (a *app) treeMenuMouse(e event) {
 		}
 	}
 	switch e.kind {
+	case evWheel:
+		if d != nil && l.scroll.limit() > 0 {
+			a.scroll(e)
+		}
 	case evMouse:
+		if d != nil && e.settled && a.treeMenu.keyboard {
+			return
+		}
 		if a.win != nil {
-			a.win.pointer(cursorArrow)
+			cursor := cursorArrow
+			if d != nil && (hit >= 0 || d.anchor().has(e.x, e.y)) {
+				cursor = cursorHand
+			}
+			a.win.pointer(cursor)
 		}
 		if a.treeMenu.selected != hit || a.treeMenu.keyboard {
 			a.treeMenu.keyboard = false
@@ -565,6 +603,9 @@ func (a *app) treeMenuMouse(e event) {
 		a.paint = true
 		if e.kind == evDown && !inside {
 			a.treeMenu = nil
+		} else if e.kind == evDown && e.button == 1 && l.track.has(e.x, e.y) {
+			a.dragButton = e.button
+			a.startDrag(l.scroll, e.y, "dropdown")
 		} else if a.treeMenu.pressed.clicked(e, hit+1) {
 			a.chooseTreeAction(hit)
 		}

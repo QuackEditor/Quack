@@ -411,3 +411,48 @@ func TestExtensionExecStreamStop(t *testing.T) {
 	}
 	waitExtensions(t, a, "stream shutdown", func() bool { return len(a.extensions.programs.pick(nil)) == 0 })
 }
+
+func TestExtensionViewStopProgram(t *testing.T) {
+	a, c := execApp(t)
+	r := a.extensions.runs[1]
+	r.ext.API = 11
+	a.Width = minSidebarWidth
+	v := &extensionView{ext: r.ext, id: "tests", buttons: []extbridge.ViewButton{{Icon: "play", Disabled: true}}}
+	a.extensions.view, r.view = v, v
+	script(t, a, "slow.sh", "sleep 30 &\necho $! > child\necho $$ > parent\nwait\n")
+	sendQuack(c, "quack.exec", extbridge.Exec{Run: 1, Program: "slow", Stream: true})
+	pids := startedPrograms(t, a)
+	other := &extensionProgram{run: &extensionRun{ext: r.ext}, halt: make(chan struct{}), ready: make(chan bool, 1)}
+	a.extensions.programs.add(other, false)
+	defer a.extensions.programs.remove(other)
+	b, icon, _, disabled := v.tool(a.viewLayout(), 0)
+	if icon != iconStop || disabled {
+		t.Fatal("no stop button during test run")
+	}
+	clickAt(a, b.x+b.w/2, b.y+b.h/2)
+	if !r.stopPrograms || r.cancelled {
+		t.Fatal("stop should leave the command alive for cleanup")
+	}
+	if _, icon, _, disabled := v.tool(a.viewLayout(), 0); icon != iconStop || !disabled {
+		t.Fatal("stop should disable while stopping")
+	}
+	if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != extbridge.Cancelled {
+		t.Fatal("expected cancelled stream", m)
+	}
+	for _, pid := range pids {
+		waitExtensions(t, a, "test process to stop", func() bool { return syscall.Kill(pid, 0) != nil || zombie(pid) })
+	}
+	if m := askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "missing"}); m.Error == nil || m.Error.Code != extbridge.Cancelled {
+		t.Fatal("started next job after stop", m)
+	}
+	select {
+	case <-other.halt:
+		t.Fatal("stopped another command")
+	default:
+	}
+	a.finishExtension(1, nil)
+	v.buttons[0].Disabled = false
+	if _, icon, _, disabled := v.tool(a.viewLayout(), 0); icon != iconPlay || disabled {
+		t.Fatal("did not restore play")
+	}
+}

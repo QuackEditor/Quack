@@ -268,6 +268,23 @@ func (a *app) drawStatusFile(x, right int, name string) {
 	a.full()
 }
 
+func (a *app) drawProblemCount(b box, label string, errors int) {
+	s, mid := &a.status, b.y+b.h/2
+	s.problems = b
+	// Everything takes the color of the worst problem.
+	severity := lspbridge.Warning
+	if errors > 0 {
+		severity = lspbridge.Error
+	}
+	fg := a.diagnosticColor(severity)
+	a.drawStatusButton(s.problems, false)
+	if a.problemsHeight() > 0 && !a.logs.visible {
+		a.statusUnderline(s.problems, fg)
+	}
+	a.badge(b.x+17, mid, 7, problemIcon(severity), fg)
+	a.note(b.x+29, mid+4, label, fg)
+}
+
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
@@ -281,9 +298,12 @@ func (a *app) drawStatus() {
 	a.palette = a.statusPalette()
 	defer func() { a.palette = theme }()
 	mid := top + statusHeight/2
-	a.fill(0, top, a.w, statusHeight, a.top)
-	a.topLine(0, top, a.w, a.border)
-	s.keyboard = box{a.w - 39, top, 32, statusHeight}
+	barWidth := a.windowWidth()
+	a.clip = box{0, top, barWidth, statusHeight}
+	defer a.full()
+	a.fill(0, top, barWidth, statusHeight, a.top)
+	a.topLine(0, top, barWidth, a.border)
+	s.keyboard = box{barWidth - 39, top, 32, statusHeight}
 	_, glyph := a.drawStatusButton(s.keyboard, a.picking(keyboardPicker))
 	a.icon(keyboardModeIcons[a.prefs.KeyboardMode], s.keyboard.x+s.keyboard.w/2, mid, glyph)
 	s.color = box{s.keyboard.x - 32, top, 32, statusHeight}
@@ -322,7 +342,18 @@ func (a *app) drawStatus() {
 	if s.menu != statusColor && (!fileControls || d.binary()) {
 		s.menu = 0
 	}
+	errors, warnings := a.problemCounts()
+	problems := errors + warnings
 	if !fileControls {
+		if problems > 0 {
+			label := plural(problems, "problem")
+			if right-a.width(&a.small, label)-38 < 190 {
+				label = strconv.Itoa(problems)
+			}
+			w := a.width(&a.small, label) + 38
+			right -= w
+			a.drawProblemCount(box{right, top, w, statusHeight}, label, errors)
+		}
 		s.path, s.cursor, s.indent, s.root = box{}, box{}, box{}, nil
 		x := a.drawBranch(mid, right-190)
 		if p := a.page(); p != nil {
@@ -356,8 +387,6 @@ func (a *app) drawStatus() {
 	if detail != "" {
 		reserve += measure(detail) + 12
 	}
-	errors, warnings := a.problemCounts()
-	problems := errors + warnings
 	problemsLabel, problemsW := plural(problems, "problem"), 0
 	if problems > 0 {
 		problemsW = measure(problemsLabel) + 38
@@ -442,19 +471,7 @@ func (a *app) drawStatus() {
 			saved -= problemsW
 		}
 		right -= problemsW
-		s.problems = box{right, top, problemsW, statusHeight}
-		// Everything takes the color of the worst problem.
-		severity := lspbridge.Warning
-		if errors > 0 {
-			severity = lspbridge.Error
-		}
-		fg := a.diagnosticColor(severity)
-		a.drawStatusButton(s.problems, false)
-		if a.problemsHeight() > 0 && !a.logs.visible {
-			a.statusUnderline(s.problems, fg)
-		}
-		a.badge(right+17, mid, 7, problemIcon(severity), fg)
-		a.note(right+29, mid+4, problemsLabel, fg)
+		a.drawProblemCount(box{right, top, problemsW, statusHeight}, problemsLabel, errors)
 	}
 	if detail != "" {
 		w := measure(detail)
@@ -576,7 +593,7 @@ func (a *app) statusLayout() statusMenuLayout {
 
 func (a *app) statusPopup(anchor box, height int) box {
 	const width = 288
-	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.w-width-10)
+	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.windowWidth()-width-10)
 	return box{x, a.contentBottom() - height - 8, width, height}
 }
 
@@ -882,7 +899,7 @@ func (a *app) extensionHint() (box, string) {
 
 // Extension controls share at most a quarter of the window.
 func (a *app) drawExtensionStatus(right int) int {
-	s, room := &a.status, a.w/4
+	s, room := &a.status, a.windowWidth()/4
 	n := 0
 	if len(a.extensions.counters) > 0 {
 		// Preserve room for compact Git, Problems, caret and indent controls.
@@ -924,7 +941,7 @@ func (a *app) drawExtensionStatus(right int) int {
 			a.note(b.x+26, b.y+b.h/2+4, v.text, fg)
 		}
 	}
-	if a.w < 760 {
+	if a.windowWidth() < 760 {
 		return right
 	}
 	for i, v := range a.extensions.status[:min(len(a.extensions.status), 3)] {
@@ -950,5 +967,6 @@ func (a *app) drawWrapButton(b box, name string) {
 }
 
 func (a *app) statusUnderline(b box, fg ink) {
-	a.fill(b.x+7, b.y+b.h-3, b.w-14, 2, fg)
+	b.x, b.w = b.x+7, b.w-14
+	a.controlUnderline(b, a.px(1), fg)
 }

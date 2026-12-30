@@ -182,7 +182,16 @@ func (a *app) updateWebTheme(p *webPane) {
 	if w.theme == theme {
 		return
 	}
-	w.theme = theme
+	a.web.send(p.id, "message "+a.webThemePacket(w))
+}
+
+// Capture the exact values sent on navigation so readiness only sends a
+// follow-up if the theme changed while the page was loading.
+func (a *app) webThemePacket(w *extensionWeb) string {
+	if a.palette == nil {
+		return ""
+	}
+	w.theme = webTheme{a.palette, a.sansName, a.monoName, a.prefs.InterfaceSize}
 	color := func(c ink) string { return fmt.Sprintf("#%06x", uint32(c)&0xffffff) }
 	values := map[string]string{
 		"background": color(a.bg), "panel": color(a.pane),
@@ -197,7 +206,7 @@ func (a *app) updateWebTheme(p *webPane) {
 	if a.palette.lightBackground() {
 		values["scheme"] = "light"
 	}
-	a.web.sendText(p, "message", string(extbridge.Data(map[string]any{"theme": values})))
+	return base64.StdEncoding.EncodeToString(extbridge.Data(map[string]any{"theme": values}))
 }
 
 func (w *extensionWeb) dispose(id int) {

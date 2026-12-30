@@ -32,7 +32,7 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 		return
 	}
 	const manifest = `{"id":"test.embedded","name":"Panel","version":"1.0.0","api":7,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"panel":{"entry":"panel.html","title":"Panel"}}}`
-	html := `<style>body{margin:0}div{width:80px;font-size:2rem;height:40px;background:red}.active{background:blue}</style>
+	html := `<style>body{margin:0}div{width:80px;font-size:2rem;height:40px;background:var(--quack-accent,lime)}.active{background:blue}</style>
  <div id="target"></div><input id="field">
  <textarea style="position:absolute;top:80px;left:0;width:70px;height:30px"></textarea>
  <span style="position:absolute;left:90px;top:0;font:16px/20px sans-serif">Sample</span>
@@ -92,13 +92,19 @@ func testWebViewRenderer(t *testing.T, id int, probe string) {
 	message := fmt.Sprintf("message %d ", id)
 	off := id%2*extbridge.WebFrameBytes + 4*(20*200+20)
 	send("size 200 120 1 1")
-	send("html " + data.HTML)
+	theme := base64.StdEncoding.EncodeToString([]byte(`{"theme":{"accent":"#ff0000"}}`))
+	send("html " + data.HTML + " " + theme)
+	firstFrame := true
 	wait := func(want string, color []byte) {
 		t.Helper()
 		for want != "" || color != nil {
 			line := next()
 			if line == frame+"200 120" {
 				pixel := pixels[off : off+4]
+				if firstFrame && !bytes.Equal(pixel, []byte{255, 0, 0, 255}) {
+					t.Fatalf("first frame missed startup theme: %v", pixel)
+				}
+				firstFrame = false
 				if bytes.Equal(color, pixel) {
 					color = nil
 				}

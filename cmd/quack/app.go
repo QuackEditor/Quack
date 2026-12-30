@@ -133,6 +133,7 @@ type app struct {
 	gesture                    scrollGesture
 	cadence                    wheelCadence
 	grab, dragButton           int
+	corner                     splitCorner
 	logoX, logoY               int
 	notice                     string
 	noticeIcon                 symbol

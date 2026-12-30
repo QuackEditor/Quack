@@ -2,8 +2,28 @@ package main
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
+
+func TestLogoSearchDivider(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	check := func(want bool) {
+		t.Helper()
+		a.list = a.list[:0]
+		a.drawLogo()
+		line := quad{logoWidth - 1, 11, 1, uint16(a.barHeight() - 22), -1, 0, a.border}
+		if slices.Contains(a.list, line) != want {
+			t.Fatalf("sidebar width %d: expected logo divider visible=%t", a.Width, want)
+		}
+	}
+	check(true)
+	a.Width = 0
+	check(false)
+	a.settings = &settingsPage{}
+	check(true)
+}
 
 func TestMacTitleBar(t *testing.T) {
 	a := scrollApp()
@@ -20,14 +40,18 @@ func TestMacTitleBar(t *testing.T) {
 			if b.buttons[minimizeButton].w+b.buttons[maximizeButton].w+b.buttons[closeButton].w != 0 {
 				t.Fatal("duplicate window controls")
 			}
-			first := gear
+			first := b.buttons[leftPanelButton]
 			if dirty {
 				first = b.buttons[saveButton]
 			}
-			if space < 96 || b.drag.x != a.Width+space || b.drag.x+b.drag.w != first.x {
+			if space < 64 || b.drag.x != a.Width+space || b.drag.x+b.drag.w != first.x {
 				t.Fatal("tabs or drag area overlap actions", b)
 			}
 		}
+	}
+	a.Width, a.web.width = 0, 320
+	if a.tabStart() != 90 || a.logoArea().x != a.windowWidth()-logoWidth {
+		t.Fatal("panel toggles displaced the native controls or logo")
 	}
 	a.settings = &settingsPage{}
 	for _, dpi := range []scale{0.75, 1, 2} {
@@ -253,7 +277,7 @@ func TestTitleBarLayout(t *testing.T) {
 		}
 	}
 	b, space := layoutBar(900, sidebar, bar, false, systemFrame)
-	if space != 900-sidebar-40 || b.hit(890, bar/2) != settingsButton {
+	if space != 900-sidebar-4*40 || b.hit(890, bar/2) != settingsButton {
 		t.Fatal("duplicate controls on a system-decorated window")
 	}
 }
@@ -400,5 +424,90 @@ func TestProjectDuckMiddleClick(t *testing.T) {
 	a.mouse(up)
 	if !a.newWindow || a.closeProject || a.quit || a.drag != "" {
 		t.Fatal("middle click should open a new window and keep the project open")
+	}
+}
+
+func TestTitleBarPanelToggles(t *testing.T) {
+	a := scrollApp()
+	a.h, a.SidebarShare = 700, .25
+	a.web.client = &webClient{}
+	p := &webPane{id: 1}
+	a.web.panes[webSide] = p
+	a.focus, a.web.focus = "web", webSide
+	a.showOutputPanel(true)
+	layout := func() {
+		a.w = 1200
+		a.layoutSidebars()
+		a.layoutWeb()
+		a.strip, _ = layoutBar(1200, a.Width, a.barHeight(), false, systemFrame)
+	}
+	layout()
+	bottom, side := a.problemsHeight(), p.area
+	click := func(id barButton) {
+		t.Helper()
+		b := a.strip.buttons[id]
+		clickAt(a, b.x+b.w/2, b.h/2)
+		layout()
+	}
+	click(rightPanelButton)
+	if a.focus == "web" || p.area.w != 0 || a.w != 1200 || a.Width != 300 || a.problemsHeight() != bottom {
+		t.Fatal("hiding the right sidebar changed another panel", a.w, a.Width, p.area)
+	}
+	click(leftPanelButton)
+	if a.Width != 0 || a.onSplit(0) || a.problemsHeight() != bottom {
+		t.Fatal("left sidebar still takes space")
+	}
+	click(bottomPanelButton)
+	if a.problemsHeight() != 0 {
+		t.Fatal("bottom panel still visible")
+	}
+	click(rightPanelButton)
+	click(bottomPanelButton)
+	click(leftPanelButton)
+	if a.Width != 300 || a.problemsHeight() != bottom || !a.logs.visible || a.web.panes[webSide] != p || p.area != side {
+		t.Fatal("panel state lost", a.Width, a.problemsHeight(), p.area)
+	}
+	a.web.panes[webSide], a.web.client = nil, nil
+	layout()
+	click(rightPanelButton)
+	if a.web.width == 0 {
+		t.Fatal("cannot open an empty right sidebar")
+	}
+	click(rightPanelButton)
+	if a.web.width != 0 {
+		t.Fatal("empty right sidebar still visible")
+	}
+	click(leftPanelButton)
+	a.focusSearch()
+	layout()
+	if a.Width != 300 {
+		t.Fatal("search did not reveal the left sidebar")
+	}
+}
+
+func TestPanelIconMasks(t *testing.T) {
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		p := &painter{scale: dpi}
+		for _, id := range []symbol{iconPanelLeft, iconPanelLeftOn} {
+			left, right := p.iconMask(id), p.iconMask(id+2)
+			for i, alpha := range left.Pix {
+				if alpha != right.AlphaAt(left.Stride-1-i%left.Stride, i/left.Stride).A {
+					t.Fatalf("asymmetric sidebar icons at %v", dpi)
+				}
+			}
+		}
+		for _, id := range []symbol{iconPanelLeft, iconPanelBottom, iconPanelRight} {
+			off, on := p.iconMask(id), p.iconMask(id+iconPanelLeftOn-iconPanelLeft)
+			tinted := false
+			for i, alpha := range off.Pix {
+				if on.Pix[i] < alpha {
+					t.Fatalf("lost outline for %d at %v", id, dpi)
+				}
+				tinted = tinted || alpha == 0 && on.Pix[i] > 0 && on.Pix[i] < 128
+			}
+			if !tinted {
+				t.Fatalf("missing open state for %d at %v", id, dpi)
+			}
+		}
 	}
 }

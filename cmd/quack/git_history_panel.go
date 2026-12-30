@@ -50,12 +50,16 @@ func (a *app) commitFocus() string {
 const defaultGraphShare = .5
 
 // Keep the header, the Git controls and a few commits in the panel, and at
-// least one row of the file tree above it.
+// least one row of the file tree or extension view above it.
 func (a *app) graphPanelLimits() (space, least, most int) {
 	row := a.searchRow()
 	space = a.contentBottom() - row.y - row.h
 	fixed := gitHeaderHeight + a.syncHeight()
-	most = max(fixed+1, space-a.conflictHeight()-a.sidebarStride()-2*treePad)
+	above := a.conflictHeight() + a.sidebarStride() + 2*treePad
+	if a.viewShown() {
+		above += gitHeaderHeight + a.searchFilters().h
+	}
+	most = max(fixed+1, space-above)
 	return space, min(most, fixed+3*a.commitStride()), most
 }
 
@@ -94,12 +98,6 @@ func (a *app) graphSearchButton() box {
 		b.x -= b.w
 	}
 	return b
-}
-
-// Where the panel's edge meets the sidebar's, one drag resizes both.
-func (a *app) onSplitCorner(x, y int) bool {
-	b := a.graphBar()
-	return b.h > 0 && a.onSplit(x) && abs(y-b.y) <= 2*splitGrab
 }
 
 // Dragging the panel's top edge resizes it, and so does the rest of its header.
@@ -248,13 +246,20 @@ func (a *app) gitHeaderIcon(b box, icon symbol, on bool) {
 func (a *app) drawGraphPanel() {
 	b := a.graphBar()
 	if b.h == 0 {
+		a.syncBar(0, 0, false) // Full-height history or Git Changes.
 		return
 	}
-	a.fill(b.x, b.y, b.w, b.h, a.top)
-	a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
+	a.anchorPanel(b)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
+	} else {
+		heading := a.beginPanelHeader(b)
+		a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
+		heading.finish()
 	}
+	a.full()
+	a.syncBar(0, 0, false)
+	a.shiftY = scrollShift{}
 	// Paint the one-device-pixel divider over the full-height hover fills.
 	a.topLine(b.x, b.y, b.w, a.border)
 }

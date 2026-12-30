@@ -30,13 +30,13 @@ func (h *editorHold) wait(at time.Time) {
 
 // Glyph coordinates and positions only stay valid while all of this does.
 type heldFrame struct {
-	atlas, w, h, left, top int
-	scale                  scale
-	palette                *palette
+	atlas, w, h, left, top, bottom, window int
+	scale                                  scale
+	palette                                *palette
 }
 
 func (a *app) heldFrame() heldFrame {
-	return heldFrame{a.atlas, a.w, a.h, a.Width, a.barHeight(), a.scale, a.palette}
+	return heldFrame{a.atlas, a.w, a.h, a.Width, a.barHeight(), a.editorBottom(), a.windowWidth(), a.scale, a.palette}
 }
 
 // Show the code and its overview together. The overview is rasterized on a
@@ -153,16 +153,16 @@ func (a *app) drawEditor(held []quad) {
 	if len(held) > 0 && h.frame == frame {
 		a.blame.hits = a.blame.hits[:0]
 		a.list = append(a.list, held...)
-	} else if c := a.merging(); c != nil {
-		a.drawMergeEditor(c)
-		a.drawStatus()
-	} else if a.compactReview() {
-		a.drawReview()
-		a.drawStatus()
 	} else {
-		a.codeView()
-		a.drawProblems()
+		if c := a.merging(); c != nil {
+			a.drawMergeEditor(c)
+		} else if a.compactReview() {
+			a.drawReview()
+		} else {
+			a.codeView()
+		}
 		a.drawStatus()
 	}
 	h.start, h.end, h.frame = start, len(a.list), frame
+	a.drawProblems()
 }

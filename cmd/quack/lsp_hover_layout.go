@@ -398,6 +398,49 @@ func (a *app) drawHoverLines(c *hoverCard) {
 	}
 }
 
+// Paint cell backgrounds first so selecting half an operator never covers
+// the other half of a ligature. Hit testing still uses the individual cells.
+func (a *app) drawHoverBackgrounds(c *hoverCard, line hoverLine, x, y int) {
+	at := line.start
+	for j, cell := range line.cells {
+		left, right := line.badgeInsets(j)
+		if left != 0 {
+			a.drawHintBadge(line.cells[j:], x, y+c.step/2)
+		}
+		x += left
+		if at < c.selection.hi() && cell.end > c.selection.lo() {
+			a.fill(x, y, cell.width, c.step, a.selection)
+		} else if cell.style&lspbridge.InlineCode != 0 {
+			a.fill(x, y+2, cell.width, c.step-4, a.teal.opacity(22))
+		}
+		at, x = cell.end, x+cell.width+right
+	}
+}
+
+// Operators are ASCII. Stop at a wrap, a change of markup, or a cell
+// containing more than one byte (for example a combining mark).
+func (a *app) drawHoverOperator(text string, cells []hoverCell, at, x, baseline int, color ink) int {
+	first := cells[0]
+	if first.style&(lspbridge.CodeBlock|lspbridge.InlineCode) == 0 || first.ellipsis || ident(text[at]) {
+		return 0
+	}
+	rest := []byte(text[at:cells[len(cells)-1].end])
+	n := min(operatorLen(rest), len(cells))
+	for i, cell := range cells[:n] {
+		if cell.end != at+i+1 || cell.style != first.style || cell.link != first.link || cell.ellipsis || cell.branch != 0 {
+			n = i
+			break
+		}
+	}
+	if n < 2 || !a.drawShaped(rest[:n], shapeOperator, n, x, baseline, color) {
+		return 0
+	}
+	if first.style&lspbridge.Strong != 0 {
+		a.drawShaped(rest[:n], shapeOperator, n, x+1, baseline, color.opacity(145))
+	}
+	return at + n
+}
+
 func (a *app) drawCardRows(c *hoverCard, s scrollList, b box, codeLeft, codeRight int) {
 	step, origin := c.step, s.origin()
 	first := s.index(s.top() - 1)
@@ -446,12 +489,11 @@ func (a *app) drawCardRows(c *hoverCard, s scrollList, b box, codeLeft, codeRigh
 		if line.baseline != 0 {
 			baseline = y + line.baseline
 		}
+		a.drawHoverBackgrounds(c, line, x, y)
+		shapedEnd := 0
 		textX := x // where the pen started, on a whole pixel
 		for j, cell := range line.cells {
 			left, right := line.badgeInsets(j)
-			if left != 0 {
-				a.drawHintBadge(line.cells[j:], x, y+step/2)
-			}
 			if x += left; left != 0 {
 				textX = x
 			}
@@ -459,23 +501,23 @@ func (a *app) drawCardRows(c *hoverCard, s scrollList, b box, codeLeft, codeRigh
 			if hasDiagnostic {
 				color = diagnostic
 			}
-			if at < c.selection.hi() && cell.end > c.selection.lo() {
-				a.fill(x, y, cell.width, step, a.selection)
-			} else if cell.style&lspbridge.InlineCode != 0 {
-				a.fill(x, y+2, cell.width, step-4, a.teal.opacity(22))
-			}
 			f := line.face
 			if f == nil {
 				f = a.hoverFace(cell.style)
 			}
-			s := c.text[at:cell.end]
-			if cell.ellipsis {
-				s = "…"
+			if at >= shapedEnd && f == &a.code && a.prefs.FontLigatures {
+				shapedEnd = a.drawHoverOperator(c.text, line.cells[j:], at, x, baseline, color)
 			}
-			pen := (x-textX)*64 + cell.sub
-			a.labelFrom(f, textX, pen, a.drawY(baseline), s, color)
-			if cell.style&lspbridge.Strong != 0 {
-				a.labelFrom(f, textX+1, pen, a.drawY(baseline), s, color.opacity(145))
+			if at >= shapedEnd {
+				s := c.text[at:cell.end]
+				if cell.ellipsis {
+					s = "…"
+				}
+				pen := (x-textX)*64 + cell.sub
+				a.labelFrom(f, textX, pen, a.drawY(baseline), s, color)
+				if cell.style&lspbridge.Strong != 0 {
+					a.labelFrom(f, textX+1, pen, a.drawY(baseline), s, color.opacity(145))
+				}
 			}
 			if cell.link != "" {
 				a.fill(x, baseline+2, cell.width, 1, a.blue)

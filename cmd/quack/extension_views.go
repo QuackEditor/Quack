@@ -95,7 +95,7 @@ func (a *app) viewInk(color string) ink {
 	return a.dim
 }
 
-// Whatever else the sidebar can show covers the view.
+// Extension views share the sidebar with the branch panel wherever the file tree would.
 func (a *app) viewShown() bool {
 	return a.extensions.view != nil && a.settings == nil && a.gitView == nil && a.history == nil && !a.rebaseShown() && !a.conflictsShown() && a.sidebarResults() == nil
 }
@@ -465,22 +465,33 @@ func (a *app) viewMenu(v *extensionView, i int, e event) {
 type viewLayout struct {
 	area, refresh, close, tools box
 	shown                       int
+	stop                        *extensionRun
 	list                        scrollList
 }
 
 func (a *app) viewLayout() viewLayout {
 	v, row := a.extensions.view, a.searchRow()
-	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()
+	top, bottom := row.y+row.h+a.searchFilters().h, a.contentBottom()-a.graphPanelHeight()
 	l := viewLayout{area: box{0, top, a.Width, bottom - top}}
-	l.close = box{l.area.w - 26, top, 26, gitHeaderHeight}
+	l.close = panelClose(box{0, top, l.area.w, gitHeaderHeight})
 	l.refresh = l.close
 	l.refresh.x -= l.refresh.w
 	if n := len(v.buttons); n > 0 {
 		// The overflow menu also owns Refresh, leaving room for the title.
 		l.refresh.x, l.refresh.w = l.close.x, 0
-		slots := min(n+1, max(1, (l.refresh.x-106)/26))
+		slots := min(n+1, max(1, (l.refresh.x-106)/panelHeaderHeight))
+		if v.buttons[0].Icon == "play" {
+			// Keep Play/Stop reachable even in the narrowest sidebar.
+			slots = max(2, slots)
+			var newest uint64
+			for id, r := range a.extensions.runs {
+				if id > newest && r.programStarted && r.view != nil && r.ext == v.ext && r.view.id == v.id {
+					newest, l.stop = id, r
+				}
+			}
+		}
 		l.shown = slots - 1
-		l.tools = box{l.refresh.x - 26*slots, top, 26 * slots, gitHeaderHeight}
+		l.tools = box{l.refresh.x - panelHeaderHeight*slots, top, panelHeaderHeight * slots, gitHeaderHeight}
 	}
 	l.list = scrollList{pos: &v.row, stride: a.sidebarStride(), header: top, inset: gitHeaderHeight, pad: treePad, height: max(0, bottom-top-gitHeaderHeight), count: len(v.rows), motion: &a.sideMotion}
 	return l
@@ -493,7 +504,11 @@ func (a *app) overView(x, y int) bool {
 		return false
 	}
 	l := a.viewLayout()
-	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.tools.has(x, y) || l.close.has(x, y) || l.refresh.has(x, y)
+	if l.tools.has(x, y) {
+		_, _, _, disabled := a.extensions.view.tool(l, (x-l.tools.x)/panelHeaderHeight)
+		return !disabled
+	}
+	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.close.has(x, y) || l.refresh.has(x, y)
 }
 
 func (a *app) pressView(e event) bool {
@@ -586,7 +601,11 @@ func (a *app) viewKey(e event) bool {
 			a.openViewRow(v, v.at)
 		}
 	case "Tab":
-		a.focus = "code"
+		if a.graphPanelOpen() {
+			a.focus = "graph"
+		} else {
+			a.focus = "code"
+		}
 	default:
 		// Leave function keys to commands. Everything else would edit the file.
 		return len(e.key) < 2 || e.key[0] != 'F'
@@ -620,21 +639,20 @@ func (a *app) drawViewIcon(v *extensionView, x, y int) {
 
 func (a *app) drawView() {
 	v, l := a.extensions.view, a.viewLayout()
-	hover := a.sidebarHover()
+	hover := a.rowHover()
 	a.clip = l.area
 	a.fillBox(l.area, a.pane)
-	a.fill(0, l.area.y, l.area.w, gitHeaderHeight, a.top)
-	mid := l.area.y + gitHeaderHeight/2
+	h := a.beginPanelHeader(l.area)
+	mid := h.mid
 	a.drawViewIcon(v, 19, mid)
 	a.note(34, mid+4, a.fitName(&a.small, v.title, max(0, l.refresh.x-l.tools.w-40)), a.fg)
 	if l.refresh.w > 0 {
 		a.toolIcon(l.refresh, iconReset, hover && l.refresh.has(a.mx, a.my), v.top.load != 0 && len(v.top.children) > 0)
 	}
-	a.toolIcon(l.close, iconTabClose, hover && l.close.has(a.mx, a.my), false)
+	a.drawViewTools(v, l)
+	h.finishWithClose()
 
 	a.drawSidebarRows(sidebarPane{l.list, viewRows}, hover, a.drawViewRow)
-	a.clip = l.area
-	a.drawViewTools(v, l)
 	a.full()
 }
 
@@ -716,7 +734,16 @@ func (v *extensionView) setButtons(list []extbridge.ViewButton) {
 }
 
 func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
-	index := (e.x - l.tools.x) / 26
+	index := (e.x - l.tools.x) / panelHeaderHeight
+	if r := l.stop; index == 0 && r != nil {
+		// Cancel this run's programs, including later jobs in a batch.
+		// Keep its context alive to report cancellation and refresh the view.
+		if !r.stopPrograms && !r.cancelled {
+			r.stopPrograms = true
+			a.extensions.programs.stop(func(p *extensionProgram) bool { return p.run == r })
+		}
+		return
+	}
 	var actions []menuAction
 	buttons := v.buttons[l.shown:]
 	if index < l.shown {
@@ -732,7 +759,7 @@ func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
 					a.startExtension(cmd)
 					return
 				}
-				actions = append(actions, choice(viewIcons[b.Icon], b.Tooltip, func() { a.startExtension(cmd) }))
+				actions = append(actions, choice(viewButtonIcon(b.Icon), b.Tooltip, func() { a.startExtension(cmd) }))
 				break
 			}
 		}
@@ -755,10 +782,13 @@ func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
 }
 
 func (a *app) drawViewTools(v *extensionView, l viewLayout) {
-	for i := 0; i < l.tools.w/26; i++ {
+	for i := 0; i < l.tools.w/panelHeaderHeight; i++ {
 		b, icon, _, disabled := v.tool(l, i)
 		if disabled {
-			a.iconIn(b, icon, a.muted)
+			a.iconIn(b, icon, a.dim.opacity(115))
+		} else if icon == iconStop {
+			a.toolFace(b, a.overTool(b), false)
+			a.iconIn(b, icon, a.red)
 		} else if icon == iconPlay {
 			a.toolFace(b, a.overTool(b), false)
 			a.iconIn(b, icon, a.gitNew)
@@ -768,13 +798,27 @@ func (a *app) drawViewTools(v *extensionView, l viewLayout) {
 	}
 }
 
+// Toolbar warnings need their own outline, unlike the mark inside a badge.
+func viewButtonIcon(name string) symbol {
+	if name == "warning" {
+		return iconAlertTriangle
+	}
+	return viewIcons[name]
+}
+
 func (v *extensionView) tool(l viewLayout, i int) (box, symbol, string, bool) {
-	b := box{l.tools.x + i*26, l.tools.y, 26, l.tools.h}
+	b := box{l.tools.x + i*panelHeaderHeight, l.tools.y, panelHeaderHeight, l.tools.h}
+	if r := l.stop; i == 0 && r != nil {
+		if r.stopPrograms || r.cancelled {
+			return b, iconStop, "Stopping…", true
+		}
+		return b, iconStop, "Stop " + r.name, false
+	}
 	if i >= l.shown {
 		return b, iconMore, "More actions", false
 	}
 	t := v.buttons[i]
-	return b, viewIcons[t.Icon], t.Tooltip, t.Disabled
+	return b, viewButtonIcon(t.Icon), t.Tooltip, t.Disabled
 }
 func (a *app) extensionToolHint() (box, string) {
 	if a.session == nil || !a.focused || a.drag != "" || a.popupOpen() || a.confirming() {
@@ -783,14 +827,14 @@ func (a *app) extensionToolHint() (box, string) {
 	if a.viewShown() && a.mx < a.Width {
 		l := a.viewLayout()
 		if l.tools.has(a.mx, a.my) {
-			b, _, label, _ := a.extensions.view.tool(l, (a.mx-l.tools.x)/26)
+			b, _, label, _ := a.extensions.view.tool(l, (a.mx-l.tools.x)/panelHeaderHeight)
 			return b, label
 		}
 		if l.refresh.has(a.mx, a.my) {
 			return l.refresh, "Refresh list"
 		}
 	}
-	if a.logs.current != nil && a.problemsHeader().has(a.mx, a.my) {
+	if a.problemsHeader().has(a.mx, a.my) {
 		t := a.panelTools()
 		switch {
 		case t.clear.has(a.mx, a.my):

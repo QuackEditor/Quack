@@ -630,7 +630,7 @@ func TestSplitCorner(t *testing.T) {
 	clickBranch(a)
 	waitGraph(t, a)
 	x, y := a.Width, a.graphBar().y
-	if !a.onSplitCorner(x, y) || a.onSplitCorner(x, y-40) || a.onSplitCorner(x-20, y) {
+	if !a.splitCornerAt(x, y).graph || a.splitCornerAt(x, y-40).active() || a.splitCornerAt(x-20, y).active() {
 		t.Fatal("wrong corner")
 	}
 	a.mouse(event{kind: evDown, button: 1, x: x, y: y + 1})
@@ -645,5 +645,138 @@ func TestSplitCorner(t *testing.T) {
 	a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x + 30, y: y - 20})
 	if a.GraphShare != defaultGraphShare || a.SidebarShare != defaultSidebarShare {
 		t.Fatal("double-click did not reset both")
+	}
+}
+
+func TestGraphPanelBelowExtensionView(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	waitGraph(t, a)
+	v := &extensionView{title: "Tests", rows: make([]viewRow, 60)}
+	a.extensions.view, a.focus = v, extensionFocus
+	clickBranch(a)
+	waitGraph(t, a)
+	if !a.viewShown() || !a.graphPanelOpen() {
+		t.Fatal("branch button should open the graph below Tests")
+	}
+	l, g := a.viewLayout(), a.graphPane()
+	if l.area.y+l.area.h != g.header || l.list.top()+l.list.height != g.header {
+		t.Fatal("extension view does not end at the graph header")
+	}
+	if a.sidebarAt(l.list.origin()+3).pos != &v.row || a.sidebarAt(g.origin()+3).pos != &a.graph.row {
+		t.Fatal("sidebar input routed to the wrong pane")
+	}
+	press(a, "Tab", 0)
+	if a.focus != extensionFocus {
+		t.Fatal("Tab from graph did not focus Tests", a.focus)
+	}
+	press(a, "Tab", 0)
+	if a.focus != "graph" {
+		t.Fatal("Tab from Tests did not focus graph", a.focus)
+	}
+	clickBranch(a)
+	if s := a.viewLayout().list; a.graphPanelOpen() || !a.viewShown() || s.top()+s.height != a.contentBottom() {
+		t.Fatal("closing the graph should expand Tests")
+	}
+	clickBranch(a)
+	waitGraph(t, a)
+	a.resizeGraphPanel(a.h)
+	if s := a.viewLayout().list; s.height < s.stride+2*treePad {
+		t.Fatal("resizing graph hid the last visible Tests row")
+	}
+	b := a.viewLayout().close
+	clickAt(a, b.x+b.w/2, b.y+b.h/2)
+	if a.viewShown() || !a.graphPanelOpen() {
+		t.Fatal("closing Tests should restore the tree above the graph")
+	}
+}
+
+func TestSplitCornerBottom(t *testing.T) {
+	for _, right := range []bool{false, true} {
+		a := problemsApp(t)
+		a.win = &window{}
+		a.w, a.EmptyRightSidebar = 1400, true
+		a.layoutSidebars()
+		a.showOutputPanel(true)
+		x, y := a.Width, a.problemsPanel().y
+		if right {
+			x = a.w
+		}
+		a.mouse(event{kind: evMouse, x: x + 2, y: y + 1})
+		if a.win.cursor != cursorMove || !a.corner.bottom || a.corner.right != right {
+			t.Fatalf("right=%t: wrong corner %+v, cursor %v", right, a.corner, a.win.cursor)
+		}
+		a.mouse(event{kind: evDown, button: 1, x: x + 2, y: y + 1})
+		a.mouse(event{kind: evMouse, x: x + 32, y: y - 19})
+		a.w = a.windowWidth()
+		a.layoutSidebars()
+		got := a.Width
+		if right {
+			got = a.w
+		}
+		if got != x+30 || a.problemsPanel().y != y-20 || a.win.cursor != cursorMove {
+			t.Fatalf("right=%t: edges moved by %d, %d", right, got-x, a.problemsPanel().y-y)
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x + 32, y: y - 19})
+		if a.drag != "" {
+			t.Fatal("still dragging", a.drag)
+		}
+		a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x + 30, y: y - 20})
+		if a.ProblemsShare != defaultProblemsShare || right && a.web.requested != 0 || !right && a.SidebarShare != defaultSidebarShare {
+			t.Fatal("corner reset did not restore both defaults")
+		}
+	}
+}
+
+func TestSplitCornerAligned(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	a.showProblemsPanel()
+	x, y := a.Width, a.graphBar().y
+	a.resizeProblems(a.contentBottom() - y)
+	a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+	a.mouse(event{kind: evMouse, x: x + 25, y: y - 20})
+	if a.Width != x+25 || a.graphBar().y != y-20 || a.problemsPanel().y != y-20 {
+		t.Fatal("aligned dividers did not move together", a.Width-x, a.graphBar().y-y, a.problemsPanel().y-y)
+	}
+}
+
+func TestGraphPanelContentResize(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	a.prefs.GitAvatars = avatarOff
+	clickBranch(a)
+	waitGraph(t, a)
+	a.Width = 450
+	a.GitControls = true
+	a.syncUI.snap.Root = a.root
+	a.syncUI.snap.Push.Remote = "origin"
+	for i := range a.icons {
+		a.icons[i] = box{x: int(i), w: 16, h: 16}
+	}
+	a.sizedDisks = make(map[int]box)
+	for size := 1; size <= 26; size++ {
+		a.sizedDisks[size] = box{w: size, h: size}
+	}
+	a.small.glyphs['→'] = a.small.glyphs['-']
+	if a.syncHeight() == 0 {
+		t.Fatal("expected sync controls")
+	}
+	for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 1.75} {
+		a.scale = dpi
+		var want []quad
+		for height := 220; height < 260; height++ {
+			a.resizeGraphPanel(height)
+			a.list = a.list[:0]
+			a.drawGraphPanel()
+			top := uint16(a.px(a.graphBar().y))
+			for i := range a.list {
+				a.list[i].y -= top
+			}
+			if want == nil {
+				want = slices.Clone(a.list)
+			} else if !slices.Equal(a.list, want) {
+				t.Fatalf("scale %v, height %d: graph content moved relative to panel top", dpi, height)
+			}
+		}
 	}
 }

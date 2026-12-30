@@ -84,6 +84,7 @@ func (a *app) createWeb(slot int, ext *extensionWeb) *webPane {
 	}
 	v.live[p.id] = p
 	if slot == webSide {
+		a.EmptyRightSidebar = false
 		v.panes[webSide] = p
 	}
 	if v.client == nil {
@@ -131,6 +132,7 @@ func newWebTab(p *webPane) *tab {
 
 func (a *app) revealWeb(p *webPane) {
 	if p == a.web.panes[webSide] {
+		a.RightSidebarHidden, a.EmptyRightSidebar = false, false
 		a.focusWeb(webSide)
 		return
 	}
@@ -147,7 +149,7 @@ func (a *app) closeWeb(p *webPane) {
 		if shown != p {
 			continue
 		}
-		if (a.drag == "web" && v.focus == slot) || (a.drag == "webResize" && slot == webSide) {
+		if (a.drag == "web" && v.focus == slot) || (slot == webSide && (a.drag == "webResize" || a.drag == "corner" && a.corner.right)) {
 			a.drag = ""
 		}
 		if v.focus == slot && a.focus == "web" {
@@ -322,18 +324,14 @@ func (a *app) pollWeb() {
 	}
 }
 
-const webBar = toolHeight
+const webBar = panelHeaderHeight
 
 // Reserve the right column before laying out the ordinary editor. The window
-// controls and tab strip still use the full width.
+// controls, tab strip and status bar still use the full width.
 func (a *app) reserveWebSide() {
 	v := &a.web
 	v.width = 0
-	if v.client == nil {
-		return
-	}
-	active := a.settings == nil && a.welcome == nil
-	if active && v.panes[webSide] != nil {
+	if a.settings == nil && a.welcome == nil && a.panelVisible(rightPanelButton) {
 		if v.requested == 0 {
 			v.requested = 360
 		}
@@ -390,7 +388,7 @@ func (a *app) layoutWeb() {
 		top := a.barHeight() + webBar
 		if active {
 			if slot == webSide {
-				area = box{a.w + 1, top, v.width - 1, a.h - top}
+				area = box{a.w + 1, top, v.width - 1, a.contentBottom() - top}
 			} else if page != nil && page.web == p {
 				area = box{a.Width, top, a.w - a.Width, a.editorBottom() - top}
 			}
@@ -413,7 +411,7 @@ func (a *app) layoutWeb() {
 					v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", size.w, size.h, size.zoom))
 					if !p.opened {
 						p.opened = true
-						v.send(p.id, "html "+p.extension.html)
+						v.send(p.id, "html "+p.extension.html+" "+a.webThemePacket(p.extension))
 					}
 				}
 			} else if old.w > 0 && p.opened {
@@ -433,27 +431,35 @@ func (a *app) layoutWeb() {
 }
 
 func (a *app) drawWebHandle(right int) {
-	top := a.barHeight()
-	if a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
-		a.highlightSidebarHandle(a.drawX(right)-1, top, a.h)
+	top, bottom := a.barHeight(), a.contentBottom()
+	if a.corner.active() && a.corner.right || a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
+		a.highlightSidebarHandle(a.drawX(right)-1, top, bottom)
 		return
 	}
 	// The reserved logical column can span more than one device pixel.
-	a.fill(right-1, top, 1, a.h-top, a.pane)
-	a.rightLine(right, top, a.h-top, a.border)
+	a.fill(right-1, top, 1, bottom-top, a.pane)
+	a.rightLine(right, top, bottom-top, a.border)
 }
 
 func (a *app) drawWebSide() {
 	if a.web.width == 0 {
 		return
 	}
+	b, action := a.rightSidebarLayout()
 	a.w += a.web.width
 	a.full()
-	a.drawWeb(webSide)
-	if p := a.web.panes[webSide]; p != nil && p.area.w > 0 {
-		a.full()
-		a.drawWebHandle(p.area.x)
+	if a.web.panes[webSide] == nil {
+		a.fillBox(b, a.pane)
+		h := a.beginPanelHeader(b)
+		a.note(b.x+12, h.mid+4, "Right sidebar", a.fg)
+		h.finishWithClose()
+		a.clip = b
+		a.actionButton(action, "Command palette", plainAction, a.overTool(action), false)
+	} else {
+		a.drawWeb(webSide)
 	}
+	a.full()
+	a.drawWebHandle(b.x)
 	a.w -= a.web.width
 	a.full()
 }
@@ -461,7 +467,7 @@ func (a *app) drawWebSide() {
 func (p *webPane) controls() (titleBox, move, close, action box) {
 	b := p.area
 	y := b.y - webBar
-	close = box{b.x + b.w - 26, y, 26, webBar}
+	close = panelClose(box{b.x, y, b.w, webBar})
 	move = box{close.x - close.w, y, close.w, webBar}
 	titleBox = box{b.x, y, move.x - b.x, webBar}
 	action = box{b.x + (b.w-164)/2, b.y + b.h/2 + 12, 164, 32}
@@ -490,17 +496,16 @@ func (a *app) drawWeb(slot int) {
 		return
 	}
 	b := p.area
-	titleBox, move, close, action := p.controls()
+	titleBox, move, _, action := p.controls()
 	a.full()
-	a.fill(b.x, b.y-webBar, b.w, webBar, a.pane)
-	a.bottomLine(b.x, b.y, b.w, a.border)
+	h := a.beginPanelHeader(box{b.x, titleBox.y, b.w, webBar})
 	icon := iconMoveToTab
 	if slot == webTab {
 		icon = iconDockRight
 	}
-	a.note(titleBox.x+10, titleBox.y+webBar/2+4, a.fitName(&a.small, p.extension.title, max(0, titleBox.w-16)), a.fg)
+	a.note(titleBox.x+10, h.mid+4, a.fitName(&a.small, p.extension.title, max(0, titleBox.w-16)), a.fg)
 	a.toolIcon(move, icon, a.overTool(move), false)
-	a.toolIcon(close, iconTabClose, a.overTool(close), false)
+	h.finishWithClose()
 	if p.texture != 0 {
 		p.bindTexture(slot)
 		a.drawWebTexture(slot, p)
@@ -530,4 +535,10 @@ func (a *app) drawWeb(slot int) {
 		a.toolText(action, button, false, fg)
 	}
 	a.full()
+}
+
+func (a *app) rightSidebarLayout() (box, box) {
+	b := box{a.w + 1, a.barHeight(), a.web.width - 1, a.contentBottom() - a.barHeight()}
+	w := min(170, max(0, b.w-24))
+	return b, box{b.x + (b.w-w)/2, b.y + webBar + 16, w, 32}
 }

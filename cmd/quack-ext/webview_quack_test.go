@@ -19,7 +19,7 @@ func TestWebViewRendererAPIs(t *testing.T) {
  "WebAssembly","WebGLRenderingContext","WebGL2RenderingContext","Audio","MediaStream","MediaSource","VideoFrame",
  "VideoDecoder","AudioContext","RTCPeerConnection","MediaRecorder",
  "speechSynthesis","Notification"].filter(k=>k in window),
- ...["serviceWorker","mediaDevices","mediaCapabilities","requestMIDIAccess","getGamepads",
+ ...["serviceWorker","mediaDevices","mediaCapabilities","mediaSession","requestMIDIAccess","getGamepads",
  "geolocation","hid","usb","serial","gpu","getBattery"].filter(k=>k in navigator)
  ]
  // Media tags still participate in DOM and CSS layout.

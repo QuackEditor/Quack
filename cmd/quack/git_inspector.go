@@ -620,7 +620,7 @@ func (a *app) drawCommitByline(v *commitInspector, s scrollList, mid int) {
 
 func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	s.bound()
-	a.fill(0, s.header, a.Width, revisionBar, a.top)
+	heading := a.beginPanelHeader(box{0, s.header, a.Width, revisionBar})
 	button := func(b box) bool {
 		over := b.has(a.mx, a.my) && a.sidebarHover()
 		if over {
@@ -628,7 +628,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 		}
 		return over
 	}
-	mid := s.header + revisionBar/2
+	mid := heading.mid
 	tint := a.toolInk(button(a.inspectorButton(0, inspectorBack, s.header)), false)
 	a.icon(iconBack, 18, mid, tint)
 	a.note(32, mid+4, "Back", tint)
@@ -638,7 +638,7 @@ func (a *app) drawInspector(v *commitInspector, s scrollList) {
 	if b, label := a.inspectorMenu(v, s.header); b.w > 0 {
 		a.toolText(b, label, true, a.toolInk(button(b), false))
 	}
-	a.bottomLine(0, s.header+revisionBar, a.Width, a.border)
+	heading.finish()
 	if v.loading != nil {
 		return
 	}

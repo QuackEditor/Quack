@@ -239,9 +239,9 @@ func (a *app) rebaseShown() bool {
 	return a.rebase != nil && a.settings == nil && a.gitView == nil && a.sidebarResults() == nil && !a.conflictsShown()
 }
 
-// Whether something else is on screen in place of the tree or a commit.
+// Search and rebase cover the whole sidebar. Extension views replace only the tree.
 func (a *app) sidebarCovered() bool {
-	return a.sidebarResults() != nil || a.rebaseShown() || a.viewShown()
+	return a.sidebarResults() != nil || a.rebaseShown()
 }
 
 func (a *app) openRebase(s syncSnapshot, name string, read func(context.Context) (base, onto string, err error), ready func()) {
@@ -673,8 +673,8 @@ func (a *app) drawRebase() {
 	e, l := a.rebase, a.rebaseLayout()
 	a.clip = l.area
 	a.fillBox(l.area, a.pane)
-	a.fill(0, l.area.y, l.area.w, gitHeaderHeight, a.top)
-	mid := l.area.y + gitHeaderHeight/2
+	heading := a.beginPanelHeader(l.area)
+	mid := heading.mid
 	a.icon(iconBranch, 19, mid, a.blue)
 	title, order := "Rebase "+plural(len(e.rows), "commit"), "oldest first"
 	if e.name != "" {
@@ -686,6 +686,7 @@ func (a *app) drawRebase() {
 		right = x - 10
 	}
 	a.note(34, mid+4, a.fitName(&a.small, title, right-34), a.fg)
+	heading.finish()
 
 	a.drawSidebarRows(sidebarPane{l.list, rebaseRows}, a.sidebarHover(), a.drawRebaseRow)
 

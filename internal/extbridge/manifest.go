@@ -54,6 +54,7 @@ type MenuCondition struct {
 }
 
 type Command struct {
+	Icon     string         `json:"icon,omitempty"`
 	Menus    []string       `json:"menus,omitempty"`
 	When     *MenuCondition `json:"when,omitempty"`
 	Title    string         `json:"title"`

@@ -216,3 +216,14 @@ func TestQuickPositionAndLastEdit(t *testing.T) {
 		t.Fatal(a.nav.lastEdit)
 	}
 }
+
+func TestOutputJumpFromRevision(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	a.revision = &revisionPreview{old: &document{readOnly: true, root: tiny("old")}}
+	a.outputJump(&outputLocation{Path: "a.go"})
+	if a.doc() != d || a.revision != nil {
+		t.Fatal("output link stayed in the revision instead of opening the working file")
+	}
+}

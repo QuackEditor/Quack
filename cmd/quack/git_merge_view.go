@@ -400,7 +400,7 @@ type mergeFrame struct {
 }
 
 func (a *app) mergeLimits() (space, least, most int) {
-	space = max(0, a.contentBottom()-a.barHeight())
+	space = max(0, a.editorBottom()-a.barHeight())
 	least = revisionBar + mergeMinRows*a.lh
 	return space, least, max(least, space-revisionBar-mergeMinRows*a.lh)
 }
@@ -912,9 +912,8 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 
 	names, _ := c.sideNames()
 	for side, head := range f.heads {
-		a.fillBox(head, a.top)
-		a.bottomLine(head.x, head.y+head.h, head.w, a.border)
-		mid := head.y + head.h/2
+		heading := a.beginPanelHeader(head)
+		mid := heading.mid
 		tint := a.mergeInk(mergeCurrent + mergeTint(side))
 		if side == v.gone {
 			tint = a.red
@@ -930,11 +929,12 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 			room -= w + 6
 		}
 		a.note(head.x+revisionInset+15, mid+4, a.fitName(&a.small, names[side], room), a.fg)
+		heading.finish()
 	}
 	a.rightLine(f.heads[1].x, f.area.y, f.bar.y-f.area.y, a.border)
-	a.fillBox(f.bar, a.top)
+	resultHeader := a.beginPanelHeader(f.bar)
 	a.topLine(f.bar.x, f.bar.y, f.bar.w, a.border)
-	a.bottomLine(f.bar.x, f.bar.y+f.bar.h, f.bar.w, a.border)
+	a.full() // Buttons span both source headings and the result pane.
 	buttons := a.mergeButtons(c, v, f)
 	end := f.bar.x + f.bar.w
 	for _, b := range buttons {
@@ -946,7 +946,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 		a.drawMergeButton(b)
 		a.full()
 	}
-	mid := f.bar.y + f.bar.h/2
+	mid := resultHeader.mid
 	x := f.bar.x + revisionInset
 	a.icon(iconMerge, x+5, mid, a.dim)
 	x = a.note(x+18, mid+4, "Result", a.fg) + 12
@@ -966,6 +966,7 @@ func (a *app) drawMergeEditor(c *mergeEditor) {
 	if end-8 > x+20 {
 		a.note(x, mid+4, a.fitName(&a.small, label, end-8-x), tint)
 	}
+	resultHeader.finish()
 	if a.drag == "mergeSplit" || a.overTool(a.mergeHandle(f)) {
 		a.highlightPanelHandle(f.bar)
 	}

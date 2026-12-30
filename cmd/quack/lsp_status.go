@@ -158,7 +158,7 @@ func (a *app) serverLayout() serverPopup {
 	l.lines = append(l.lines, a.serverLines(reason, width-32, rows-len(l.lines))...)
 	h := base + len(l.lines)*18
 	anchor := a.status.language
-	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.w-width-10)
+	x := clamp(anchor.x+anchor.w/2-width/2, 10, a.windowWidth()-width-10)
 	l.panel = box{x, a.contentBottom() - h - 8, width, h}
 	y := l.panel.y + h - 81
 	l.buttons[serverToggle] = box{x + 12, y, 222, 30}

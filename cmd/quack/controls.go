@@ -1,5 +1,7 @@
 package main
 
+import "math"
+
 // Controls come in two families. Tool controls are flat, square and compact,
 // for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
 // new tab button and closeButton are round, and inlineFace has soft corners.
@@ -42,8 +44,17 @@ func (p *painter) toolFace(b box, over, on bool) {
 
 func (p *painter) underline(b box, on bool) {
 	if on {
-		p.fill(b.x, b.y+b.h-2, b.w, 2, p.blue)
+		// Leave the final device pixel for the panel divider.
+		p.controlUnderline(b, 1, p.blue)
 	}
+}
+
+// Use the thicker rounding of the two-unit Git Changes indicator at
+// fractional scales. Its height must not depend on the control's position.
+func (p *painter) controlUnderline(b box, insetPx int, color ink) {
+	r := p.drawRect(b)
+	h := int(math.Ceil(2 * float64(p.scale)))
+	p.emit(r.x, r.y+r.h-insetPx-h, r.w, h, -1, 0, color)
 }
 
 // The round hover of the new tab button and of every small close button.
@@ -103,17 +114,53 @@ func (b box) toolSquare() box {
 }
 
 func (p *painter) toolText(b box, label string, menu bool, c ink) {
+	p.toolLabel(b, -1, label, menu, c)
+}
+
+const (
+	toolIconSpace     = 20
+	minToolLabelWidth = toolIconSpace + 36
+)
+
+// Hover fills the hit target, but the active line follows the visible label.
+func (a *app) toolTab(b box, id symbol, label string, on bool) {
+	over := a.overTool(b)
+	a.toolFace(b, over, false)
+	content := a.toolLabel(b, id, label, false, a.toolInk(over, on))
+	a.underline(content, on && content.w > 0)
+}
+
+func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) box {
+	if id >= 0 {
+		if b.w < 16 {
+			return box{}
+		}
+		if !menu && b.w < minToolLabelWidth {
+			p.iconIn(b, id, c)
+			return box{b.x + b.w/2 - 7, b.y, 14, b.h}
+		}
+		b.x += toolIconSpace
+		b.w -= toolIconSpace
+	}
 	end := 0
-	if menu && b.w >= 8+chevronWidth+p.width(&p.small, label) {
+	if menu && b.w >= 8+chevronWidth {
 		end = chevronWidth
 	}
 	label = p.fitName(&p.small, label, b.w-8-end)
 	w := p.width(&p.small, label)
 	x := b.x + (b.w-w-end)/2
+	if id >= 0 {
+		p.icon(id, x-13, b.y+b.h/2, c)
+	}
 	p.note(x, b.y+b.h/2+4, label, c)
 	if end > 0 {
 		p.icon(iconDown, x+w+end/2+2, b.y+b.h/2, c)
 	}
+	left := x
+	if id >= 0 {
+		left -= toolIconSpace
+	}
+	return box{left, b.y, x + w + end - left, b.h}
 }
 
 // A labeled control keeps a faint fill so it reads as a button. Those that

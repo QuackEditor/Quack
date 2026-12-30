@@ -138,7 +138,7 @@ func (a *app) webMouse(e event) bool {
 	// The tab's close button owns its full width up to the divider.
 	tab := v.panes[webTab]
 	tabHeader := tab != nil && tab.area.w > 0 && e.x < a.w && e.y < tab.area.y
-	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= splitGrab && e.y >= a.barHeight() && !tabHeader {
+	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= splitGrab && e.y >= a.barHeight() && e.y < a.contentBottom() && !tabHeader {
 		v.resizeHover = a.drag == ""
 		// The grab area overlaps both the editor and the WebView.
 		v.leave()
@@ -164,6 +164,29 @@ func (a *app) webMouse(e event) bool {
 	}
 	if p := v.hover; p != nil && !p.area.has(e.x, e.y) && a.drag == "" {
 		v.leave()
+	}
+	if v.width > 0 && v.panes[webSide] == nil && a.drag == "" {
+		b, action := a.rightSidebarLayout()
+		if b.has(e.x, e.y) {
+			b.h = webBar
+			close := panelClose(b)
+			if a.win != nil {
+				icon := cursorArrow
+				if close.has(e.x, e.y) || action.has(e.x, e.y) {
+					icon = cursorHand
+				}
+				a.win.pointer(icon)
+			}
+			if e.kind == evDown && e.button == 1 {
+				if close.has(e.x, e.y) {
+					a.togglePanel(rightPanelButton)
+				} else if action.has(e.x, e.y) {
+					a.openCommands()
+				}
+			}
+			a.paint = true
+			return true
+		}
 	}
 	for slot, p := range v.panes {
 		if p == nil || p.area.w == 0 {

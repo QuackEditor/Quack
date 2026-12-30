@@ -74,9 +74,7 @@ func (a *app) drawDiffViews() {
 	current := a.currentDiffView()
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
-		over, on := a.overTool(b), diffView(i) == current
-		a.toolFace(b, over, on)
-		a.toolText(b, v.label, false, a.toolInk(over, on))
+		a.toolTab(b, -1, v.label, diffView(i) == current)
 	}
 }
 
@@ -166,7 +164,7 @@ func (a *app) layoutGuest(space int) int {
 	}
 	w := r.openingWidth(a.guestWidth(name, room))
 	end := a.layoutFileGuest(max(0, space-w+r.profile.overlap), path, false)
-	x := a.Width + max(0, min(r.view.w, r.extent)-r.profile.overlap)
+	x := a.tabStart() + max(0, min(r.view.w, r.extent)-r.profile.overlap)
 	a.overviewTab = box{x, tabTop, w, a.barHeight() - tabTop}
 	a.guest.x += w - r.profile.overlap
 	r.guest.x += w - r.profile.overlap
@@ -215,7 +213,7 @@ func (a *app) layoutFileGuest(space int, path string, first bool) int {
 	}
 	a.layoutTabs(max(0, space-w+r.profile.overlap))
 	x := max(0, min(a.tabRow.view.w, a.tabRow.extent)-r.profile.overlap)
-	a.guest = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
+	a.guest = box{a.tabStart() + x, tabTop, w, a.barHeight() - tabTop}
 	return x + w
 }
 
@@ -249,7 +247,7 @@ func (a *app) layoutClosingGuest(space int) int {
 		r.last = g.start
 	}
 	x := max(0, min(r.view.w, r.extent)-r.profile.overlap)
-	g.box = box{a.Width + x, tabTop, w, a.barHeight() - tabTop}
+	g.box = box{a.tabStart() + x, tabTop, w, a.barHeight() - tabTop}
 	return x + w
 }
 

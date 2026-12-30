@@ -344,7 +344,8 @@ func TestProblemsResize(t *testing.T) {
 	a.toggleProblems()
 	normal := a.problemsHeight()
 	h := a.problemsHandle()
-	x, y := h.x+200, h.y+h.h/2
+	tools := a.panelTools()
+	x, y := (tools.output.x+tools.output.w+tools.copy.x)/2, h.y+h.h/2
 	drag := func(to int) {
 		a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: a.problemsPanel().y})
 		a.mouse(event{kind: evMouse, x: x, y: to})
@@ -501,7 +502,7 @@ func TestProblemsCopy(t *testing.T) {
 	}
 	for _, width := range []int{960, a.Width + 180} {
 		a.w = width
-		b := a.problemsCopy()
+		b := a.panelTools().copy
 		close := a.problemsClose()
 		if b.x+b.w > close.x || close.x+close.w != a.w {
 			t.Fatal("misaligned Problems controls", b, close)
@@ -598,4 +599,47 @@ func TestSidebarCollapsedFolderProblems(t *testing.T) {
 	check(a.gitChanged, 620)
 	p.update(&lspbridge.ProjectReport{Files: map[string][]lspbridge.Diagnostic{warnFile: nil}})
 	check(0, 0)
+}
+
+func TestProblemsPanelAcrossGitTabs(t *testing.T) {
+	a := problemsApp(t)
+	overviewGlyphs(a)
+	a.gitView = &gitView{}
+	a.toggleProblems()
+	panel := a.problemsPanel()
+	check := func(s scrollList) {
+		t.Helper()
+		if b := a.problemsPanel(); b != panel || s.top()+s.height != panel.y {
+			t.Fatalf("panel %v, want %v, list ends at %d", b, panel, s.top()+s.height)
+		}
+		a.list = a.list[:0]
+		a.drawEditor(nil)
+		if a.status.problems.w == 0 || len(a.list) == a.hold.end {
+			t.Fatal("missing problem count or panel")
+		}
+		a.mouse(event{kind: evDown, button: 1, x: panel.x + 80, y: panel.y - 1})
+		if a.drag != "problemSplit" {
+			t.Fatalf("Git view took panel resize: %q", a.drag)
+		}
+		a.drag = ""
+	}
+	for _, output := range []bool{false, true} {
+		if output {
+			a.logs.current, a.logs.visible = &outputChannel{label: "Go Tests"}, true
+			a.ProblemsPanel = false
+		}
+		a.review = &gitReview{item: entry{name: "demo.ts", staged: true}}
+		check(a.reviewList())
+		a.review.page = &commitOverview{}
+		check(a.overviewList())
+		a.review = nil
+		a.current().diff = &keptDiff{page: &commitOverview{}}
+		check(a.overviewList())
+		a.current().diff = nil
+		a.revision = &revisionPreview{old: &document{readOnly: true}}
+		if a.problemsPanel() != panel || len(a.problemRows()) == 0 {
+			t.Fatal("read-only revision hid project problems")
+		}
+		a.revision = nil
+	}
 }

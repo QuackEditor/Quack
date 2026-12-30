@@ -236,7 +236,7 @@ func (a *app) openLocation(text string) {
 	}
 	name = filepath.Clean(name)
 	from := a.location()
-	if name != a.activeName() || a.doc() == nil {
+	if name != a.activeName() || a.doc() == nil || a.revision != nil {
 		a.openMode(name, true)
 	}
 	d := a.doc()

@@ -139,21 +139,23 @@ type extensionStore struct {
 }
 
 type extensionRun struct {
-	web          *webPane
-	reopen       bool
-	selection    *selectionSnapshot
-	view         *extensionView
-	cancelled    bool
-	createdDraft bool
-	openedPage   bool
-	stopFormat   context.CancelFunc
-	ext          *installedExtension
-	name         string
-	origin       extensionOrigin
-	labelAt      time.Time
-	linkAt       time.Time // earliest time to open the next link
-	ask          uint64    // of the host, answered by the picker
-	picker       *commandPalette
+	web            *webPane
+	reopen         bool
+	selection      *selectionSnapshot
+	view           *extensionView
+	cancelled      bool
+	programStarted bool
+	stopPrograms   bool
+	createdDraft   bool
+	openedPage     bool
+	stopFormat     context.CancelFunc
+	ext            *installedExtension
+	name           string
+	origin         extensionOrigin
+	labelAt        time.Time
+	linkAt         time.Time // earliest time to open the next link
+	ask            uint64    // of the host, answered by the picker
+	picker         *commandPalette
 }
 
 // Where the user was. A result only takes the focus while that hasn't changed.
@@ -1495,6 +1497,9 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		c.query.cancel()
 	}
 	delete(a.extensions.runs, id)
+	if r.programStarted && r.view != nil {
+		a.paint = true
+	}
 	if r.reopen {
 		for i, s := range a.extensions.reopen {
 			if s.run == id {

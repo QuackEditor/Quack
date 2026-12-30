@@ -32,28 +32,25 @@ func (s *programStream) Write(b []byte) (int, error) {
 }
 
 func (c *extensionClient) readProgram(a *app, m extbridge.Message, run, stream uint64, stop bool) {
-	r := c.runOf(a, m, run)
+	r := c.programRun(a, m, run)
 	if r == nil {
 		return
 	}
 	list := a.extensions.programs.pick(func(p *extensionProgram) bool {
 		return p.run == r && p.call == stream && p.stream != nil
 	})
-	for _, p := range list {
-		s := p.stream
-		if m.ID == 0 || s.call.Load() != 0 {
-			break
-		}
-		if stop {
-			go p.stop(programGrace)
-			c.reply(m.ID, nil, nil)
-		} else {
-			s.call.Store(m.ID)
-			s.next <- struct{}{}
-		}
+	if len(list) == 0 || m.ID == 0 || list[0].stream.call.Load() != 0 {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The output stream ended"))
 		return
 	}
-	c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The output stream ended"))
+	p := list[0]
+	if stop {
+		go p.stop(programGrace)
+		c.reply(m.ID, nil, nil)
+	} else {
+		p.stream.call.Store(m.ID)
+		p.stream.next <- struct{}{}
+	}
 }
 
 // call is zero between a batch and its acknowledgement. Only the UI

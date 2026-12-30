@@ -663,8 +663,7 @@ func TestPaletteShortcutRecording(t *testing.T) {
 		t.Fatal("shortcut not saved in palette")
 	}
 	checkText(t, a, "one\ntwo")
-	a.usedCommand(p.matches[0])
-	a.finishCommands(false)
+	pressKeys(a, "Enter")
 	a.recentCommands()
 	edit()
 	pressKeys(a, "Delete")

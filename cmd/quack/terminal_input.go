@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
@@ -71,6 +72,29 @@ func (a *app) termLive(p *termPane) {
 	a.paint = true
 }
 
+func terminalShortcut(m *keymap, i int) (commandID, bool) {
+	if i == nativeCommands["Ctrl+Shift+P"] {
+		return existingKey, true
+	}
+	id := m.commands[i].id
+	return id, id >= toggleTerminal && id <= closeTerm
+}
+
+func terminalChordStart(m *keymap, stroke string) bool {
+	if !m.starts[stroke] {
+		return false
+	}
+	prefix := stroke + " "
+	for k, i := range m.keys {
+		if strings.HasPrefix(k, prefix) {
+			if _, ok := terminalShortcut(m, i); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (a *app) terminalKey(e event) bool {
 	p := a.terminalInput()
 	if p == nil {
@@ -82,12 +106,47 @@ func (a *app) terminalKey(e event) bool {
 	}
 	stroke := e.stroke()
 	m := a.keymap()
-	if i, ok := m.keys[stroke]; ok {
-		if i == nativeCommands["Ctrl+Shift+P"] {
-			return false // Let Quack handle the command palette shortcut.
+	if first := a.keys.stroke; first != "" {
+		a.keys.stroke = ""
+		if e.repeat {
+			a.keys.stroke = first
+			a.keys.skipText = anyText
+			return true
 		}
-		id := m.commands[i].id
-		if id >= toggleTerminal && id <= closeTerm {
+		a.notice = ""
+		if e.key == "Escape" {
+			a.keys.skipText = anyText
+			return true
+		}
+		if i, ok := m.keys[first+" "+stroke]; ok {
+			if id, allowed := terminalShortcut(m, i); allowed {
+				if id == existingKey {
+					a.keys.stroke = first
+					return false
+				}
+				a.keys.skipText = anyText
+				a.terminalCommand(id)
+				return true
+			}
+			a.keys.skipText = anyText
+			a.message(m.commands[i].name + " isn't available here")
+			return true
+		}
+		a.keys.skipText = anyText
+		a.message(first + " " + stroke + " is not a shortcut")
+		return true
+	}
+	if terminalChordStart(m, stroke) {
+		a.keys.stroke = stroke
+		a.keys.skipText = anyText
+		a.message(stroke + " …")
+		return true
+	}
+	if i, ok := m.keys[stroke]; ok {
+		if id, allowed := terminalShortcut(m, i); allowed {
+			if id == existingKey {
+				return false // Let Quack handle the command palette shortcut.
+			}
 			a.keys.skipText = anyText
 			a.terminalCommand(id)
 			return true

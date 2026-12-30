@@ -789,6 +789,57 @@ func TestTerminalResizePaintsReadyGridsTogether(t *testing.T) {
 	}
 }
 
+func TestTerminalTwoStrokeShortcuts(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := problemsApp(t)
+	p := &termPane{id: 1, cols: 80, rows: 24, running: true, shown: true}
+	sec := &termSection{tabs: []*termPane{p}, active: p}
+	a.term = &terminalPanel{visible: true, current: sec, sections: []*termSection{sec}, send: make(chan tb.Request, 16)}
+	a.focus = "terminal"
+
+	// Non-terminal two-stroke chord must not hijack Ctrl+K in the terminal.
+	saveIdx := commandNamed(t, "Save File")
+	if err := a.setShortcut(saveIdx, "Ctrl+K Ctrl+W"); err != nil {
+		t.Fatal(err)
+	}
+	a.key(event{kind: evKey, key: "K", ctrl: true})
+	if a.keys.stroke != "" || len(a.term.send) != 1 {
+		t.Fatalf("non-terminal chord hijacked terminal: stroke=%q send=%d", a.keys.stroke, len(a.term.send))
+	}
+	<-a.term.send
+
+	// Two-stroke terminal command shortcut splits without forwarding raw keys.
+	splitIdx := commandNamed(t, "Split Terminal")
+	if err := a.setShortcut(splitIdx, "Ctrl+K Ctrl+S"); err != nil {
+		t.Fatal(err)
+	}
+	a.key(event{kind: evKey, key: "K", ctrl: true})
+	if a.keys.stroke != "Ctrl+K" || len(a.term.send) != 0 {
+		t.Fatalf("first stroke not held: stroke=%q send=%d", a.keys.stroke, len(a.term.send))
+	}
+	a.key(event{kind: evKey, key: "S", ctrl: true})
+	if len(a.term.sections) != 2 || a.keys.stroke != "" {
+		t.Fatalf("two-stroke split failed: sections=%d stroke=%q", len(a.term.sections), a.keys.stroke)
+	}
+	for len(a.term.send) > 0 {
+		if q := <-a.term.send; q.Op == "key" {
+			t.Fatalf("chord forwarded raw key to PTY: %+v", q)
+		}
+	}
+
+	// Two-stroke Command Palette shortcut opens the palette from the terminal.
+	a.focus = "terminal"
+	paletteIdx := commandNamed(t, "Command Palette")
+	if err := a.setShortcut(paletteIdx, "Ctrl+K Ctrl+P"); err != nil {
+		t.Fatal(err)
+	}
+	a.key(event{kind: evKey, key: "K", ctrl: true})
+	a.key(event{kind: evKey, key: "P", ctrl: true})
+	if a.picker == nil || a.keys.stroke != "" {
+		t.Fatalf("two-stroke command palette failed: picker=%v stroke=%q", a.picker != nil, a.keys.stroke)
+	}
+}
+
 func TestTerminalMinimumDockHeight(t *testing.T) {
 	a := problemsApp(t)
 	a.lh = 20

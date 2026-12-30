@@ -106,6 +106,33 @@ func TestStartLayoutCentered(t *testing.T) {
 	}
 }
 
+func TestStartLayoutTallPanel(t *testing.T) {
+	a := scrollApp()
+	a.Tabs, a.root, a.h = nil, "/work/project", 600
+	a.showProblemsPanel()
+	for _, share := range []float64{.95, .25, .95} {
+		a.ProblemsShare = share
+		l := a.startLayout()
+		if share == .25 {
+			if l.actions[0].h == 0 {
+				t.Fatal("actions did not return after lowering the panel")
+			}
+			continue
+		}
+		top, bottom := a.barHeight(), a.editorBottom()
+		d := l.duck
+		if d.h != projectDuckSize || d.y < top || d.y+d.h > bottom || abs(2*d.y+d.h-top-bottom) > 1 {
+			t.Fatal("duck not centered above panel", d, top, bottom)
+		}
+		if l.showName || l.pathText != "" || l.tip.h != 0 || l.actions != [len(startActions)]box{} {
+			t.Fatal("expected only the duck above a tall panel", l)
+		}
+		if a.editorRegion(d.x+d.w/2, d.y+d.h/2) != editorDuck {
+			t.Fatal("duck lost its click target")
+		}
+	}
+}
+
 func TestStartLayoutAnchorsTip(t *testing.T) {
 	a := scrollApp()
 	a.Tabs, a.root, a.h = nil, "/work/project", 590

@@ -355,6 +355,15 @@ func (a *app) menuShortcut(i int) string {
 	return a.shortcutLabel(key)
 }
 
+// Context menus and dropdowns use the same row fill and icon tint.
+func (a *app) menuRowIcon(m *treeMenu, i int, r box, idle, accent ink) ink {
+	if i != m.selected {
+		return idle
+	}
+	a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
+	return accent
+}
+
 func (a *app) drawTreeMenu() {
 	m, l := a.treeMenu, a.treeMenuLayout()
 	a.full()
@@ -374,9 +383,8 @@ func (a *app) drawTreeMenu() {
 		}
 		if m.disabled(i) {
 			fg, glyph, tint = a.muted, a.muted, a.muted
-		} else if i == m.selected {
-			a.menuHighlight(r, accent, m.keyboard, int(m.pressed) == i+1)
-			glyph = accent
+		} else {
+			glyph = a.menuRowIcon(m, i, r, glyph, accent)
 		}
 		if m.divider(i) {
 			a.divider(r.x+6, r.y-5, r.w-12)

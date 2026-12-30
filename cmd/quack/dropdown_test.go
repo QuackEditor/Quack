@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
@@ -65,5 +66,47 @@ func TestDropdownFlipAndScroll(t *testing.T) {
 	a.treeMenuKey(event{key: "Return"})
 	if chosen != 0 || a.treeMenu != nil {
 		t.Fatal("keyboard wrap and selection")
+	}
+}
+
+func TestOutputDropdownOpeningFrames(t *testing.T) {
+	a := scrollApp()
+	a.h = 700
+	prepareStatusPainter(a)
+	a.scale = 163.0 / 96
+	a.logs.visible = true
+	ext := &installedExtension{Manifest: &extbridge.Manifest{Name: "Go Tests"}}
+	a.logs.channel(ext, ext.Name)
+	a.logs.channel(ext, "Log")
+	a.resizeProblems(180)
+	b := a.panelTools().pick
+	e := event{kind: evDown, button: 1, x: b.x + b.w/2, y: b.y + b.h/2}
+	a.pressPanelTools(e)
+	frame := func() []quad {
+		a.list = a.list[:0]
+		a.drawPanelTools()
+		a.drawTreeMenu()
+		return slices.Clone(a.list)
+	}
+	first := frame()
+	e.kind = evUp
+	a.trackRelease(e)
+	a.treeMenuMouse(e)
+	if !slices.Equal(first, frame()) {
+		t.Fatal("dropdown changed on button release")
+	}
+	a.paint = false
+	motion, ok := a.settleRelease()
+	if !ok {
+		t.Fatal("missing pointer replay")
+	}
+	a.treeMenuMouse(motion)
+	if !slices.Equal(first, frame()) || a.treeMenu.selected != -1 {
+		t.Fatal("dropdown changed after replay over its button")
+	}
+	r := a.treeMenuLayout().rows[1]
+	a.treeMenuMouse(event{kind: evMouse, x: r.x + 1, y: r.y + 1})
+	if a.treeMenu.selected != 1 || !slices.ContainsFunc(frame(), func(q quad) bool { return q.color == a.blue && q.u >= 0 && int(q.y) >= a.px(r.y) }) {
+		t.Fatal("hovered channel missing accent icon")
 	}
 }

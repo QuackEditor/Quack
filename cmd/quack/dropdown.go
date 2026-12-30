@@ -30,7 +30,9 @@ func (a *app) showDropdown(anchor func() box, current int, choices ...menuAction
 		return
 	}
 	d := &dropdown{anchor: anchor, current: current}
-	a.treeMenu = &treeMenu{dropdown: d, selected: current, actions: choices}
+	// The checkmark tracks the value. Only a pointer over a row or a
+	// navigation key should highlight it, including on the opening frame.
+	a.treeMenu = &treeMenu{dropdown: d, selected: -1, actions: choices}
 	s := a.treeMenuLayout().scroll
 	if s.pos == nil {
 		a.treeMenu = nil
@@ -101,12 +103,10 @@ func (a *app) drawDropdown(m *treeMenu, l treeMenuLayout) {
 		if r.y+r.h <= l.list.y || r.y >= l.list.y+l.list.h {
 			continue
 		}
-		if i == m.selected {
-			a.menuHighlight(r, a.blue, m.keyboard, int(m.pressed) == i+1)
-		}
+		glyph := a.menuRowIcon(m, i, r, a.dim, a.blue)
 		mid := r.y + r.h/2
 		item := m.actions[i]
-		a.icon(item.icon, r.x+15, mid, a.fg)
+		a.icon(item.icon, r.x+15, mid, glyph)
 		a.note(r.x+8+toolIconSpace, mid+4, a.fitName(&a.small, item.label, r.w-36-toolIconSpace), a.fg)
 		if i == m.dropdown.current {
 			a.icon(iconCheck, r.x+r.w-13, mid, a.fg)

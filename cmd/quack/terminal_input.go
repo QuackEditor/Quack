@@ -277,6 +277,20 @@ func (a *app) termSelectionPoint(p *termPane, s scrollList, x, y int) termPoint 
 	return termPoint{clamp((x-p.area.x-7+a.cw/2)/a.cw, 0, p.cols), clamp((y-p.gridOrigin(s))/s.stride, 0, s.count-1)}
 }
 
+func (p *termPane) scrollbarAt(x, y int) bool {
+	b := p.area
+	return b.has(x, y) && x >= b.x+b.w-scrollW
+}
+
+func (a *app) terminalScrollbarAt(x, y int) *termPane {
+	for _, section := range a.term.sections {
+		if p := section.active; p != nil && p.scrollbarAt(x, y) && a.termScroll(p).limit() > 0 {
+			return p
+		}
+	}
+	return nil
+}
+
 func (a *app) terminalMouse(e event) bool {
 	if a.popupOrDialog() {
 		return false
@@ -381,12 +395,13 @@ func (a *app) terminalMouse(e event) bool {
 	p := section.active
 	b := p.area
 	s := a.termScroll(p)
+	overScroll := p.scrollbarAt(e.x, e.y) && s.limit() > 0
 	if e.kind == evDown {
 		a.stopScroll()
 		a.focus = "terminal"
 		t.current = section
 		a.paint = true
-		if e.x >= b.x+b.w-scrollW && s.limit() > 0 {
+		if overScroll {
 			a.dragButton = e.button
 			a.startDrag(s, e.y, "problemScroll")
 			return true
@@ -444,7 +459,11 @@ func (a *app) terminalMouse(e event) bool {
 		a.drag = "termSelect"
 	case evMouse:
 		if a.win != nil {
-			a.win.pointer(cursorText)
+			icon := cursorText
+			if overScroll && a.drag == "" {
+				icon = cursorArrow
+			}
+			a.win.pointer(icon)
 		}
 		if a.drag == "termSelect" {
 			p.head = at

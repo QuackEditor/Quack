@@ -632,7 +632,8 @@ func (a *app) mouse(e event) {
 	if !a.zen && a.termVisible() && a.terminalMouse(e) {
 		// The terminal handles motion over its text without repainting.
 		// Clear the previous tab, toolbar or divider hover on the way in.
-		if e.kind == evMouse && (a.terminalBar().has(wasX, wasY) || a.term.dividerAt(wasX, wasY, a.contentBottom()) != 0) {
+		if e.kind == evMouse && (a.terminalBar().has(wasX, wasY) || a.term.dividerAt(wasX, wasY, a.contentBottom()) != 0 ||
+			a.terminalScrollbarAt(wasX, wasY) != a.terminalScrollbarAt(e.x, e.y)) {
 			a.paint = true
 		}
 		return

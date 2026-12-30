@@ -806,7 +806,11 @@ func (w *window) showProject(s *session) {
 		if w.windowsFrame.framebuffer != 0 || w.macFramePending {
 			w.maximizeAfterFrame = true
 		} else {
-			C.SDL_MaximizeWindow(w.handle)
+			if C.SDL_MaximizeWindow(w.handle) && w.x11 != nil {
+				// Keep the X11 resize counter held until the first project
+				// frame is laid out at the window manager's final size.
+				C.SDL_SyncWindow(w.handle)
+			}
 		}
 	}
 }

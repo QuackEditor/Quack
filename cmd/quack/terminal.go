@@ -19,19 +19,21 @@ import (
 )
 
 type terminalPanel struct {
-	reconnect     string
-	sections      []*termSection
-	current       *termSection
-	divider       int // Index of the section to the right of a drag.
-	visible, last bool
-	restoring     bool
-	next          int
-	send          chan tb.Request
-	frames        chan tb.Frame
-	stop, done    chan struct{}
-	blink         time.Time
-	dark          bool
-	colors        [128]termContrast
+	reconnect         string
+	sections          []*termSection
+	current           *termSection
+	divider           int // Index of the section to the right of a drag.
+	visible, last     bool
+	restoring         bool
+	stagedWidth       int
+	placementDeadline time.Time
+	next              int
+	send              chan tb.Request
+	frames            chan tb.Frame
+	stop, done        chan struct{}
+	blink             time.Time
+	dark              bool
+	colors            [128]termContrast
 }
 type termSection struct {
 	start  float64 // Left edge as a fraction of panel width, zero for equal splits.
@@ -351,6 +353,23 @@ func (a *app) closeTerminal(section *termSection, p *termPane) {
 	a.paint = true
 }
 
+// A maximized window can present its normal frame before the compositor
+// supplies the actual width. A temporary shrink permanently truncates
+// termemu's live rows. Keep the helper connected but leave its grids alone
+// until the panel has been laid out at the new window width.
+func (a *app) terminalPlacementPending() bool {
+	t := a.term
+	if t.stagedWidth == 0 {
+		return false
+	}
+	if a.windowWidth() == t.stagedWidth {
+		return true
+	}
+	t.stagedWidth = 0
+	t.placementDeadline = time.Time{}
+	return false
+}
+
 // The first paint opens visible panes. Start the rest after the restart
 // connection and font metrics are ready, even if the whole dock is hidden.
 func (a *app) openSavedTerminals() {
@@ -378,7 +397,13 @@ func (a *app) openSavedTerminals() {
 
 func (a *app) pollTerminals() {
 	t := a.term
-	if t.restoring {
+	if !t.placementDeadline.IsZero() && !time.Now().Before(t.placementDeadline) {
+		// The window manager may decline the maximize request.
+		t.stagedWidth = 0
+		t.placementDeadline = time.Time{}
+		a.paint = true
+	}
+	if t.restoring && !a.terminalPlacementPending() {
 		a.openSavedTerminals()
 	}
 	if !t.blink.IsZero() && time.Now().After(t.blink) {
@@ -444,6 +469,9 @@ func (p *termPane) update(f tb.Frame) {
 }
 
 func (a *app) sizeTerminal(p *termPane, b box, shown bool) {
+	if a.terminalPlacementPending() {
+		return
+	}
 	w, h := clamp((b.w-14-scrollW)/max(1, a.cw), 1, 2048), clamp(b.h/max(1, a.lh), 1, 1024)
 	if p.cols != w || p.rows != h {
 		q := tb.Request{Op: "resize"}

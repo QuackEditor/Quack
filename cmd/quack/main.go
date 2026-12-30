@@ -147,7 +147,13 @@ func run(ready *os.File) (err error) {
 	if link != "" {
 		a.receiveInstall(link)
 	}
+	if a.term != nil && a.term.restoring && (*maximized || *fullscreen) && win.pixelW < win.displayArea().w {
+		a.term.stagedWidth = a.windowWidth()
+	}
 	a.render()
+	if a.term != nil && a.term.stagedWidth != 0 {
+		a.term.placementDeadline = time.Now().Add(500 * time.Millisecond)
+	}
 	restored.minimize(win)
 	traceStart = time.Time{}
 	if *trace {

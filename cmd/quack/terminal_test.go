@@ -1,8 +1,10 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"testing"
+	"time"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
@@ -570,5 +572,56 @@ func TestTerminalContrastPaint(t *testing.T) {
 		if contrast(glyphs[i], bg) < 4.5 {
 			t.Fatalf("glyph %d: %06x on %06x", i, glyphs[i], bg)
 		}
+	}
+}
+
+func TestTerminalMaximizedRestart(t *testing.T) {
+	for _, visible := range []bool{false, true} {
+		a := problemsApp(t)
+		a.restoreTerminals(&savedTerminals{Visible: visible, Sections: []savedTermSection{
+			{Tabs: []savedTermPane{{ID: 1, Local: true}, {ID: 2, Local: true}}},
+			{Start: .465, Tabs: []savedTermPane{{ID: 3, Local: true}}},
+		}})
+		panel := a.term
+		panel.send = make(chan tb.Request, 16)
+		a.w = 1050
+		a.layoutSidebars()
+		panel.stagedWidth = a.windowWidth()
+		a.drawProblems()
+		panel.placementDeadline = time.Now().Add(time.Second)
+		a.pollTerminals()
+		if len(panel.send) != 0 {
+			t.Fatal("temporary window size reached the shells")
+		}
+		a.w = 2000
+		a.layoutSidebars()
+		a.drawProblems()
+		a.pollTerminals()
+		if len(panel.send) != 3 || !panel.placementDeadline.IsZero() || panel.restoring {
+			t.Fatal("restoration did not finish")
+		}
+		for range 3 {
+			q := <-panel.send
+			width := int(math.Round(.465 * float64(a.w-a.Width)))
+			if q.ID == 3 {
+				width = a.w - a.Width - width
+			}
+			if q.Op != "open" || q.Cols != (width-14-scrollW)/a.cw {
+				t.Fatalf("wrong initial grid %+v", q)
+			}
+		}
+	}
+}
+
+func TestTerminalPlacementFallback(t *testing.T) {
+	a := problemsApp(t)
+	a.restoreTerminals(&savedTerminals{Visible: true, Sections: []savedTermSection{{Tabs: []savedTermPane{{ID: 1, Local: true}}}}})
+	panel := a.term
+	panel.send = make(chan tb.Request, 4)
+	panel.stagedWidth = a.windowWidth()
+	panel.placementDeadline = time.Now().Add(-time.Second)
+	a.pollTerminals()
+	if len(panel.send) != 1 || panel.restoring || !panel.placementDeadline.IsZero() {
+		t.Fatal("window manager declined maximize but shell stayed pending")
 	}
 }

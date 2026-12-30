@@ -177,3 +177,49 @@ func TestTerminalReflowZeroWidthAtOneColumn(t *testing.T) {
 		panic("the rewrap does not end") // do not let it use up the memory
 	}
 }
+
+func TestTerminalScrollbackWideWrapPadding(t *testing.T) {
+	e, _ := parse(t, 8, 4, 50, "abcdefg界hello\r\n\r\n\r\n\r\n\r\n")
+	e.frame()
+	var h20 int
+	for _, width := range []int{20, 14, 9} {
+		if err := e.Resize(width, 4); err != nil {
+			t.Fatal(err)
+		}
+		f := e.frame()
+		if width == 20 {
+			h20 = f.History
+		} else if width == 14 && f.History != h20 {
+			t.Fatalf("width 14: history %d, want %d (wrap padding inflated logical width)", f.History, h20)
+		}
+		e.copySelection(tb.Request{EndY: f.History + f.Rows - 1, EndX: f.Cols})
+		got := <-e.clip
+		if width >= 14 {
+			if strings.TrimRight(got, "\n") != "abcdefg界hello" {
+				t.Fatalf("width %d: copied %q, want %q", width, got, "abcdefg界hello")
+			}
+		} else {
+			lines := strings.Split(got, "\n")
+			if len(lines) < 2 || lines[0] != "abcdefg界" || lines[1] != "hello" {
+				t.Fatalf("width %d: lines %q", width, lines)
+			}
+		}
+	}
+
+	// Live grid cursor must also exclude the dropped wrap padding cell.
+	live, _ := parse(t, 8, 6, 20, "abcdefg界hello")
+	if err := live.Resize(20, 6); err != nil {
+		t.Fatal(err)
+	}
+	s := live.Snapshot().Main
+	if s.Cursor.X != 14 || s.Cursor.Y != 0 || s.PendingWrap {
+		t.Fatalf("width 20 live cursor %+v pending=%v, want {14 0} false", s.Cursor, s.PendingWrap)
+	}
+	if err := live.Resize(14, 6); err != nil {
+		t.Fatal(err)
+	}
+	s = live.Snapshot().Main
+	if s.Cursor.X != 13 || s.Cursor.Y != 0 || !s.PendingWrap {
+		t.Fatalf("width 14 live cursor %+v pending=%v, want {13 0} true", s.Cursor, s.PendingWrap)
+	}
+}

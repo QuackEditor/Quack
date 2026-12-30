@@ -166,6 +166,11 @@ func (h *historyIndex) update(s te.LockedScrollback, width int) {
 			h.lines = append(h.lines, logicalLine{id: h.next, start: start})
 		}
 		l := &h.lines[len(h.lines)-1]
+		if r.Wrapped && l.stored > 0 && startsWide(te.Line{Spans: r.Spans}) {
+			if prev, ok := s.Row(h.next - 1); ok && len(prev.Spans) > 0 && prev.Spans[len(prev.Spans)-1].Text == "" && prev.Spans[len(prev.Spans)-1].Width == 1 {
+				l.stored--
+			}
+		}
 		used := 0
 		last := 0
 		for _, sp := range r.Spans {
@@ -208,16 +213,15 @@ func (h *historyIndex) spans(s te.LockedScrollback, row int, reader *historyRead
 	// a glyph. Use the same grapheme-aware wrapper as the live grid.
 	if l.wide != nil {
 		if reader.id != l.id || reader.wide == nil {
-			line := te.Line{}
-			for id := l.id; line.Width < l.stored; id++ {
+			var group []te.Line
+			for id := l.id; ; id++ {
 				r, ok := s.Row(id)
-				if !ok || r.Width <= 0 {
+				if !ok || (id > l.id && !r.Wrapped) {
 					break
 				}
-				line.Spans = append(line.Spans, r.Spans...)
-				line.Width += r.Width
+				group = append(group, te.Line{Spans: r.Spans, Width: r.Width})
 			}
-			reader.id, reader.wide = l.id, wrapRows([]te.Line{line}, h.width, 0)
+			reader.id, reader.wide = l.id, wrapRows(group, h.width, 0)
 		}
 		if i >= len(reader.wide) {
 			return nil

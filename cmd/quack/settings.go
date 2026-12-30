@@ -65,6 +65,7 @@ const (
 	openedFilesSetting  setting = 65
 	wholeProjectSetting setting = 66
 	hintProviderSetting setting = 67
+	toolSetting         setting = 68
 	firstPreset         setting = 70
 	firstLogoColor      setting = 80
 	shortcutFilter      setting = 99
@@ -330,6 +331,9 @@ func (a *app) changeSetting(id setting) {
 	}
 	switch {
 	case (id == shortcutFilter || id == extensionFilter):
+		return
+	case id == toolSetting:
+		a.toolMenu()
 		return
 	case id == hintProviderSetting:
 		a.chooseHintProvider()

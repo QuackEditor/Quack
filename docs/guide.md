@@ -467,7 +467,7 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 
 [Extensions](extensions.md#language-servers) can add servers for other languages. Click the language in the status bar to allow one in the project.
 
-Use [Executables and search paths](extensions.md#executables-and-search-paths) to select a server or toolchain per project. Only a server’s own extra folders are prepended to its PATH. Changing the settings restarts the server on demand.
+Use **Settings → Project tools** → [Executables and search paths](extensions.md#executables-and-search-paths) to select a server or toolchain per project. Only a server’s own extra folders are prepended to its PATH. Changing the settings restarts the server on demand.
 
 For Go, Quack also checks the inherited `GOBIN`, the first `GOPATH` entry’s `bin` folder or the default `~/go/bin` after PATH. Add any custom directory set only through `go env -w` yourself.
 
@@ -923,7 +923,7 @@ Double-click a slider or the value between the minus and plus buttons to restore
 | **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret, minimap and whether Find closes on blur |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
-| **Project tools** | Language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
+| **Project tools** | Executables and search paths, language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
 | **Extensions** | [Find, install and update extensions](extensions.md#use-an-extension) and manage project permissions |
 
 In **Appearance → Tabs**, drag **Slant angle** or **Curve radius** to preview the shape in the Settings tab bar. Set both to zero for square tabs. The sides can tilt up to 45°. At 100% radius, the top and bottom curves meet halfway down each side.

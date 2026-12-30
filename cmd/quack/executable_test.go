@@ -72,8 +72,9 @@ func TestDynamicExecApproval(t *testing.T) {
 func TestExecutableSettings(t *testing.T) {
 	a := manifestApp(t, serverExtension)
 	prepareStatusPainter(a)
-	a.manageExtensions()
-	a.changeExtensionSetting(toolSetting)
+	a.toggleSettings()
+	a.showSettings(projectSettings)
+	a.changeSetting(toolSetting)
 	submit := func(value string) { t.Helper(); a.picker.field.set(value); a.finishCommands(true) }
 	wait := func() { t.Helper(); waitExtensions(t, a, "path menu", func() bool { return a.picker != nil }) }
 	pickMenu(t, a, "Search paths for extensions")

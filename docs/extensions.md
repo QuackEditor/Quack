@@ -194,7 +194,7 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 ### Executables and search paths
 
-Open **Settings > Extensions > Executables and search paths** in a local project. Choose **Search paths for extensions** and enter `~/.orz/bin` or a list such as `~/.local/bin:~/.orz/bin`. Use `;` between paths on Windows. The desktop launcher can keep its usual environment.
+Open **Settings > Project tools > Executables and search paths** in a local project. Choose **Search paths for extensions** and enter `~/.orz/bin` or a list such as `~/.local/bin:~/.orz/bin`. Use `;` between paths on Windows. The desktop launcher can keep its usual environment.
 
 Choose an extension or a language server to set its own folders. Choose an executable to inspect the current path, browse, type an absolute path or reset the override. Use **Edit · This project** to keep a choice in Quack’s private session for that folder. Global settings live in `settings.json` under `ToolPaths`. Never put credentials in these settings.
 

@@ -13,7 +13,6 @@ import (
 const (
 	loadFolderSetting setting = firstExtension + iota
 	installSetting
-	toolSetting
 	extensionFilter
 	backListing
 	installDetail
@@ -299,9 +298,6 @@ func (a *app) changeExtensionSetting(id setting) {
 				a.copyFailed("the commit ID")
 			}
 		}
-		return
-	case toolSetting:
-		a.toolMenu()
 		return
 	case loadFolderSetting:
 		a.chooseExtensionFolder()

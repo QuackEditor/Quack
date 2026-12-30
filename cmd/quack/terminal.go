@@ -25,6 +25,7 @@ type terminalPanel struct {
 	divider           int // Index of the section to the right of a drag.
 	visible, last     bool
 	restoring         bool
+	resumeThrough     int // Last tab ID inherited from the live helper.
 	stagedWidth       int
 	placementDeadline time.Time
 	next              int
@@ -379,6 +380,7 @@ func (a *app) openSavedTerminals() {
 		bar = box{a.Width, 0, a.w - a.Width, panelHeaderHeight}
 	}
 	t.layoutSections(bar)
+	pending := false
 	for _, section := range t.sections {
 		b := section.strip
 		b.h = a.savedPanelHeight() - 2*panelHeaderHeight - 1
@@ -390,15 +392,19 @@ func (a *app) openSavedTerminals() {
 				return
 			}
 			a.sizeTerminal(p, b, t.visible && p == section.active)
+			pending = pending || !p.running && p.failure == ""
 		}
 	}
-	t.restoring = false
+	t.restoring = pending
 }
 
 func (a *app) pollTerminals() {
 	t := a.term
+	if t.resumeThrough != 0 && a.win != nil && a.win.resizeUntil.After(t.placementDeadline) {
+		t.placementDeadline = a.win.resizeUntil
+	}
 	if !t.placementDeadline.IsZero() && !time.Now().Before(t.placementDeadline) {
-		// The window manager may decline the maximize request.
+		t.resumeThrough = 0
 		t.stagedWidth = 0
 		t.placementDeadline = time.Time{}
 		a.paint = true
@@ -473,7 +479,16 @@ func (a *app) sizeTerminal(p *termPane, b box, shown bool) {
 		return
 	}
 	w, h := clamp((b.w-14-scrollW)/max(1, a.cw), 1, 2048), clamp(b.h/max(1, a.lh), 1, 1024)
-	if p.cols != w || p.rows != h {
+	// Reconnect at the live grid, including background tabs. A compositor
+	// can send several intermediate sizes even for an ordinary window.
+	// Shrinking to any of them irreversibly clips termemu's active rows.
+	if a.term.resumeThrough != 0 && p.id <= a.term.resumeThrough {
+		if p.cols == 0 { // Older sessions have no grid. Wait for placement.
+			return
+		}
+		w, h = p.cols, p.rows
+	}
+	if !p.running || p.cols != w || p.rows != h {
 		q := tb.Request{Op: "resize"}
 		if !p.running {
 			q = p.start

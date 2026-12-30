@@ -142,16 +142,17 @@ func run(ready *os.File) (err error) {
 	a.trace = *trace
 	a.restoreView(restored)
 	if restored != nil && termAddress != "" && a.term != nil {
+		a.term.resumeThrough = a.term.next
 		a.term.start(termAddress)
 	}
 	if link != "" {
 		a.receiveInstall(link)
 	}
-	if a.term != nil && a.term.restoring && (*maximized || *fullscreen) && win.pixelW < win.displayArea().w {
+	if a.term != nil && a.term.restoring && a.term.resumeThrough == 0 && (*maximized || *fullscreen) && win.pixelW < win.displayArea().w {
 		a.term.stagedWidth = a.windowWidth()
 	}
 	a.render()
-	if a.term != nil && a.term.stagedWidth != 0 {
+	if a.term != nil && (a.term.resumeThrough != 0 || a.term.stagedWidth != 0) {
 		a.term.placementDeadline = time.Now().Add(500 * time.Millisecond)
 	}
 	restored.minimize(win)

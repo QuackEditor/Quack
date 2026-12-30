@@ -625,3 +625,61 @@ func TestTerminalPlacementFallback(t *testing.T) {
 		t.Fatal("window manager declined maximize but shell stayed pending")
 	}
 }
+
+func TestTerminalRestartMultipleWindowSizes(t *testing.T) {
+	a := problemsApp(t)
+	a.win = &window{}
+	a.restoreTerminals(&savedTerminals{Visible: true, Sections: []savedTermSection{
+		{Tabs: []savedTermPane{{ID: 1, Local: true}, {ID: 2, Local: true}}},
+		{Start: .465, Tabs: []savedTermPane{{ID: 3, Local: true}}},
+	}})
+	a.term.send = make(chan tb.Request, 16)
+	layout := func(width int) {
+		a.w = width
+		a.layoutSidebars()
+		a.drawProblems()
+		a.pollTerminals()
+	}
+	layout(2000)
+	a.term.sections[0].tabs[1].cols = 120
+	saved := a.term.save()
+	a.restoreTerminals(saved)
+	panel := a.term
+	panel.send = make(chan tb.Request, 16)
+	panel.resumeThrough = panel.next
+	panel.placementDeadline = time.Now().Add(time.Second)
+	for _, width := range []int{1050, 2000, 1050, 1430, 2000} {
+		layout(width)
+	}
+	if len(panel.send) != 3 || panel.restoring {
+		t.Fatalf("expected one open per shell, got %d requests", len(panel.send))
+	}
+	grids := map[int]savedTermPane{}
+	for _, section := range saved.Sections {
+		for _, pane := range section.Tabs {
+			grids[pane.ID] = pane
+		}
+	}
+	for range 3 {
+		q := <-panel.send
+		want := grids[q.ID]
+		delete(grids, q.ID)
+		if q.Op != "open" || q.Cols != want.Cols || q.Rows != want.Rows || q.Background != (q.ID == 2) {
+			t.Fatalf("changed grid during reconnect: %+v, saved %+v", q, want)
+		}
+	}
+	panel.placementDeadline = time.Now().Add(-time.Second)
+	a.win.resizeUntil = time.Now().Add(time.Second)
+	layout(1430)
+	layout(1430)
+	if panel.resumeThrough == 0 || len(panel.send) != 0 {
+		t.Fatal("resized during window placement")
+	}
+	a.win.resizeUntil = time.Time{}
+	panel.placementDeadline = time.Now().Add(-time.Second)
+	a.pollTerminals()
+	layout(1430)
+	if panel.resumeThrough != 0 || len(panel.send) != 2 {
+		t.Fatal("final dimensions did not reach visible panes")
+	}
+}

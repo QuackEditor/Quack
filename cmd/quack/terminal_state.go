@@ -32,10 +32,11 @@ type savedTermTab struct {
 	Panes  []savedTermPane
 }
 type savedTermPane struct {
-	ID       int
-	Local    bool
-	Dir      []byte
-	Fraction position `json:",omitempty"`
+	ID         int
+	Cols, Rows int `json:",omitempty"`
+	Local      bool
+	Dir        []byte
+	Fraction   position `json:",omitempty"`
 }
 
 func (p *termPane) directory() string {
@@ -73,7 +74,7 @@ func (t *terminalPanel) save() *savedTerminals {
 	for _, section := range t.sections {
 		st := savedTermSection{Active: slices.Index(section.tabs, section.active), Offset: section.offset, Start: section.start}
 		for _, p := range section.tabs {
-			pane := savedTermPane{ID: p.id, Local: len(p.start.SSH) == 0, Dir: []byte(p.directory())}
+			pane := savedTermPane{ID: p.id, Cols: p.cols, Rows: p.rows, Local: len(p.start.SSH) == 0, Dir: []byte(p.directory())}
 			if p.requested > 0 {
 				pane.Fraction = p.row - position(math.Floor(float64(p.row)))
 			}
@@ -133,6 +134,9 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 				dir = a.localTerminalRoot()
 			}
 			p := a.terminalPane(sp.ID, dir, sp.Local)
+			if sp.Cols > 0 && sp.Cols <= 2048 && sp.Rows > 0 && sp.Rows <= 1024 {
+				p.cols, p.rows = sp.Cols, sp.Rows
+			}
 			// A live helper retains the logical anchor. The editor owns
 			// the sub-row position, which a fresh shell clamps to zero.
 			if sp.Fraction > 0 && sp.Fraction < 1 {

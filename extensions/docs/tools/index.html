@@ -92,7 +92,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=91be06554af1125a" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=1c1f6fc67114ba1c" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -151,7 +151,7 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#run-a-program">Run a program</a><a href="#test-targets-and-drafts">Test targets and drafts</a><a href="#formatters">Formatters</a><a href="#test-the-integration">Test the integration</a>
+    <a href="#run-a-program">Run a program</a><a href="#pass-arguments-to-an-executable">Pass arguments to an executable</a><a href="#test-targets-and-drafts">Test targets and drafts</a><a href="#formatters">Formatters</a><a href="#test-the-integration">Test the integration</a>
     <a class="source" href="https://github.com/QuackEditor/extensions/blob/main/docs/tools.md">View Markdown ↗</a>
   </aside>
   
@@ -159,7 +159,7 @@
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#run-a-program">Run a program</a><a href="#test-targets-and-drafts">Test targets and drafts</a><a href="#formatters">Formatters</a><a href="#test-the-integration">Test the integration</a>
+      <a href="#run-a-program">Run a program</a><a href="#pass-arguments-to-an-executable">Pass arguments to an executable</a><a href="#test-targets-and-drafts">Test targets and drafts</a><a href="#formatters">Formatters</a><a href="#test-the-integration">Test the integration</a>
     </details>
     
     <h1 id="programs-tests-and-formatters">Programs, tests and formatters</h1>
@@ -186,6 +186,14 @@
 <blockquote>
 <p>A program runs with your full access to the computer, like in a terminal. A command such as <code>npm run build</code> runs whatever the project says, so allow it only in projects that you trust.</p>
 </blockquote>
+<h2 id="pass-arguments-to-an-executable">Pass arguments to an executable</h2>
+<p>Use API 15 when the extension must supply arguments. Declare simple names in <code>quack.json</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;api&#34;</span><span class="p">:</span> <span class="mi">15</span><span class="p">,</span> <span class="nt">&#34;permissions&#34;</span><span class="p">:</span> <span class="p">{</span> <span class="nt">&#34;executables&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;java&#34;</span><span class="p">,</span> <span class="s2">&#34;javac&#34;</span><span class="p">]</span> <span class="p">}</span> <span class="p">}</span>
+</span></span></code></pre><pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">const</span> <span class="nx">result</span> <span class="o">=</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">exec</span><span class="p">(</span><span class="s2">&#34;javac&#34;</span><span class="p">,</span> <span class="p">[</span><span class="s2">&#34;-d&#34;</span><span class="p">,</span> <span class="s2">&#34;build&#34;</span><span class="p">,</span> <span class="s2">&#34;src/Main.java&#34;</span><span class="p">])</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="p">(</span><span class="nx">result</span><span class="p">.</span><span class="nx">code</span> <span class="o">===</span> <span class="mi">0</span><span class="p">)</span> <span class="k">await</span> <span class="nx">ctx</span><span class="p">.</span><span class="nx">exec</span><span class="p">(</span><span class="s2">&#34;java&#34;</span><span class="p">,</span> <span class="p">[</span><span class="s2">&#34;-cp&#34;</span><span class="p">,</span> <span class="s2">&#34;build&#34;</span><span class="p">,</span> <span class="s2">&#34;Main&#34;</span><span class="p">])</span>
+</span></span></code></pre><p>An array, even <code>[]</code>, requests permission to supply arbitrary arguments. Omitting it keeps the existing program ID behavior. Each executable needs separate approval for that extension and project. The editor asks on first use and when the path or symlink target changes. Handle <code>PermissionDenied</code> and <code>NotFound</code> without retrying in a loop.</p>
+<p>Quack resolves names and launches the chosen file directly. Extensions cannot supply a path, working directory or environment. An interpreter can run arbitrary code with the user’s privileges. Prefer a fixed command when possible.</p>
+<p>In <strong>Settings &gt; Project tools &gt; Executables and search paths</strong>, users can add <code>~/.orz/bin</code> globally and select <code>/opt/jdk-17/bin/java</code> for one extension. A server such as JDTLS can have its own <code>/opt/jdk-21/bin</code> search path and <code>JAVA_HOME=/opt/jdk-21</code>. Only the server gets those environment changes.</p>
 <h2 id="test-targets-and-drafts">Test targets and drafts</h2>
 <p>Use API 2 or later for <code>targets</code> and <code>formatters</code>. Earlier editors show an incompatible listing before installation. Put these targets under <code>permissions</code>.</p>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span> <span class="nt">&#34;targets&#34;</span><span class="p">:</span> <span class="p">{</span>
@@ -203,7 +211,7 @@
 </span></span><span class="line"><span class="cl">  <span class="p">{</span> <span class="nt">&#34;name&#34;</span><span class="p">:</span> <span class="s2">&#34;dprint&#34;</span><span class="p">,</span> <span class="nt">&#34;files&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;.ts&#34;</span><span class="p">,</span> <span class="s2">&#34;.js&#34;</span><span class="p">],</span> <span class="nt">&#34;config&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;dprint.json&#34;</span><span class="p">,</span> <span class="s2">&#34;dprint.jsonc&#34;</span><span class="p">],</span>
 </span></span><span class="line"><span class="cl">    <span class="nt">&#34;command&#34;</span><span class="p">:</span> <span class="p">[</span><span class="s2">&#34;dprint&#34;</span><span class="p">,</span> <span class="s2">&#34;fmt&#34;</span><span class="p">,</span> <span class="s2">&#34;--stdin&#34;</span><span class="p">,</span> <span class="s2">&#34;{path}&#34;</span><span class="p">],</span> <span class="nt">&#34;local&#34;</span><span class="p">:</span> <span class="kc">true</span> <span class="p">}</span>
 </span></span><span class="line"><span class="cl"><span class="p">]</span> <span class="p">}</span>
-</span></span></code></pre><p>Use <code>ctx.format(&quot;document&quot;)</code>, <code>ctx.format(&quot;selection&quot;)</code> or <code>ctx.format(&quot;toggleOnSave&quot;)</code> from a command. Quack chooses among matching suffixes by searching for the closest declared config, starting beside the file. A spec like <code>package.json#prettier</code> requires that JSON key. Declaration order breaks ties and sets the order for installed tools when there is no config. <code>local</code> checks ancestor <code>node_modules/.bin</code> directories inside the project before PATH. Only approve projects whose tools and plugins you trust.</p>
+</span></span></code></pre><p>Use <code>ctx.format(&quot;document&quot;)</code>, <code>ctx.format(&quot;selection&quot;)</code> or <code>ctx.format(&quot;toggleOnSave&quot;)</code> from a command. Quack chooses among matching suffixes by searching for the closest declared config, starting beside the file. A spec like <code>package.json#prettier</code> requires that JSON key. Declaration order breaks ties and sets the order for installed tools when there is no config. The legacy <code>local</code> flag no longer enables automatic discovery. Users must select project executables explicitly. Only approve projects whose tools and plugins you trust.</p>
 <p>A tool reads the draft on stdin and writes the replacement on stdout. Send messages to stderr. <code>{path}</code> expands to the absolute filename. With <code>fragment</code> it receives just the selected text. Alternatively <code>range</code> appends arguments to a full-document call. Use <code>{start}</code> and <code>{end}</code> for zero-based UTF-16 offsets, <code>{startByte}</code> and <code>{length}</code> for byte offsets and lengths, or <code>{first}</code> and <code>{last}</code> for one-based inclusive lines. Quack rejects changes outside the selection. Without either mode a formatter supports only whole documents.</p>
 <p>Manual formatting has a ten-second limit and one undo step. Save and Save All share a four-second formatting budget, enabled per project and suffix. Input and output are limited to 1 MiB. On failure Quack warns and writes the captured draft. If typing continues it discards stale output and keeps new edits dirty. Git saves skip formatting. In <code>quack-ext test</code>, inspect <code>editor.formats</code> and <code>editor.targets</code> without starting processes.</p>
 <h2 id="test-the-integration">Test the integration</h2>

@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -177,4 +178,67 @@ func TestToolProjectAndExtensionIsolation(t *testing.T) {
 		t.Fatal("grant survived a project change")
 	}
 	a.root = oldRoot
+}
+
+func TestProjectTypeScriptApproval(t *testing.T) {
+	a := keyApp(t, regularMode, "let x = 1")
+	a.current().Name = "a.ts"
+	a.prefs.EnableLSP = true
+	a.focused = true
+	defer a.stopLSP()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	global := filepath.Join(bin, "typescript-language-server")
+	must(t, os.WriteFile(global, nil, 0755))
+	pkg := filepath.Join(a.root, "node_modules", "typescript")
+	must(t, os.MkdirAll(filepath.Join(pkg, "bin"), 0755))
+	launcher := filepath.Join(pkg, "bin", "tsc")
+	must(t, os.WriteFile(launcher, nil, 0755))
+	link := filepath.Join(a.root, "node_modules", ".bin", "tsc")
+	must(t, os.MkdirAll(filepath.Dir(link), 0755))
+	must(t, os.Symlink(launcher, link))
+	writeVersion := func(v string) {
+		must(t, os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"name":"typescript","version":"`+v+`"}`), 0644))
+	}
+	name := builtinTools["typescript"]
+	writeVersion("6.0.3")
+	if len(projectToolsFor(a.root, "typescript", name)) != 0 {
+		t.Fatal("offered tsc without native LSP")
+	}
+	writeVersion("7.1.2")
+	wait := func() { waitExtensions(t, a, "project server", func() bool { return a.picker != nil }) }
+	a.reviewServer()
+	wait()
+	names := menuNames(a)
+	if i := slices.Index(names, link); i < 0 || slices.Index(names, global) <= i {
+		t.Fatal(names)
+	}
+	pickMenu(t, a, link)
+	wait()
+	pickMenu(t, a, "Deny")
+	if a.lspAvailable() || len(a.ToolPaths) != 0 {
+		t.Fatal("selection alone authorized or saved a project tool")
+	}
+	a.reviewServer()
+	wait()
+	pickMenu(t, a, global)
+	pickMenu(t, a, "Allow for this project")
+	if !a.lspAvailable() {
+		t.Fatal("cannot choose global server")
+	}
+	a.reviewServer() // Retry after a global bridge that cannot load TypeScript 7.
+	wait()
+	pickMenu(t, a, link)
+	wait()
+	pickMenu(t, a, "Allow for this project")
+	r := a.tool(nil, name, "typescript")
+	if r.approved.Path != link || r.approved.Target != launcher || r.lookup.Override != link || len(a.globalTools()) != 0 {
+		t.Fatal(r)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.authorized(); err == nil {
+		t.Fatal("fell back after removal")
+	}
 }

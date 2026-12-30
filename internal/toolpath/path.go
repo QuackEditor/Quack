@@ -141,6 +141,13 @@ func inside(root, path string) bool {
 	return err == nil && filepath.IsLocal(rel)
 }
 
+func suffixes(name string) []string {
+	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(name), ".exe") && !strings.EqualFold(filepath.Ext(name), ".com") {
+		return []string{".exe", ".com"}
+	}
+	return []string{""}
+}
+
 func (l Lookup) Resolve(root, name string) (Location, error) {
 	if l.Override != "" {
 		return inspect(Expand(l.Override))
@@ -162,10 +169,7 @@ func (l Lookup) Resolve(root, name string) (Location, error) {
 		}
 		extra = []string{bin}
 	}
-	suffixes := []string{""}
-	if runtime.GOOS == "windows" && !strings.EqualFold(filepath.Ext(name), ".exe") && !strings.EqualFold(filepath.Ext(name), ".com") {
-		suffixes = []string{".exe", ".com"}
-	}
+	extensions := suffixes(name)
 	for i, dirs := range [][]string{l.ServerPaths, l.Paths, filepath.SplitList(os.Getenv("PATH")), extra} {
 		for _, dir := range dirs {
 			if i != 2 {
@@ -174,7 +178,7 @@ func (l Lookup) Resolve(root, name string) (Location, error) {
 			if !filepath.IsAbs(dir) || inside(root, dir) {
 				continue
 			}
-			for _, suffix := range suffixes {
+			for _, suffix := range extensions {
 				loc, e := inspect(filepath.Join(dir, name+suffix))
 				if e == nil && !inside(root, loc.Target) {
 					return loc, nil

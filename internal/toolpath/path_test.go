@@ -91,3 +91,32 @@ func TestToolNativeWindows(t *testing.T) {
 		t.Fatal("batch fallback")
 	}
 }
+
+func TestToolProjectChoices(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix launchers")
+	}
+	root := t.TempDir()
+	for _, tc := range []struct{ name, path string }{
+		{"prettier", "node_modules/.bin/prettier"}, {"python", ".venv/bin/python"}, {"ruff", "venv/bin/ruff"}, {"phpcs", "vendor/bin/phpcs"}, {"gopls", "bin/gopls"}, {"gradle", "gradlew"}, {"mvn", "mvnw"}, {"./tools/build", "tools/build"},
+	} {
+		path := filepath.Join(root, tc.path)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if got := Project(root, tc.name); len(got) != 1 || got[0].Path != path {
+			t.Fatal(tc.name, got)
+		}
+		t.Setenv("PATH", filepath.Dir(path))
+		t.Setenv("GOBIN", filepath.Dir(path))
+		if _, err := (Lookup{}).Resolve(root, tc.name); err == nil {
+			t.Fatal("automatic project resolution", tc.name)
+		}
+	}
+	if len(Project(root, "./../outside")) != 0 || len(Project(root, "tools/build")) != 0 {
+		t.Fatal("unexpected project path")
+	}
+}

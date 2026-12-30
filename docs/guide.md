@@ -471,7 +471,7 @@ Use **Settings → Project tools** → [Executables and search paths](extensions
 
 For Go, Quack also checks the inherited `GOBIN`, the first `GOPATH` entry’s `bin` folder or the default `~/go/bin` after PATH. Add any custom directory set only through `go env -w` yourself.
 
-For TypeScript, Quack tries `typescript-language-server` and then `tsc`. To use TypeScript 7 from a project, explicitly select its executable named `tsc` or `tsc.exe` under the TypeScript server. Quack no longer searches the project’s `node_modules` for a launcher.
+For TypeScript 7 or newer, Quack offers the project's `node_modules/.bin/tsc` first. Choose it and confirm **Allow for this project** to use the native server. If a previously approved `typescript-language-server` fails to initialize, click the language name and choose **Retry** to see local choices. An explicit path takes precedence. You can change it under **Project tools**.
 
 Open a trusted local project folder, click the language name in the status bar and turn on **Enable LSP**. This preference applies to all supported languages. You can also change it in Settings or the command palette (`Ctrl+Shift+P`). Quack asks you to approve each server executable for that folder, including built-in servers such as `gopls`. Review the path and choose **Allow for this project**. If you deny the request, click the language name and choose **Allow…** to review it again. Quack remembers each approval and checks the path and symlink target before launch. If either changes, use **Retry** in the language menu to review the new executable. Allow time for the server to index the project.
 

@@ -162,7 +162,7 @@ func (o *programOutput) String() string {
 // even when discovery or a permission question would take longer.
 func (p *extensionProgram) executable(c *extensionClient) (string, error) {
 	req := p.tool
-	loc, err := req.resolve()
+	loc, local, err := req.discover(false)
 	if err == nil && loc == req.approved {
 		return loc.Path, nil
 	}
@@ -172,7 +172,7 @@ func (p *extensionProgram) executable(c *extensionClient) (string, error) {
 			answer <- toolRequest{}
 			return
 		}
-		a.askTool(req, loc, err, func(ok bool) {
+		a.askTool(req, loc, local, err, func(ok bool) {
 			if !ok {
 				answer <- toolRequest{}
 				return

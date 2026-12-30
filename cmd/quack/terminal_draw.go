@@ -10,9 +10,42 @@ import (
 )
 
 func (a *app) termScroll(p *termPane) scrollList {
-	h := max(1, p.rows) * a.lh
-	return scrollList{pos: &p.row, header: p.area.y, height: h, stride: a.lh, count: p.history + p.rows, motion: &a.sideMotion}
+	// Position, row count and hit testing must use the same acknowledged
+	// grid until the helper returns the resized frame.
+	rows := p.historyRows
+	if rows == 0 {
+		rows = p.rows
+	}
+	h := max(1, rows) * a.lh
+	// Show partial rows throughout scrollback. Include the spare pixels
+	// in the extent so the scroll limit stays exactly at p.history.
+	count := p.history + rows
+	spare := p.area.h - h
+	return scrollList{pos: &p.row, header: p.area.y, height: p.area.h, stride: a.lh,
+		count: count, tall: count - 1, extra: spare, motion: &a.sideMotion}
 }
+
+// Anchor to the last acknowledged grid while a resize is in flight.
+// The helper includes the preceding history rows in its overscan.
+func (p *termPane) gridOrigin(s scrollList) int {
+	origin := s.origin()
+	if !p.bottomAnchored() {
+		return origin
+	}
+	if p.atHistoryTop(s) {
+		return s.top() - min(0, s.visualOffset())
+	}
+	return origin + s.extra
+}
+
+func (p *termPane) atHistoryTop(s scrollList) bool {
+	return s.visualOffset() <= max(0, s.extra) && p.bottomAnchored()
+}
+
+func (p *termPane) bottomAnchored() bool {
+	return p.history > 0 && !p.frame.Alt && !p.frame.Mouse
+}
+
 func (a *app) terminalBar() box {
 	b := a.problemsHeader()
 	b.y += b.h
@@ -272,12 +305,29 @@ func (a *app) drawTerminalPane(p *termPane) {
 		s.pos = &display
 	}
 	grid := box{b.x, s.top(), b.w - scrollW, min(b.h, s.height)}
-	a.clipBand(grid, a.drawY(grid.y), min(a.px(b.y+b.h), a.drawY(grid.y+grid.h)))
+	a.clipBand(grid, a.drawY(grid.y), a.px(b.y+b.h))
 	anchor := a.shiftY
 	scroll := s.shift(a.scale)
-	a.shiftY.logical += scroll.logical
-	a.shiftY.physical += scroll.physical
-	origin := s.origin()
+	if p.atHistoryTop(s) {
+		// With no preceding row to reveal, move the entire grid with
+		// the header. Preserve elastic overscroll at the top.
+		if scroll.logical < 0 {
+			a.shiftY.logical += scroll.logical
+			a.shiftY.physical += scroll.physical
+		}
+	} else if p.bottomAnchored() {
+		// Snap text relative to the fixed bottom, independently of the
+		// moving header. Only the clip follows the resize handle.
+		bottom := b.y + b.h
+		live := p.history * s.stride
+		distance := s.motion.distance(s.pos, s.stride) - float64(live)
+		a.shiftY = scrollShift{scroll.logical - live - bottom,
+			int(math.Round(distance*float64(a.scale))) - a.px(bottom)}
+	} else {
+		a.shiftY.logical += scroll.logical
+		a.shiftY.physical += scroll.physical
+	}
+	origin := p.gridOrigin(s)
 	x0 := b.x + 7
 	focused := a.terminalInput() == p && a.caretFocused()
 	t := a.term
@@ -299,7 +349,11 @@ func (a *app) drawTerminalPane(p *termPane) {
 				left = lo.x
 			}
 			if row == hi.y {
-				right = hi.x
+				right = min(hi.x, p.cols)
+			}
+			// History rows can have fewer cells than the current grid after a resize.
+			if right > left {
+				a.fill(x0+left*a.cw, y, (right-left)*a.cw, a.lh, a.selection)
 			}
 		}
 		for _, r := range line {
@@ -314,12 +368,14 @@ func (a *app) drawTerminalPane(p *termPane) {
 				fg, bg = bg, fg
 			}
 			x, w := x0+r.X*a.cw, r.Width*a.cw
-			if bg != a.bg {
-				a.fill(x, y, w, a.lh, bg)
-			}
 			l, h := max(left, r.X), min(right, r.X+r.Width)
-			if h > l {
-				a.fill(x0+l*a.cw, y, (h-l)*a.cw, a.lh, a.selection)
+			if bg != a.bg {
+				if h <= l {
+					a.fill(x, y, w, a.lh, bg)
+				} else {
+					a.fill(x, y, (l-r.X)*a.cw, a.lh, bg)
+					a.fill(x0+h*a.cw, y, (r.X+r.Width-h)*a.cw, a.lh, bg)
+				}
 			}
 			if r.Attr&tb.Conceal != 0 {
 				continue

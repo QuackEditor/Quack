@@ -185,9 +185,7 @@ func (a *app) drawSearch() {
 		}
 	}
 	a.bottomLine(0, row.y+row.h, a.Width, a.border)
-	if a.focus == "search" {
-		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
-	}
+	a.underline(row, a.focus == "search")
 }
 
 func (a *app) drawSearchClear(mid int, over bool) {

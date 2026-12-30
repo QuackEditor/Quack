@@ -967,5 +967,6 @@ func (a *app) drawWrapButton(b box, name string) {
 }
 
 func (a *app) statusUnderline(b box, fg ink) {
-	a.fill(b.x+7, b.y+b.h-3, b.w-14, 2, fg)
+	b.x, b.w = b.x+7, b.w-14
+	a.controlUnderline(b, a.px(1), fg)
 }

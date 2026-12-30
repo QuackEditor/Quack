@@ -178,7 +178,5 @@ func (a *app) drawHistorySearch(row box, f *input) {
 	a.drawSearchClear(mid, a.hoverSearchClear())
 	a.inputBox(f, field, "Search history", a.focus == "historyQuery")
 	a.bottomLine(0, row.y+row.h, a.Width, a.border)
-	if a.focus == "historyQuery" {
-		a.fill(row.x, row.y+row.h-2, row.w, 2, a.blue)
-	}
+	a.underline(row, a.focus == "historyQuery")
 }

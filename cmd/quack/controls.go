@@ -1,5 +1,7 @@
 package main
 
+import "math"
+
 // Controls come in two families. Tool controls are flat, square and compact,
 // for bars, headings and rows: status bar, sidebar, comparisons, Find. Only the
 // new tab button and closeButton are round, and inlineFace has soft corners.
@@ -42,12 +44,17 @@ func (p *painter) toolFace(b box, over, on bool) {
 
 func (p *painter) underline(b box, on bool) {
 	if on {
-		// Round the thickness independently of the button's position so
-		// moving a panel at fractional scale cannot add or lose a pixel.
-		r := p.drawRect(b)
-		h := p.px(2)
-		p.emit(r.x, r.y+r.h-h, r.w, h, -1, 0, p.blue)
+		// Leave the final device pixel for the panel divider.
+		p.controlUnderline(b, 1, p.blue)
 	}
+}
+
+// Use the thicker rounding of the two-unit Git Changes indicator at
+// fractional scales. Its height must not depend on the control's position.
+func (p *painter) controlUnderline(b box, insetPx int, color ink) {
+	r := p.drawRect(b)
+	h := int(math.Ceil(2 * float64(p.scale)))
+	p.emit(r.x, r.y+r.h-insetPx-h, r.w, h, -1, 0, color)
 }
 
 // The round hover of the new tab button and of every small close button.

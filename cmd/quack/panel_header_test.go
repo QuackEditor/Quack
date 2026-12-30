@@ -54,7 +54,11 @@ func TestPanelHeaderUnderlineResize(t *testing.T) {
 	prepareStatusPainter(a)
 	a.italic.glyphs = a.small.glyphs
 	a.logs.current, a.logs.visible = &outputChannel{label: "Go Tests"}, true
-	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+	for _, tc := range []struct {
+		dpi       scale
+		thickness int
+	}{{1, 2}, {1.25, 3}, {1.5, 3}, {163.0 / 96, 4}, {2, 4}} {
+		dpi, thickness := tc.dpi, tc.thickness
 		a.scale = dpi
 		for height := 160; height < 200; height++ {
 			a.resizeProblems(height)
@@ -65,10 +69,14 @@ func TestPanelHeaderUnderlineResize(t *testing.T) {
 			if !slices.Contains(a.list, border) {
 				t.Fatalf("scale %v, panel height %d: missing one-pixel sidebar-colored top border", dpi, height)
 			}
+			a.full()
+			a.statusUnderline(box{0, a.h - height, 40, statusHeight}, a.blue)
+			if git := a.list[len(a.list)-1]; int(git.h) != thickness {
+				t.Fatalf("scale %v, panel height %d: Git underline height %d, want %d", dpi, height, git.h, thickness)
+			}
 			r := a.drawRect(a.panelTools().output)
-			// The panel divider covers the bottom device pixel of the fill.
-			thickness := a.px(2)
-			want := quad{uint16(r.x), uint16(r.y + a.px(problemsBar) - thickness), uint16(r.w), uint16(thickness), -1, 0, a.blue}
+			// The full stroke must remain visible above the one-pixel divider.
+			want := quad{uint16(r.x), uint16(r.y + a.px(problemsBar) - 1 - thickness), uint16(r.w), uint16(thickness), -1, 0, a.blue}
 			if !slices.Contains(a.list, want) {
 				t.Fatalf("scale %v, panel height %d: missing fixed-height Output underline %v", dpi, height, want)
 			}

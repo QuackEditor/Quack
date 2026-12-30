@@ -150,6 +150,10 @@ func TestTabMenuProtectedTabs(t *testing.T) {
 	pinned.Pinned = true
 	tabContext(t, a, a.tabs[1].x+40)
 	clickTabAction(t, a, 5)
+	if a.dialog != "closeGroup" {
+		t.Fatal("missing confirmation")
+	}
+	a.dialogAction(closeSave)
 	if len(a.Tabs) != 3 || a.current() != draft || a.Tabs[1] != target || a.Tabs[2] != pinned {
 		t.Fatal("bulk close lost a draft, pin or target")
 	}
@@ -238,6 +242,52 @@ func TestTabMenuFitsLabels(t *testing.T) {
 		}
 		if label := m.action(i).label; a.fitName(&a.ui, label, space) != label {
 			t.Fatal("truncated menu label", label)
+		}
+	}
+}
+
+func TestTabDiscardClicks(t *testing.T) {
+	for _, button := range []int{1, 2} {
+		a := tabApp(t, 500)
+		a.typed("draft")
+		b := a.tabClose(a.tabs[0].box)
+		x := b.x + b.w/2
+		if button == 2 {
+			x = a.tabs[0].x + 40
+		}
+		for _, kind := range []int{evDown, evUp} {
+			a.mouse(event{kind: kind, button: button, ctrl: button == 1, x: x, y: tabMid})
+		}
+		if a.dialog != "" || len(a.Tabs) != 3 || a.Tabs[0].Name != "b.go" {
+			t.Fatal(button, a.dialog, len(a.Tabs))
+		}
+	}
+}
+
+func TestTabDiscardGroup(t *testing.T) {
+	for _, mode := range []string{"closeRight", "closeOthers"} {
+		a := tabApp(t, 500)
+		for i := range a.Tabs {
+			a.activate(i)
+			a.typed("draft")
+		}
+		target := a.Tabs[1]
+		a.chooseTabAction(target, mode)
+		if a.dialog != "closeGroup" || a.closeFocus != closeCancel {
+			t.Fatal(mode)
+		}
+		a.key(event{key: "Escape"})
+		if len(a.Tabs) != 4 || a.dialog != "" {
+			t.Fatal("cancel")
+		}
+		a.chooseTabAction(target, mode)
+		a.dialogAction(closeDiscard)
+		want := 1
+		if mode == "closeRight" {
+			want = 2
+		}
+		if len(a.Tabs) != want || a.current() != target || !target.dirty() || a.dialog != "" {
+			t.Fatal(mode)
 		}
 	}
 }

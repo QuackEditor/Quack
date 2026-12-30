@@ -25,8 +25,8 @@ func (a *app) openTabMenuAt(x, y, i int) {
 		if m.tab.Pinned {
 			pin = "Unpin Tab"
 		}
-		right := slices.ContainsFunc(a.Tabs[i+1:], a.canCloseSaved)
-		others := right || slices.ContainsFunc(a.Tabs[:i], a.canCloseSaved)
+		right := slices.ContainsFunc(a.Tabs[i+1:], a.canCloseInGroup)
+		others := right || slices.ContainsFunc(a.Tabs[:i], a.canCloseInGroup)
 		m.tabs = []tabMenuAction{
 			{treeAction{"pinTab", pin, iconPin}, "", false},
 			{treeAction{"revealFile", "Reveal File in Tree", iconFolder}, "Ctrl+Shift+E", m.tab.Untitled},
@@ -65,8 +65,8 @@ func (a *app) chooseTabAction(target *tab, mode string) {
 	case "closeTab":
 		a.removeTab(i, false)
 	case "closeRight":
-		a.closeSavedFrom(i+1, target)
+		a.requestCloseGroup(i+1, target)
 	case "closeOthers":
-		a.closeSavedFrom(0, target)
+		a.requestCloseGroup(0, target)
 	}
 }

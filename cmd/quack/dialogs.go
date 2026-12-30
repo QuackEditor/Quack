@@ -161,6 +161,10 @@ func (a *app) dialogLayout() dialogLayout {
 			l.parts[closeDiscard] = box{x + 15, y + 102, 134, 36}
 			l.parts[closeCancel] = box{x + w - 303, y + 102, 78, 36}
 			l.parts[closeSave] = box{x + w - 215, y + 102, 200, 36}
+		} else if a.dialog == "closeGroup" {
+			l.parts[closeDiscard] = box{x + 16, y + 102, 116, 36}
+			l.parts[closeCancel] = box{x + w - 240, y + 102, 88, 36}
+			l.parts[closeSave] = box{x + w - 144, y + 102, 128, 36}
 		} else if a.dialog == "switch" {
 			l.parts[closeCancel] = box{x + w - 302, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 204, y + 102, 182, 36}
@@ -203,7 +207,7 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 
 func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" || a.dialog == "saveAs" }
 func (a *app) confirming() bool {
-	return a.dialog == "restoreRevision" || a.dialog == "download" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
+	return a.dialog == "closeGroup" || a.dialog == "restoreRevision" || a.dialog == "download" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
 }
 
 // Reveal the replacement preview without changing the selection.
@@ -261,6 +265,21 @@ func (a *app) dialogAction(id dialogPart) {
 	a.paint = true
 	if a.dialog == "restoreRevision" {
 		a.confirmRevision(id == closeSave)
+		return
+	}
+	if a.dialog == "closeGroup" {
+		group := a.pendingClose
+		a.pendingClose, a.dialog, a.focus = tabGroup{}, "", "code"
+		if id == closeDiscard || id == closeSave {
+			if id == closeSave {
+				for t, dirty := range group.targets {
+					if dirty {
+						delete(group.targets, t)
+					}
+				}
+			}
+			a.closeGroup(0, group.except, group.targets)
+		}
 		return
 	}
 	if a.dialog == "switch" || a.dialog == "keepBranch" {
@@ -631,6 +650,14 @@ func (a *app) drawConfirmation(l dialogLayout) {
 			hint = "Only the link will move. Its target stays in place."
 		}
 	}
+	if a.dialog == "closeGroup" {
+		id, accent = iconClose, a.red
+		prefix, name, suffix = "Close tabs with unsaved changes?", "", ""
+		hint = "Discard All will lose edits in " + strconv.Itoa(a.pendingClose.dirty) + " tabs."
+		if a.pendingClose.dirty == 1 {
+			hint = "Discard All will lose edits in one tab."
+		}
+	}
 	name = strings.ReplaceAll(name, "\n", " ")
 	a.badge(b.x+36, b.y+33, 15, id, accent)
 	name = a.fitName(&a.dialogTitle, name, b.w-84-a.width(&a.dialogTitle, prefix+suffix))
@@ -665,6 +692,11 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	}
 	if a.dialog == "stage" {
 		a.dialogButton(closeSave, l.parts[closeSave], "Save and Stage")
+		return
+	}
+	if a.dialog == "closeGroup" {
+		a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard All")
+		a.dialogButton(closeSave, l.parts[closeSave], "Close Saved")
 		return
 	}
 	a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard")

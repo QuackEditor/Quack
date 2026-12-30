@@ -94,15 +94,44 @@ func (a *app) closeSavedTabs() {
 	a.closeSavedFrom(0, a.current())
 }
 
-func (a *app) canCloseSaved(t *tab) bool {
-	return !t.Pinned && !t.dirty() && !a.busy(t)
+func (a *app) canCloseInGroup(t *tab) bool {
+	return !t.Pinned && !a.busy(t)
 }
 
 func (a *app) closeSavedFrom(first int, except *tab) {
+	a.closeGroup(first, except, nil)
+}
+
+type tabGroup struct {
+	except  *tab
+	targets map[*tab]bool
+	dirty   int
+}
+
+func (a *app) requestCloseGroup(first int, except *tab) {
+	group := tabGroup{except: except, targets: make(map[*tab]bool)}
+	for _, t := range a.Tabs[first:] {
+		if t != except && a.canCloseInGroup(t) {
+			group.targets[t] = t.dirty()
+			if group.targets[t] {
+				group.dirty++
+			}
+		}
+	}
+	if group.dirty == 0 {
+		a.closeSavedFrom(first, except)
+		return
+	}
+	a.pendingClose = group
+	a.dialog, a.focus, a.closeFocus = "closeGroup", "dialog", closeCancel
+}
+
+func (a *app) closeGroup(first int, except *tab, targets map[*tab]bool) {
 	active := a.current()
 	keep := a.Tabs[:first]
 	for _, t := range a.Tabs[first:] {
-		if t == except || !a.canCloseSaved(t) {
+		discard, selected := targets[t]
+		if t == except || !a.canCloseInGroup(t) || targets != nil && !selected || t.dirty() && !discard {
 			keep = append(keep, t)
 			continue
 		}

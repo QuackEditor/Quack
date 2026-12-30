@@ -176,7 +176,7 @@ Right-click a tab to pin, unpin or close it. The palette also offers **Pin or Un
 
 Choose **Reveal File in Tree** to expand the folders and select the file for the tab you right-clicked. The active tab stays open and selected.
 
-**Close Tabs to the Right** and **Close All Other Tabs** work from the tab you right-clicked. Both keep pinned tabs, drafts, conflicts and files still saving.
+**Close Tabs to the Right** and **Close All Other Tabs** work from the tab you right-clicked. Both keep pinned tabs and files still saving. If any targeted tabs have unsaved changes, **Close Saved** keeps those tabs open. **Discard All** closes the whole group and discards its unsaved changes.
 
 Right-click a tab or empty space on the tab bar and choose **Reopen Closed Tab** to return to the last tab you closed.
 
@@ -214,7 +214,7 @@ In any text field, double-click to select a word or triple-click to select the w
 
 In the editor, double-click and drag to select whole words or operators. Triple-click and drag up or down to select full lines. Drag back across the starting point to extend the selection in the opposite direction.
 
-Closing an edited tab prompts you to save, discard or cancel. Enter saves by default, D discards and Esc cancels. Closing the entire window keeps drafts for the next session.
+Clicking × or pressing Ctrl+W on an edited tab prompts you to save, discard or cancel. Enter saves by default, D discards and Esc cancels. Closing the entire window keeps drafts for the next session.
 
 | Action | Shortcut |
 | --- | --- |
@@ -273,7 +273,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | New unnamed tab | Ctrl+N |
 | Reopen a closed tab | Ctrl+Shift+T |
 | Save one or all | Ctrl+S, Ctrl+Shift+S |
-| Close tab | Ctrl+W or middle-click |
+| Close tab | Ctrl+W |
+| Close tab and discard changes without asking | Ctrl+click the × or middle-click the tab |
 | Close the window when no tabs are open | Ctrl+W |
 | Leave a search or collapse selections | Esc |
 | Refresh files and check for disk changes | Ctrl+R |

@@ -146,6 +146,7 @@ func (a *app) sidebarTrack(s scrollList) box {
 type editorLink struct {
 	restore     commandID
 	close, open *tab
+	discard     bool
 	hunk        *gitHunk
 	start       editorRegion // the duck, the path or an action below them
 }
@@ -181,7 +182,7 @@ func (a *app) releaseLink(x, y int) {
 			if link.close.Pinned {
 				a.pinTab(link.close)
 			} else {
-				a.removeTab(b.idx, false)
+				a.removeTab(b.idx, link.discard)
 			}
 		}
 	case link.open != nil:
@@ -1070,9 +1071,10 @@ func (a *app) mouse(e event) {
 		}
 		if area, ok := a.tabAt(x, y); ok && area.idx < len(a.Tabs) {
 			if e.button == 2 {
-				a.removeTab(area.idx, false)
+				a.removeTab(area.idx, true)
 			} else if e.button == 1 && a.tabClose(area.box).has(x, y) {
 				a.link.close = a.Tabs[area.idx]
+				a.link.discard = e.ctrl
 			} else {
 				a.switchTab(area.idx)
 				if doubleClick {

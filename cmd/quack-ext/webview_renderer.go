@@ -192,22 +192,29 @@ func (r *webRenderer) paint() {
 		if p.hidden || r.leased[slot] != 0 || !p.dirty.Swap(false) {
 			continue
 		}
+		// During a drag the requested size can change faster than layout.
+		// Publish the completed frame at its own dimensions.
+		var w, h int
 		p.page.ReadFrame(func(img *image.RGBA, _ image.Rectangle) {
-			if img == nil || img.Rect.Dx() != p.w || img.Rect.Dy() != p.h {
+			if img == nil {
+				return
+			}
+			w, h = img.Rect.Dx(), img.Rect.Dy()
+			if w <= 0 || h <= 0 || w > extbridge.WebFrameBytes/4/h {
 				return
 			}
 			dst := r.pixels[slot*extbridge.WebFrameBytes:]
-			for y := 0; y < p.h; y++ {
-				copy(dst[y*p.w*4:][:p.w*4], img.Pix[y*img.Stride:])
+			for y := 0; y < h; y++ {
+				copy(dst[y*w*4:][:w*4], img.Pix[y*img.Stride:])
 			}
 			r.leased[slot] = id
 		})
 		if r.leased[slot] == id {
 			// Pair the latest scroll position with the frame that displays it.
 			if s := p.indicator.Swap(nil); s != nil {
-				fmt.Fprintln(r.out, "frame", id, p.w, p.h, s.Rect.Min.X, s.Rect.Min.Y, s.Rect.Dx(), s.Rect.Dy(), s.V[0], s.V[1], s.H[0], s.H[1])
+				fmt.Fprintln(r.out, "frame", id, w, h, s.Rect.Min.X, s.Rect.Min.Y, s.Rect.Dx(), s.Rect.Dy(), s.V[0], s.V[1], s.H[0], s.H[1])
 			} else {
-				fmt.Fprintln(r.out, "frame", id, p.w, p.h)
+				fmt.Fprintln(r.out, "frame", id, w, h)
 			}
 		}
 	}

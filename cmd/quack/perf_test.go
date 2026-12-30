@@ -405,7 +405,8 @@ func TestGPUWebProgram(t *testing.T) {
 	w.lastFade = .5
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 1), out: make(chan string, 2)}
+	// Leave room for font setup and the frame acknowledgements.
+	c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 1), out: make(chan string, 8)}
 	p := &webPane{id: 2, area: box{w: 32, h: 32}, viewport: webViewport{w: 32, h: 32}, extension: &extensionWeb{}}
 	defer p.release()
 	a.web = webViews{client: c, state: "ready", live: map[int]*webPane{2: p}}
@@ -426,5 +427,20 @@ func TestGPUWebProgram(t *testing.T) {
 	a.pollWeb()
 	if w.program != program || a.paint || !a.web.repaint {
 		t.Fatal("subsequent frame rebuilt the program or the batch")
+	}
+	p.viewport.w = 64
+	a.web.repaint = false
+	frame.line = "frame 2 48 32 0 0 48 32 0 0.5 0 0"
+	c.in <- frame
+	a.pollWeb()
+	if p.texW != 48 || a.paint || !a.web.repaint || p.indicator.alpha != 0 {
+		t.Fatal("intermediate frame should reuse the pane quad without stale scrollbars")
+	}
+	a.web.repaint = false
+	frame.line = "frame 2 64 32"
+	c.in <- frame
+	a.pollWeb()
+	if p.texW != 64 || a.paint || !a.web.repaint {
+		t.Fatal("exact frame should reuse the same pane quad")
 	}
 }

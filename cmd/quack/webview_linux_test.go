@@ -710,12 +710,28 @@ func TestWebViewPixelLayout(t *testing.T) {
 	check("3 pointer 4 0 0 0 31 31 0 0")
 	check("3 pointer 3 0 0 0 31 31 0.000 0.000")
 
-	// Never upload a late frame, but release its slot for the next one.
+	// Release a late frame while waiting for the initial texture.
 	a.web.client.in <- webEvent{line: "frame 3 538 906", pixels: make([]byte, 2*webCapacity)}
 	a.pollWeb()
 	check("3 ack")
 	if p.texture != 0 || a.web.repaint {
 		t.Fatal("used a stale frame")
+	}
+}
+
+func TestWebViewResizeFrames(t *testing.T) {
+	p := webPane{texture: 1, texW: 400, texH: 600, viewport: webViewport{w: 700, h: 650}}
+	if !p.useFrame(580, 620) {
+		t.Fatal("discarded intermediate layout while growing")
+	}
+	p.texW, p.texH = 580, 620
+	p.viewport = webViewport{w: 450, h: 600}
+	if p.useFrame(700, 650) || !p.useFrame(490, 600) {
+		t.Fatal("failed to follow resize reversal")
+	}
+	p.texW, p.texH = 450, 600
+	if p.useFrame(450, 601) || !p.useFrame(450, 600) {
+		t.Fatal("settled viewport should accept only exact frames")
 	}
 }
 
@@ -726,21 +742,26 @@ func TestWebViewResizeTexture(t *testing.T) {
 	p := &webPane{id: 2, area: box{201, 80, 359, 80}}
 	p.pixels = a.webPixels(p.area)
 	p.viewport = webSize(p.pixels, a.scale)
-	for _, tc := range []struct{ texW, texH, w, h int }{
-		{449, 100, 449, 100},
-		{443, 105, 443, 100},
-		{458, 93, 449, 93},
+	// The same native-pixel quad must cover the whole pane, even when
+	// Ombrine is still painting a previous width or height.
+	for _, tc := range []struct{ texW, texH int }{
+		{449, 100}, {443, 105}, {458, 93}, {230, 100}, {700, 100},
 	} {
 		p.texW, p.texH = tc.texW, tc.texH
-		a.drawWebTexture(webTab, p)
-		q := a.list[len(a.list)-1]
-		if q.x != 251 || q.y != 100 || int(q.w) != tc.w || int(q.h) != tc.h || q.u != -4 || q.v != 0 {
-			t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
+		for _, slot := range []int{webTab, webSide} {
+			a.drawWebTexture(slot, p)
+			q := a.list[len(a.list)-1]
+			if q.x != 251 || q.y != 100 || q.w != 449 || q.h != 100 || int(q.u) != -4-slot || q.v != 0 || q.color != 0 {
+				t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
+			}
 		}
 	}
 }
 
 func TestWebViewFrameLimit(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.w, a.h = 1, 7680, 4320
+	a.full()
 	for _, r := range []box{{w: 3840, h: 2160}, {w: 5120, h: 2880}, {w: 7680, h: 4320}} {
 		v := webSize(r, 2)
 		if v.w*v.h*4 > webCapacity || v.w != int(float64(r.w)*v.zoom/2) || v.h != int(float64(r.h)*v.zoom/2) {
@@ -748,6 +769,16 @@ func TestWebViewFrameLimit(t *testing.T) {
 		}
 		if r.w*r.h*4 <= webCapacity && v.zoom != 2 {
 			t.Fatal("unnecessarily downscaled", r)
+		}
+		p := &webPane{pixels: r, viewport: v, texW: v.w - 200, texH: v.h}
+		a.drawWebTexture(webSide, p)
+		q := a.list[len(a.list)-1]
+		var want ink
+		if r.w*r.h*4 > webCapacity {
+			want = ink(v.w)<<16 | ink(v.h)
+		}
+		if q.color != want {
+			t.Fatalf("frame for %v has sampling resolution %08x, want %08x", r, q.color, want)
 		}
 	}
 }
@@ -1133,5 +1164,52 @@ func TestPreloadWebViews(t *testing.T) {
 	a.preloadWebViews()
 	if len(x.client.out) != 1 || len(x.reopen) != 0 {
 		t.Fatal("unapproved restore")
+	}
+}
+
+func TestWebViewDragPresentsMatchingWidth(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.w, a.h, a.Width = 1.5, 961, 700, 0
+	a.win = &window{pixelW: 1441, pixelH: 1049}
+	out := make(chan string, 8)
+	a.web.client = &webClient{out: out}
+	a.web.state = "ready"
+	p := &webPane{id: 3, opened: true, extension: &extensionWeb{}}
+	a.web.panes[webSide] = p
+	layout := func(width int) {
+		t.Helper()
+		a.w = 961
+		a.reserveWebSide()
+		a.layoutWeb()
+		if a.web.width != width || p.area.w != width-1 || p.texture != 0 && p.pixels.w != p.texW {
+			t.Fatalf("width %d, want %d, frame %d, pixels %+v", a.web.width, width, p.texW, p.pixels)
+		}
+	}
+	layout(360)
+	if len(out) != 1 {
+		t.Fatal("missing initial size")
+	}
+	<-out
+	p.texture, p.texW, p.texH = 1, p.viewport.w, p.viewport.h
+	drag := func(width int) int {
+		t.Helper()
+		a.dragWebSide(width)
+		want := a.webSidePixels(961, width)
+		if len(out) != 1 || <-out != fmt.Sprintf("3 size %d %d 1.50000 1", want.w, want.h) {
+			t.Fatal("resize missing or sent twice", width)
+		}
+		return want.w
+	}
+	mid := drag(410)
+	layout(360)
+	drag(520)
+	p.texW = mid
+	layout(410)
+	end := drag(310)
+	layout(410)
+	p.texW = end
+	layout(310)
+	if p.resizing || len(out) != 0 {
+		t.Fatal("resize did not settle")
 	}
 }

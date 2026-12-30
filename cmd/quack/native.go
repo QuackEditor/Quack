@@ -1103,8 +1103,8 @@ void main(){
  if(origin.x==-4. || origin.x==-5.){
   kind=int(-origin.x);
   uv=d;
-  // Only frames above the shared memory limit use filtered scaling.
-  if(origin.y!=0.){kind+=2;uv=d/size;}
+  // Only oversized panes request a lower-resolution surface.
+  if(tint!=0u){kind+=2;uv=d/size*vec2(tint>>16u,tint&65535u);}
  }
 #endif
  if(map){
@@ -1158,17 +1158,18 @@ void main(){
   color.a+=0.5*color.a*(0.8-color.a);
 #ifdef WEB
  }else if(kind==4){
-  color=texelFetch(webTab,ivec2(uv),0);
+  // Clip shrinking panes and extend only the exposed edge while growing.
+  color=texelFetch(webTab,min(ivec2(uv),textureSize(webTab,0)-1),0);
  }else if(kind==5){
-  color=texelFetch(webSide,ivec2(uv),0);
+  color=texelFetch(webSide,min(ivec2(uv),textureSize(webSide,0)-1),0);
  }else if(kind==6){
-  color=texture(webTab,uv);
+  color=texture(webTab,uv/vec2(textureSize(webTab,0)));
  }else if(kind==8){
   color=ink;
   float dist=length(vec2(uv.x,max(abs(uv.y)-thumbShape.y,0.)));
   color.a*=clamp(thumbShape.x+0.5-dist,0.,1.);
  }else if(kind==7){
-  color=texture(webSide,uv);
+  color=texture(webSide,uv/vec2(textureSize(webSide,0)));
 #endif
  }else if(kind==2){
   ivec2 p=ivec2(uv*1024.);

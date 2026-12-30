@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Your AI companion.">
   <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.quackie/share.jpg?v=c8016bf93f73c080">
   <meta name="twitter:image:alt" content="Quackie extension for the Quack code editor">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Your AI companion.","image":"https://quackeditor.com/extensions/quack.quackie/share.jpg?v=c8016bf93f73c080","keywords":["AI","Productivity"],"name":"Quackie","sameAs":"https://github.com/QuackEditor/quack-ext-quackie","softwareRequirements":"Quack","softwareVersion":"0.5.0","thumbnailUrl":"https://quackeditor.com/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png","url":"https://quackeditor.com/extensions/quack.quackie/"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Your AI companion.","image":"https://quackeditor.com/extensions/quack.quackie/share.jpg?v=c8016bf93f73c080","keywords":["AI","Productivity"],"name":"Quackie","sameAs":"https://github.com/QuackEditor/quack-ext-quackie","softwareRequirements":"Quack","softwareVersion":"0.6.0","thumbnailUrl":"https://quackeditor.com/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png","url":"https://quackeditor.com/extensions/quack.quackie/"}</script>
 
   
   <link rel="icon" href="/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png" type="image/png">
@@ -111,9 +111,9 @@
 
     <div class="identity">
       <h1>Quackie</h1>
-      <div class="meta">QuackEditor · v0.5.0 · quack.quackie</div>
+      <div class="meta">QuackEditor · v0.6.0 · quack.quackie</div>
     </div>
-    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-quackie.git&amp;commit=bfa6a30fac3ced89615fee9d12ac651abca2ab8b&amp;id=quack.quackie&amp;version=0.5.0">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-quackie.git&amp;commit=43ac9c4cfb08a7b417f9a43406d125ccd545fcea&amp;id=quack.quackie&amp;version=0.6.0">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
@@ -121,18 +121,18 @@
   <p class="description">Your AI companion.</p>
   <div class="card-info">
     <span class="category">AI</span><span class="category">Productivity</span>
-    <span class="meta">0 stars · API 9 · MIT</span>
+    <span class="meta">0 stars · API 14 · MIT</span>
   </div>
 
     <div class="resources">
       <a href="https://github.com/QuackEditor/quack-ext-quackie">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-quackie/issues">Issues ↗</a>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
-      <button aria-controls="commit" aria-expanded="false">Official registry · bfa6a30fac</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · 43ac9c4cfb</button>
     </div>
     <div id="commit" hidden>
-      <p class="meta">Registered commit · v0.5.0</p>
-      <div class="command"><code>bfa6a30fac3ced89615fee9d12ac651abca2ab8b</code>
+      <p class="meta">Registered commit · v0.6.0</p>
+      <div class="command"><code>43ac9c4cfb08a7b417f9a43406d125ccd545fcea</code>
   <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
   </button>
@@ -193,7 +193,7 @@
     
       
     
-      <p>Open a local project with <strong>Quack extension API 9</strong>. Find <strong>Quackie</strong> in <strong>Settings → Extensions</strong> and choose <strong>Install</strong>. For a checkout, use <strong>Extensions: Load Folder</strong> and select the repository root. Press <strong>Ctrl&#43;Shift&#43;P</strong> to run commands.</p>
+      <p>Open a local project with <strong>Quack extension API 14</strong>. Find <strong>Quackie</strong> in <strong>Settings → Extensions</strong> and choose <strong>Install</strong>. For a checkout, use <strong>Extensions: Load Folder</strong> and select the repository root. Press <strong>Ctrl&#43;Shift&#43;P</strong> to run commands.</p>
     
       
     
@@ -212,7 +212,7 @@
     
       
         <ol start="1">
-        <li>Run <strong>Quackie: Open Chat</strong> for the right sidebar or <strong>Quackie: Open Chat in Tab</strong>. If prompted, download the WebView runtime.</li>
+        <li>Open the right sidebar and click <strong>Quackie: Open Chat</strong>, or run <strong>Quackie: Open Chat in Tab</strong> from the command palette. If prompted, download the WebView runtime.</li>
         
       
     
@@ -259,11 +259,28 @@
     
       
     
-      <p>Click <strong>×</strong> in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave <strong>Open</strong> and remain in history. Select one to resume it in <strong>Read-only</strong> mode.</p>
+      <p>Click <strong>×</strong> in the header or chat list to close an open chat. Stop a running reply first. Quackie asks before discarding an unsent draft or attachment. Saved chats leave <strong>Open</strong> and remain in history. Select one to resume it with the current project permissions.</p>
     
       
     
       <p>Use the pencil to rename a chat or the archive button to hide an idle chat. Open <strong>Archived</strong> to restore it. Archiving only changes the Quackie list. Codex keeps the conversation.</p>
+    
+      
+    
+      <h4>Check activity in the status bar</h4>
+      
+    
+      
+    
+      <p>The blue clock counts running chats, the yellow warning counts chats waiting for approval, and the green check counts chats with unread replies. A chat waiting for approval leaves the running count. Zero counts disappear. In a narrow window, Quack keeps approvals first, then unread replies, then running chats.</p>
+    
+      
+    
+      <p>Click a counter to open a matching chat. Click again to cycle through matches. Opening a request leaves the decision to you. A reply is marked read when its chat is visible, including in the sidebar while you edit. Hidden tabs stay unread.</p>
+    
+      
+    
+      <p>Counts return when you reopen the project, even with the panel closed. Checking for activity does not launch Codex. Quack saves thread and turn IDs locally for unread replies.</p>
     
       
     
@@ -276,7 +293,7 @@
     
       
     
-      <p>Quack asks you to review the new background permission once per project. <strong>The current turn keeps its access while you’re away</strong>, including Full access if selected. Click <strong>Stop</strong> before closing to cancel a turn. After reconnecting, follow-up messages start in <strong>Read-only</strong> mode. Revoking the project permission stops the worker.</p>
+      <p>Quack asks you to review the new background permission once per project. <strong>The current turn keeps its access while you’re away</strong>, including Full access if selected. Click <strong>Stop</strong> before closing to cancel a turn. After reconnecting, follow-up messages use the project’s saved permission setting. Revoking the project permission stops the worker.</p>
     
       
     
@@ -284,7 +301,7 @@
     
       
     
-      <p>Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, titles (initially the first 100 characters of your prompt), activity times, running, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. <strong>Load earlier messages</strong> adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).</p>
+      <p>Codex saves sent messages, including attached code, in its local history. Quackie stores thread IDs, permission settings, titles (initially the first 100 characters of your prompt), activity times, running, unread and archive flags and the last selection in Quack’s project storage. The picker only lists chats started here. The view loads recent turns first. <strong>Load earlier messages</strong> adds older turns up to the display limit of 100 entries or 32,000 characters. History requires a Codex CLI with paginated threads (tested with 0.171.0).</p>
     
       
     
@@ -297,7 +314,7 @@
     
       
     
-      <p>Use the permissions button beside the paperclip between turns. Each new chat starts in <strong>Read-only</strong>. Changes apply to the next message and stay in effect for the rest of that chat unless you switch again.</p>
+      <p>Use the permissions button beside the paperclip between turns. The setting starts at <strong>Read-only</strong> and applies to all chats in the project, including new and reopened chats. Quackie remembers it across restarts, including <strong>Full access</strong>. Changes apply to the next message and leave running turns unchanged.</p>
     
       
     
@@ -478,7 +495,7 @@
     
       
         
-        <li><strong>Exclusions.</strong> Both manual and automatic requests skip <a href="https://github.com/QuackEditor/quack-ext-quackie/blob/bfa6a30fac3ced89615fee9d12ac651abca2ab8b/src/privacy.ts">sensitive paths</a> such as <code>.env</code>, <code>*.pem</code>, SSH keys and credential folders. Add project rules with <strong>Quackie: Edit ignore patterns</strong>. A name like <code>*.local.ts</code> matches anywhere. Use <code>private/**</code> for a directory at the root and <code>**/generated/**</code> for nested folders. Matches ignore case. Custom rules can only exclude more files.</li>
+        <li><strong>Exclusions.</strong> Both manual and automatic requests skip <a href="https://github.com/QuackEditor/quack-ext-quackie/blob/43ac9c4cfb08a7b417f9a43406d125ccd545fcea/src/privacy.ts">sensitive paths</a> such as <code>.env</code>, <code>*.pem</code>, SSH keys and credential folders. Add project rules with <strong>Quackie: Edit ignore patterns</strong>. A name like <code>*.local.ts</code> matches anywhere. Use <code>private/**</code> for a directory at the root and <code>**/generated/**</code> for nested folders. Matches ignore case. Custom rules can only exclude more files.</li>
         
       
     
@@ -507,7 +524,7 @@
     
       
     
-      <p>Use <code>quack-ext</code> from the same API 9 build as Quack.</p>
+      <p>Use <code>quack-ext</code> from the same API 14 build as Quack.</p>
     
       
     

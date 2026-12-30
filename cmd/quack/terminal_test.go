@@ -941,3 +941,34 @@ func TestTerminalSelectionAfterWidening(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalPartialRowAtBottom(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	p := &termPane{area: box{200, 200, 500, 0}, rows: 4, cols: 40, history: 20, row: 5.75,
+		frame: tb.Frame{History: 20, Offset: 15}, lines: make([][]tb.Run, tb.Overscan+6)}
+	for i := range p.lines {
+		p.lines[i] = []tb.Run{{Width: 1, BG: 0x123457}}
+	}
+	for spare := range a.lh {
+		p.area.h = p.rows*a.lh + spare
+		s := a.termScroll(p)
+		if s.limit() != p.history*a.lh {
+			t.Fatalf("spare %d: live grid moved", spare)
+		}
+		a.list = nil
+		a.drawTerminalPane(p)
+		bottom := 0
+		for _, q := range a.list {
+			if q.color == 0x123456 {
+				bottom = max(bottom, int(q.y+q.h))
+			}
+		}
+		if bottom != p.area.y+p.area.h {
+			t.Fatalf("spare %d: painted to %d, want %d", spare, bottom, p.area.y+p.area.h)
+		}
+		if got := a.termSelectionPoint(p, s, p.area.x, bottom).y; got != s.index(bottom-1) {
+			t.Fatalf("bottom hit row %d", got)
+		}
+	}
+}

@@ -11,7 +11,12 @@ import (
 
 func (a *app) termScroll(p *termPane) scrollList {
 	h := max(1, p.rows) * a.lh
-	return scrollList{pos: &p.row, header: p.area.y, height: h, stride: a.lh, count: p.history + p.rows, motion: &a.sideMotion}
+	// Show partial rows throughout scrollback. Keep the spare pixels below
+	// the last live row so the scroll limit stays exactly at p.history.
+	count := p.history + p.rows
+	spare := max(0, p.area.h-h)
+	return scrollList{pos: &p.row, header: p.area.y, height: h + spare, stride: a.lh,
+		count: count, tall: count - 1, extra: spare, motion: &a.sideMotion}
 }
 func (a *app) terminalBar() box {
 	b := a.problemsHeader()

@@ -259,11 +259,11 @@ func (a *app) previewFont() {
 	if path != saved {
 		switch {
 		case s.family == interfaceFamily && path == "":
-			next.sans, next.strong = interfaceFonts(next.mono)
-			next.sansPath = ""
+			next.defaultInterface()
 		case s.family == interfaceFamily:
 			// Skip the external bold-face lookup while moving through rows.
 			next.sans, next.strong, next.sansPath = readFont(path), nil, path
+			next.uiFile, next.boldFile = path, ""
 		case path == "":
 			defaults, err := editorFonts("", "")
 			if err == nil {

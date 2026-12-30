@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
 const (
@@ -24,6 +25,7 @@ type webClient struct {
 	cancel context.CancelFunc
 	in     chan webEvent
 	out    chan string
+	fonts  webframe.Fonts
 }
 
 type webEvent struct {
@@ -385,6 +387,19 @@ func (a *app) layoutWeb() {
 		return
 	}
 	active := a.settings == nil && a.welcome == nil
+	if active && v.state == "ready" && a.painter != nil {
+		f := a.systemFonts
+		files := webframe.Fonts{Sans: f.uiFile, Mono: f.path}
+		if f.strong != nil {
+			files.Bold = f.boldFile
+		}
+		if files != v.client.fonts {
+			v.client.fonts = files
+			// The helper's working directory is the filesystem root.
+			files.Sans, files.Mono, files.Bold = webFontPath(files.Sans), webFontPath(files.Mono), webFontPath(files.Bold)
+			v.send(0, "fonts "+string(extbridge.Data(files)))
+		}
+	}
 	page := a.page()
 	if page != nil && page.web != nil {
 		v.selectTab(page.web)

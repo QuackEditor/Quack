@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
 func TestWebViewWordKeys(t *testing.T) {
@@ -983,5 +984,56 @@ func TestWebViewCursor(t *testing.T) {
 	cursor("default")
 	if a.win.cursor != cursorArrow {
 		t.Fatal("did not restore arrow")
+	}
+}
+
+func TestWebViewFontFiles(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.h = 1, 700
+	a.palette = &themes[1]
+	a.win = &window{pixelW: 960, pixelH: 700}
+	f, err := loadFonts("", dejavuMonoPath)
+	must(t, err)
+	a.systemFonts = f
+	out := make(chan string, 16)
+	a.web.client = &webClient{out: out}
+	a.web.state = "ready"
+	p := &webPane{id: 3, extension: &extensionWeb{html: "dGVzdA=="}}
+	a.web.panes[webSide] = p
+	a.web.live = map[int]*webPane{3: p}
+	a.reserveWebSide()
+	a.layoutWeb()
+	if len(out) < 3 {
+		t.Fatal("no font list before navigation")
+	}
+	first := <-out
+	var files webframe.Fonts
+	must(t, json.Unmarshal([]byte(strings.TrimPrefix(first, "0 fonts ")), &files))
+	if files.Sans != dejavuSansPath || files.Bold != dejavuBoldPath || files.Mono != dejavuMonoPath || f.sansPath != "" {
+		t.Fatal("default font files", files)
+	}
+	for len(out) > 0 {
+		line := <-out
+		if strings.HasPrefix(line, "3 html ") {
+			fields := strings.Fields(line)
+			theme, err := base64.StdEncoding.DecodeString(fields[3])
+			must(t, err)
+			if strings.Contains(string(theme), files.Sans) {
+				t.Fatal("local file in page theme")
+			}
+		}
+	}
+	a.layoutWeb()
+	if len(out) != 0 {
+		t.Fatal("resent unchanged fonts")
+	}
+	a.systemFonts.path = "relative path.ttf"
+	a.layoutWeb()
+	if len(out) != 1 {
+		t.Fatal("expected a single live font update")
+	}
+	must(t, json.Unmarshal([]byte(strings.TrimPrefix(<-out, "0 fonts ")), &files))
+	if !filepath.IsAbs(files.Mono) || filepath.Base(files.Mono) != "relative path.ttf" {
+		t.Fatal(files)
 	}
 }

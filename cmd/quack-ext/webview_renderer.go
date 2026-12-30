@@ -48,6 +48,8 @@ type browserPane struct {
 
 type webRenderer struct {
 	fonts    *text.FontDB
+	files    webframe.Fonts
+	fallback webframe.Fallback
 	panes    map[int]*browserPane
 	leased   [2]int
 	pixels   []byte
@@ -72,26 +74,61 @@ func runWebView() error {
 	return renderViews(os.Stdin, os.Stdout, pixels)
 }
 
-// Ombrine's Unix defaults already include /usr/local/share/fonts, but
-// pkgsrc and the BSD X11 distributions also install fonts elsewhere.
-func webFonts() *text.FontDB {
-	var extra []string
-	switch runtime.GOOS {
-	case "netbsd":
-		extra = []string{"/usr/pkg/share/fonts", "/usr/pkg/lib/X11/fonts", "/usr/X11R7/lib/X11/fonts"}
-	case "openbsd":
-		extra = []string{"/usr/X11R6/lib/X11/fonts"}
+// Renderer-wide commands come from the editor, outside the page message
+// protocol. They carry only the files chosen by Quack's font resolver.
+func (r *webRenderer) fontCommand(op, arg string) error {
+	switch op {
+	case "fonts":
+		if err := json.Unmarshal([]byte(arg), &r.files); err != nil {
+			return err
+		}
+		files := append([]string{r.files.Sans, r.files.Bold, r.files.Mono, r.fallback.Emoji}, r.fallback.Paths...)
+		r.fonts.SetSystemFontFiles(files, map[string]string{
+			"system-ui": r.files.Sans, "sans-serif": r.files.Sans,
+			"monospace": r.files.Mono, "emoji": r.fallback.Emoji,
+		})
+	case "fallback":
+		// The editor sends the fallback policy once before the first font list.
+		if err := json.Unmarshal([]byte(arg), &r.fallback); err != nil {
+			return err
+		}
+		if r.fallback.Resolve {
+			// FontDB serializes misses under its lock. Never block layout.
+			tried := make(map[rune]bool)
+			r.fonts.SetMissingGlyphHandler(func(ch rune) {
+				if len(tried) < webframe.MaxFallbacks && !tried[ch>>8] {
+					tried[ch>>8] = true
+					select {
+					case r.messages <- "missing " + strconv.Itoa(int(ch)):
+					default:
+					}
+				}
+			})
+		}
+		return nil
+	case "glyph":
+		var path string
+		if err := json.Unmarshal([]byte(arg), &path); err != nil {
+			return err
+		}
+		if !r.fonts.AddFallbackFile(path) {
+			return nil
+		}
+		r.fallback.Paths = append(r.fallback.Paths, path)
 	default:
-		return nil // use Ombrine's shared database
+		return errors.New("invalid WebView renderer command")
 	}
-	db := text.NewFontDB()
-	db.SetSystemFontDirs(append(text.DefaultFontDirs(), extra...))
-	return db
+	for _, p := range r.panes {
+		if p.page != nil {
+			p.page.FontsChanged()
+		}
+	}
+	return nil
 }
 
 func renderViews(in io.Reader, out io.Writer, pixels []byte) error {
 	r := &webRenderer{
-		fonts: webFonts(), panes: make(map[int]*browserPane), pixels: pixels, out: out,
+		fonts: text.NewFontDBDirs(nil), panes: make(map[int]*browserPane), pixels: pixels, out: out,
 		wake: make(chan struct{}, 1), messages: make(chan string, 128), overflow: make(chan struct{}, 1),
 	}
 	defer func() {
@@ -214,10 +251,13 @@ func (r *webRenderer) open(p *browserPane, html string) {
 func (r *webRenderer) command(line string) error {
 	raw, rest, _ := strings.Cut(line, " ")
 	id, err := strconv.Atoi(raw)
-	if err != nil || id <= 0 {
+	if err != nil || id < 0 {
 		return errors.New("invalid WebView id")
 	}
 	op, arg, _ := strings.Cut(rest, " ")
+	if id == 0 {
+		return r.fontCommand(op, arg)
+	}
 	p := r.panes[id]
 	switch op {
 	case "ack":

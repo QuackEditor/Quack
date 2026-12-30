@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
@@ -71,13 +72,19 @@ func (a *app) toolMenu() {
 	all = slices.Compact(all)
 	for _, key := range slices.Sorted(maps.Keys(a.ToolGrants)) {
 		g := a.ToolGrants[key]
-		list = append(list, section("Project approvals · "+g.Extension+" · "+g.Scope, choice(iconClose, "Revoke "+g.Name+" · "+g.Location.Path, func() {
+		list = append(list, section("Project approvals · "+firstText(g.Extension, "Built-in")+" · "+g.Scope, choice(iconClose, "Revoke "+g.Name+" · "+g.Location.Path, func() {
 			if x := a.extensions.byID(g.Extension); x != nil {
 				a.stopExtensionWorkers(x)
 			}
 			delete(a.ToolGrants, key)
 			a.checkpointSoon()
-			a.stopExtensions()
+			if g.Extension != "" {
+				a.stopExtensions()
+			}
+			if g.Extension == "" || strings.Contains(g.Scope, "/") {
+				a.session.problems.update(&lspbridge.ProjectReport{Group: g.Scope, Reset: true})
+				a.closeEmptyProblems()
+			}
 			a.stopLSP()
 			a.toolMenu()
 		}))...)
@@ -192,7 +199,11 @@ func (a *app) toolScope(id, label string, names []string, project bool) {
 			lookup := a.lookup(ext, group, name)
 			root := a.root
 			a.toolWork(func() func() {
-				loc, err := lookup.Resolve(root, name)
+				command := name
+				if group == "typescript" {
+					command = lspbridge.TypeScriptCommand(root, lookup)
+				}
+				loc, err := lookup.Resolve(root, command)
 				return func() {
 					path := loc.Path
 					if err != nil {

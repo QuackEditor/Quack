@@ -130,7 +130,8 @@ func TestProblemsKeepLastReport(t *testing.T) {
 
 func TestProblemsInOpenTabs(t *testing.T) {
 	a := keyApp(t, regularMode, "package a\n")
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	a.prefs.EnableLSP = true
+	approveTestServers(a)
 	for _, name := range []string{"one.ts", "two.js", "three.ts"} {
 		must(t, os.WriteFile(filepath.Join(a.root, name), []byte("let x\n"), 0600))
 		a.openMode(name, false)
@@ -246,7 +247,8 @@ func TestProblemsPanelCloses(t *testing.T) {
 
 func TestProblemInOtherFile(t *testing.T) {
 	a := keyApp(t, regularMode, "package a\n")
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	a.prefs.EnableLSP = true
+	approveTestServers(a)
 	must(t, os.WriteFile(filepath.Join(a.root, "b.go"), []byte("one\n\ttwo three\n"), 0600))
 	files := map[string][]lspbridge.Diagnostic{"b.go": {problemAtLine(lspbridge.Error, 1, 5, "bad")}, "gone.go": {problemAtLine(lspbridge.Error, 1, 5, "bad")}}
 	a.session.problems.update(&lspbridge.ProjectReport{Group: "go", Files: files})

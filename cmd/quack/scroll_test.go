@@ -12,10 +12,11 @@ func scrollApp() *app {
 	d := &document{root: root, saved: root, carets: []cursor{point(0)}}
 	a := &app{
 		prefs:   defaults(),
-		session: &session{Width: 200, TrustLSP: true, Tabs: []*tab{{Name: "file.go", doc: d}}},
+		session: &session{Width: 200, Tabs: []*tab{{Name: "file.go", doc: d}}},
 		painter: &painter{w: 960, h: bar + 147, cw: 10, lh: 25},
 		entries: make([]entry, 100),
 	}
+	approveTestServers(a)
 	// Context menus measure their labels, even without loaded fonts.
 	for _, f := range []*face{&a.ui, &a.small, &a.strong} {
 		f.glyphs = map[rune]glyph{}

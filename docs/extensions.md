@@ -202,7 +202,7 @@ For example, set the build extension’s `java` to `/opt/jdk-17/bin/java`. For J
 
 Quack checks overrides first, from server to extension to global. An invalid override stops the launch. Otherwise it searches server folders, extension folders, global folders and then inherited PATH. Project settings take precedence at the same level. Select project tools such as `.venv/bin/python`, `./gradlew` and local formatters explicitly. On Windows choose a native executable, not a batch file.
 
-**Approval is separate.** On first use, including after upgrading, review the path and choose **Deny** or **Allow for this project**. A changed path or symlink target needs fresh approval. Revoke a grant under **Project approvals** in the same menu. Replacing the contents of a file at the same path does not trigger a check. Only approve trusted tools and projects. An interpreter can run arbitrary code with your privileges.
+**Approval is separate.** Built-in language servers also need individual executable approval in each project. On first use, including after upgrading, review the path and choose **Deny** or **Allow for this project**. A changed path or symlink target needs fresh approval. Revoke a grant under **Project approvals** in the same menu. Replacing the contents of a file at the same path does not trigger a check. Only approve trusted tools and projects. An interpreter can run arbitrary code with your privileges.
 
 ### Run a program
 

@@ -327,7 +327,7 @@ func (a *app) showsProblems() bool {
 // Leave out what servers said before the user turned them off.
 func (a *app) muteProblems() (servers bool) {
 	p := &a.session.problems
-	if servers = a.prefs.EnableLSP && a.TrustLSP; p.muted == servers {
+	if servers = a.prefs.EnableLSP; p.muted == servers {
 		p.muted = !servers
 		p.layout()
 	}

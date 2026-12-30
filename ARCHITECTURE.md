@@ -115,7 +115,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 **Go conversions** — `go_types.go` scans a bounded set of local sibling files for package type names in the background. `app.go` schedules the scan on tab activation and disk refresh, and `save.go` refreshes it after saves. `codeSyntax` supplies the immutable names to both plain and wrapped rows so `syntax.next` can distinguish conversions from calls. The scan runs independently of LSP.
 
-**Optional LSP** — `lsp.go` lazily launches `cmd/quack-lsp/` in the project directory. The editor and helper exchange newline-delimited JSON over stdio using `internal/lspbridge/bridge.go`. The helper speaks JSON-RPC to an external language server. Helper filenames below are relative to `cmd/quack-lsp/`.
+**Optional LSP** — `lsp.go` lazily launches `cmd/quack-lsp/` in the project directory. The editor and helper exchange newline-delimited JSON over stdio using `internal/lspbridge/bridge.go`. Both built-in and extension servers require a per-project executable grant for each server. The helper checks the approved path and symlink target before speaking JSON-RPC to an external language server. Helper filenames below are relative to `cmd/quack-lsp/`.
 
 | Task | Editor | Helper |
 |---|---|---|

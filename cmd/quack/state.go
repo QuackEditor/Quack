@@ -608,7 +608,7 @@ type session struct {
 	FontBase     float64              `json:"FontSizeBase"`
 	OldFont      int                  `json:"Font,omitempty"`
 	OldFontBase  int                  `json:"FontBase,omitempty"`
-	TrustLSP     bool                 `json:",omitempty"`
+	askedServers map[string]bool      // prompt once per built-in server per session
 	ToolPaths    toolpath.Settings    `json:",omitempty"`
 	ToolGrants   map[string]toolGrant `json:",omitempty"`
 	Extensions   map[string]string    `json:",omitempty"` // approved permissions by ID

@@ -473,6 +473,16 @@ func TestRenameChangedFiles(t *testing.T) {
 	p := project{root: root}
 	defer p.close()
 	q := lspbridge.Request{Action: lspbridge.Diagnostics, Name: "a.go", Text: texts["a.go"]}
+	if _, err := p.query(ctx, q); err == nil || p.active != nil {
+		t.Fatal("started gopls without approval")
+	}
+	q.Approved, _ = q.Lookup.Resolve(root, "gopls")
+	original := q.Approved
+	q.Approved.Target += ".changed"
+	if _, err := p.query(ctx, q); err == nil || p.active != nil {
+		t.Fatal("started gopls with a different target")
+	}
+	q.Approved = original
 	if _, err := p.query(ctx, q); err != nil { // start the server before the files change
 		t.Fatal(err)
 	}

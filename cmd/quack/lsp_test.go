@@ -109,6 +109,7 @@ func TestLSPOnDemand(t *testing.T) {
 	t.Setenv("PATH", dir)
 	a := scrollApp()
 	a.root = dir
+	approveTestServers(a)
 	a.current().Name = "file.go"
 	a.focus = "code"
 	a.prefs.EnableLSP = true
@@ -300,6 +301,7 @@ func TestSymbolMenuSelectionBounds(t *testing.T) {
 func TestRenameAcrossDrafts(t *testing.T) {
 	a := scrollApp()
 	a.root = t.TempDir()
+	approveTestServers(a)
 	a.prefs.EnableLSP = true
 	a.Tabs = []*tab{{Name: "one.ts"}}
 	initial := "let a = 1\n"
@@ -705,6 +707,7 @@ func TestRenameSymbolKeyWithoutLSP(t *testing.T) {
 func TestLSPUsesUnopenedDrafts(t *testing.T) {
 	a := scrollApp()
 	a.root = t.TempDir()
+	approveTestServers(a)
 	a.prefs.EnableLSP = true
 	for _, name := range []string{"open.ts", "draft.ts", "clean.ts", "large.ts", "changed.ts", "missing.ts"} {
 		must(t, os.WriteFile(filepath.Join(a.root, name), []byte("let a = 1\n"), 0600))
@@ -748,7 +751,8 @@ func TestLSPUsesUnopenedDrafts(t *testing.T) {
 
 func TestRenameDuringIndexing(t *testing.T) {
 	a := previewApp(t)
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	approveTestServers(a)
+	a.prefs.EnableLSP = true
 	path := filepath.Join(a.root, "a.go")
 	must(t, os.WriteFile(path, []byte("name\n"+strings.Repeat("x\n", initialPages*pageSize)), 0600))
 	a.open("a.go")

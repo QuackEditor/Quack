@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 func TestStatusServerProcess(t *testing.T) {
@@ -57,7 +58,8 @@ func TestServerLifecycle(t *testing.T) {
 	enc, dec := json.NewEncoder(send), json.NewDecoder(output)
 	request := func() {
 		t.Helper()
-		if err := enc.Encode(lspbridge.Request{Action: lspbridge.Diagnostics, Name: "demo.py", WatchServer: true}); err != nil {
+		approved, _ := (toolpath.Lookup{}).Resolve(root, "pyright-langserver")
+		if err := enc.Encode(lspbridge.Request{Approved: approved, Action: lspbridge.Diagnostics, Name: "demo.py", WatchServer: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

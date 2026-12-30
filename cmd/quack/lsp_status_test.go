@@ -58,12 +58,17 @@ func TestServerIndicator(t *testing.T) {
 	if a.status.menu != statusLanguage || a.serverLayout().state != "Off" || a.settings != nil {
 		t.Fatal("language should open its own panel even when off")
 	}
+	testGoServer(t, a)
 	click(a.serverLayout().buttons[serverToggle])
 	if !a.prefs.EnableLSP || a.status.menu != statusLanguage || a.lsp != nil {
 		t.Fatal("switch should enable the regular diagnostics lifecycle")
 	}
 	defer a.stopLSP()
 	now := time.Now()
+	a.tickDiagnostics(now)
+	waitExtensions(t, a, "gopls approval", func() bool { return a.picker != nil })
+	pickMenu(t, a, "Allow for this project")
+	a.status.menu = statusLanguage
 	a.tickDiagnostics(now)
 	c := a.lsp
 	a.drawStatus()
@@ -114,6 +119,7 @@ func TestServerIndicator(t *testing.T) {
 		t.Fatal("click should explain the failure before retrying", l)
 	}
 	click(l.buttons[serverRetry])
+	waitExtensions(t, a, "retry", func() bool { return a.extensions.chosen == nil })
 	a.tickDiagnostics(now)
 	if a.lsp == c || c.ctx.Err() == nil || a.lsp.diagnostics.due.IsZero() {
 		t.Fatal("retry did not schedule a fresh sync")
@@ -152,7 +158,8 @@ func TestServerDisconnect(t *testing.T) {
 
 func TestServerPopupFitsMinimumWindow(t *testing.T) {
 	a := keyApp(t, regularMode, "package main")
-	a.w, a.h, a.prefs.EnableLSP, a.TrustLSP = 540, 300, true, true
+	a.w, a.h, a.prefs.EnableLSP = 540, 300, true
+	approveTestServers(a)
 	prepareStatusPainter(a)
 	c := a.languageClient()
 	defer a.stopLSP()

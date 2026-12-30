@@ -34,17 +34,8 @@ func (p *project) languageFor(name string, lookup toolpath.Lookup) (language, co
 	case "":
 		return "", "", nil
 	}
-	// A selected tsc speaks the native protocol. Never probe node_modules.
-	base := strings.ToLower(filepath.Base(lookup.Override))
-	if base == "tsc" || base == "tsc.exe" {
+	if lspbridge.TypeScriptCommand(p.root, lookup) == "tsc" {
 		return language, "tsc", []string{"--lsp", "--stdio"}
-	}
-	if lookup.Override == "" {
-		if _, e := lookup.Resolve(p.root, "typescript-language-server"); e != nil {
-			if _, e = lookup.Resolve(p.root, "tsc"); e == nil {
-				return language, "tsc", []string{"--lsp", "--stdio"}
-			}
-		}
 	}
 	return language, "typescript-language-server", []string{"--stdio"}
 }
@@ -120,7 +111,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		return r, errors.New("no language server configured for this file type")
 	}
 	loc, err := q.Lookup.Resolve(p.root, command)
-	if err == nil && q.Server != nil && loc != q.Approved {
+	if err == nil && loc != q.Approved {
 		err = errors.New("Executable changed. Choose Retry to review the new path")
 	}
 	if err != nil {

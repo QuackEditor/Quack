@@ -303,7 +303,7 @@ func TestExtensionProblems(t *testing.T) {
 			t.Fatal(m.Error)
 		}
 	}
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	a.prefs.EnableLSP = true
 	p := &a.session.problems
 	server := lspbridge.Diagnostic{Severity: lspbridge.Error, Message: "Same"}
 	p.update(&lspbridge.ProjectReport{Group: "go", Files: map[string][]lspbridge.Diagnostic{"b.txt": {server}}})
@@ -314,7 +314,7 @@ func TestExtensionProblems(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	// They stay without a language server, whose own problems go.
-	a.TrustLSP = false
+	a.prefs.EnableLSP = false
 	rows := a.problemRows()
 	if a.problemsHeight() == 0 || p.errors != 2 || p.shown["b.txt"][0].Source != "Test" {
 		t.Fatalf("%+v", p.shown)
@@ -327,7 +327,7 @@ func TestExtensionProblems(t *testing.T) {
 	if a.activeName() != "b.txt" {
 		t.Fatal("did not go there")
 	}
-	a.TrustLSP = true
+	a.prefs.EnableLSP = true
 	publish()
 	if a.problemRows(); p.errors != 1 || !a.ProblemsPanel {
 		t.Fatal("changed what the server says", p.errors)

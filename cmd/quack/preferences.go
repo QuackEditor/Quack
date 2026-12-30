@@ -350,9 +350,6 @@ func (a *app) applyPreferences(p preferences) {
 			}
 		}
 	}
-	if !old.EnableLSP && p.EnableLSP && a.welcome == nil {
-		a.trustProject()
-	}
 	if old.GitAvatars != p.GitAvatars {
 		a.avatars.stop()
 		clear(a.avatarTiles)

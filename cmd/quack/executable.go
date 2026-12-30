@@ -7,6 +7,7 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/localfile"
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
@@ -20,7 +21,7 @@ type toolGrant struct {
 // Workers only see immutable snapshots. Keep dynamic arguments separate
 // even when a fixed command happens to have the same ID.
 type toolRequest struct {
-	ext               *installedExtension
+	ext               *installedExtension // nil for built-in language servers
 	root, name, scope string
 	lookup            toolpath.Lookup
 	approved          toolpath.Location
@@ -38,15 +39,25 @@ func (a *app) lookup(ext, group, name string) toolpath.Lookup {
 }
 
 func (r toolRequest) group() string {
-	if strings.Contains(r.scope, "/") {
+	if r.ext == nil || strings.Contains(r.scope, "/") {
 		return r.scope
 	}
 	return ""
 }
 
-func (r toolRequest) key() string { return r.ext.ID + " " + r.scope + " " + r.name }
+func (r toolRequest) extensionID() string {
+	if r.ext == nil {
+		return ""
+	}
+	return r.ext.ID
+}
+
+func (r toolRequest) key() string { return r.extensionID() + " " + r.scope + " " + r.name }
 
 func (r toolRequest) grant(loc toolpath.Location) toolGrant {
+	if r.ext == nil {
+		return toolGrant{Project: r.root, Name: r.name, Scope: r.scope, Location: loc}
+	}
 	source := r.ext.source.URL
 	if source == "" {
 		source = r.ext.dir
@@ -56,15 +67,19 @@ func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 
 func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 	r := toolRequest{ext: x, root: a.root, name: name, scope: scope}
-	r.lookup = a.lookup(x.ID, r.group(), name)
-	if g, ok := a.ToolGrants[r.key()]; ok && g == r.grant(g.Location) && a.extensionAllowed(x) && a.remote == nil {
+	r.lookup = a.lookup(r.extensionID(), r.group(), name)
+	if g, ok := a.ToolGrants[r.key()]; ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
 		r.approved = g.Location
 	}
 	return r
 }
 
 func (r toolRequest) resolve() (toolpath.Location, error) {
-	return r.lookup.Resolve(r.root, r.name)
+	name := r.name
+	if r.ext == nil && r.scope == "typescript" {
+		name = lspbridge.TypeScriptCommand(r.root, r.lookup)
+	}
+	return r.lookup.Resolve(r.root, name)
 }
 
 func (r toolRequest) authorized() (string, error) {
@@ -78,9 +93,8 @@ func (r toolRequest) authorized() (string, error) {
 	return loc.Path, nil
 }
 
-func (a *app) hasServerGrant(v *extensionServer) bool {
-	// Called on every frame. The helper verifies the actual path before use.
-	r := toolRequest{root: a.root, ext: v.ext, name: v.Command[0], scope: v.Group}
+// Called on every frame. The helper verifies the actual path before use.
+func (a *app) hasServerGrant(r toolRequest) bool {
 	g, ok := a.ToolGrants[r.key()]
 	return ok && g == r.grant(g.Location)
 }
@@ -134,7 +148,14 @@ func (a *app) reviewTool(r toolRequest, done func(bool)) {
 
 func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func(bool)) {
 	valid := func() bool {
-		return a.remote == nil && a.root == r.root && a.extensions.byID(r.ext.ID) == r.ext && a.extensionAllowed(r.ext)
+		if a.remote != nil || a.root != r.root {
+			return false
+		}
+		if r.ext == nil {
+			_, group := lspbridge.Language(a.activeName())
+			return a.lspSupported() && group == r.scope
+		}
+		return a.extensions.byID(r.ext.ID) == r.ext && a.extensionAllowed(r.ext)
 	}
 	deny := func() { done(false) }
 	if !valid() {
@@ -170,7 +191,7 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func
 			deny()
 			return
 		}
-		id := r.ext.ID
+		id := r.extensionID()
 		if r.group() != "" {
 			id = "lsp:" + r.group()
 		}
@@ -187,8 +208,16 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func
 	if loc.Target != "" && loc.Target != path {
 		list = append(list, section("Resolves to", choice(iconRight, loc.Target, deny))...)
 	}
-	list = append(list, section("Runs with your full access", choice(iconWarning, "This can run arbitrary code with your user privileges.", deny))...)
-	a.askMenu(choice(iconWarning, r.ext.Name+" wants to run "+label, nil), list...)
+	warning := "This can run arbitrary code with your user privileges."
+	if r.group() != "" {
+		warning = "This server can run code from this project. Only allow projects you trust."
+	}
+	list = append(list, section("Runs with your full access", choice(iconWarning, warning, deny))...)
+	owner := "Quack"
+	if r.ext != nil {
+		owner = r.ext.Name
+	}
+	a.askMenu(choice(iconWarning, owner+" wants to run "+label, nil), list...)
 	a.picker.cancel = deny
 }
 

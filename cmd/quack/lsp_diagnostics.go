@@ -59,6 +59,11 @@ func (a *app) tickDiagnostics(now time.Time) {
 		a.pollProblems()
 	}
 	if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
+		if a.focused && a.undisturbed() && a.extensions.chosen == nil && a.needsServerApproval() {
+			if _, group := lspbridge.Language(a.activeName()); group != "" && !a.askedServers[group] {
+				a.reviewServer()
+			}
+		}
 		if c != nil && c.diagnostics.doc != nil {
 			a.clearSemantic()
 			d := &c.diagnostics

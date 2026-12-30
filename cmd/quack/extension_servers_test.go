@@ -20,10 +20,10 @@ func TestExtensionServerApproval(t *testing.T) {
 	prepareStatusPainter(a)
 	now := time.Now()
 	a.tickDiagnostics(now)
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	a.prefs.EnableLSP = true
 	defer a.stopLSP()
 	a.tickDiagnostics(now)
-	if a.lsp != nil || !a.needsTrust() {
+	if a.lsp != nil || !a.needsServerApproval() {
 		t.Fatal("the trust of a project must not cover the extension")
 	}
 	if l := a.serverLayout(); l.title != "Pond Server" || l.action != "Allow…" {

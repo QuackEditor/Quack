@@ -693,7 +693,8 @@ func TestHistoryHintWordHighlight(t *testing.T) {
 func TestHoverCopyShortcut(t *testing.T) {
 	c := historyCommit{id: strings.Repeat("a", 40), subject: "Fix scrolling", author: "Test"}
 	a := historyHintApp(c, 1)
-	a.focus, a.prefs.EnableLSP, a.TrustLSP = "code", true, true
+	a.focus, a.prefs.EnableLSP = "code", true
+	approveTestServers(a)
 	a.current().Name = "file.go"
 	a.doc().root = tiny("func greet() {}")
 	client := a.languageClient()

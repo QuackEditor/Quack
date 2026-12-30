@@ -142,6 +142,10 @@ func TestExtensionServer(t *testing.T) {
 	}
 	// An extension can't take over a language that Quack supports itself.
 	runtimeHome = "python"
+	approved, err = (toolpath.Lookup{}).Resolve(root, "pyright-langserver")
+	if err != nil {
+		t.Fatal(err)
+	}
 	changed.Languages = map[string][]string{"python": {".py"}}
 	if events, problems := ask("a.py", &changed); len(events) != 2 || events[1].Name != "pyright-langserver" || strings.Contains(problems, "depth") || !strings.Contains(problems, "runtime python ") || strings.Contains(problems, "jdk17") {
 		t.Fatal("replaced a built-in server", events)

@@ -107,7 +107,7 @@ func TestCodeLigaturesAndColor(t *testing.T) {
 			var f runFont
 			f.open(path, 20)
 			defer f.close()
-			for _, op := range []string{"->", "=>", "!=", "=="} {
+			for _, op := range []string{"<-", "->", "=>", "!=", "=="} {
 				img, _ := f.mask(op, 24, 20, shapeOperator)
 				if path == dejavuMonoPath {
 					if img != nil {

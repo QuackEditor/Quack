@@ -807,3 +807,40 @@ func TestHoverLetterSpacing(t *testing.T) {
 		f.Close()
 	}
 }
+
+func TestHoverCodeLigatures(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	a.code, a.files = a.small, a.small
+	a.cw = 7
+	a.monoPath = "test"
+	a.operators = map[string]glyph{"<-": {at: box{900, 0, 14, 10}}}
+	const text = "x<-y"
+	for _, style := range []lspbridge.HoverStyle{lspbridge.CodeBlock, lspbridge.InlineCode, 0} {
+		c := &hoverCard{text: text, step: 22, baseline: 14, rows: 1, panel: box{40, 60, 220, 34},
+			runs: []lspbridge.HoverRun{{End: len(text), Style: style, Language: "go"}}, selection: cursor{2, 3}}
+		c.lines = a.measureHover(c)
+		for _, on := range []bool{true, false} {
+			a.prefs.FontLigatures = on
+			a.list = nil
+			a.drawHoverLines(c)
+			var glyphs []quad
+			for _, q := range a.list {
+				if q.u >= 0 {
+					glyphs = append(glyphs, q)
+				}
+			}
+			joined := on && style != 0
+			want := len(text)
+			if joined {
+				want--
+			}
+			if len(glyphs) != want || (glyphs[1].u == 900) != joined || int(glyphs[want-1].x) != c.panel.x+hoverPadX+3*a.cw {
+				t.Fatalf("style %d, ligatures %v: %v", style, on, glyphs)
+			}
+			if at, _ := a.hoverHit(c, c.panel.x+hoverPadX+2*a.cw, c.panel.y+hoverPadY); at != 2 {
+				t.Fatal("lost selection boundary", at)
+			}
+		}
+	}
+}

@@ -263,6 +263,10 @@ func TestPaletteExecution(t *testing.T) {
 		t.Fatal("wheel")
 	}
 	a.typed("dup")
+	if a.picker.matches[0].id != duplicateUp {
+		t.Fatal("last duplicate choice should be first")
+	}
+	a.typed("licate Line Down")
 	a.mouse(event{kind: evDown, x: l.list.x, y: l.list.y, button: 1})
 	if a.picker == nil {
 		t.Fatal("command ran before release")

@@ -112,6 +112,10 @@ static void postWake(void) {
  SDL_PushEvent(&e);
 }
 
+static void desktopGLOnly(void) {
+ SDL_SetHint("QUACK_GLX_DESKTOP_ONLY", "1");
+}
+
 static bool initVideo(void) {
  SDL_SetMainReady();
  SDL_SetAppMetadata("Quack", NULL, "quack");
@@ -885,6 +889,9 @@ func (p *painter) newWindow(title string, saved windowGeometry, percent int, max
 	// both icons while GLX loads. Compact welcome layouts check size again.
 	var icons <-chan *image.NRGBA
 	if driver == "x11" {
+		// The bundled SDL can skip its temporary GLES capability context.
+		// Distribution SDL ignores this private hint.
+		C.desktopGLOnly()
 		icons = p.prepareIcons(factor, welcome)
 	}
 	flags := C.SDL_WindowFlags(C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_RESIZABLE | C.SDL_WINDOW_HIGH_PIXEL_DENSITY | C.SDL_WINDOW_BORDERLESS)

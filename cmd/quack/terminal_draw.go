@@ -23,8 +23,7 @@ func (a *app) terminalBar() box {
 // gets narrower, relax the minimum without overwriting the saved ratios.
 const (
 	termToolMargin   = 6
-	termToolGap      = 8
-	minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight + termToolGap + termToolMargin
+	minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight + termToolMargin
 )
 
 func (t *terminalPanel) layoutSections(bar box) {
@@ -50,7 +49,7 @@ func (t *terminalPanel) layoutSections(bar box) {
 
 // Keep the tab close button reachable even in a narrow split.
 func termToolCount(b box) int {
-	return clamp((b.w-termToolMargin-termToolGap-b.h-16)/max(1, b.h), 0, 2)
+	return clamp((b.w-termToolMargin-b.h-16)/max(1, b.h), 0, 2)
 }
 func termTool(b box, i int) box {
 	if i >= termToolCount(b) {
@@ -71,7 +70,7 @@ func (p *termPane) tabLabel() (symbol, string) {
 
 func termTabSpace(bar box) int {
 	if n := termToolCount(bar); n > 0 {
-		return bar.w - termToolMargin - termToolGap - n*bar.h
+		return bar.w - termToolMargin - n*bar.h
 	}
 	return bar.w
 }

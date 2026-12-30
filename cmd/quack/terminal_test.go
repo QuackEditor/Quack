@@ -211,7 +211,7 @@ func TestTerminalTabTitles(t *testing.T) {
 	a.term = &terminalPanel{visible: true, sections: []*termSection{section}, current: section}
 	bar := a.terminalBar()
 	need := func(s string) int { return max(minToolLabelWidth, toolIconSpace+a.width(&a.small, s)+30) + bar.h }
-	bar.w = need("Local") + need(title) + 2*bar.h + termToolMargin + termToolGap
+	bar.w = need("Local") + need(title) + 2*bar.h + termToolMargin
 	a.layoutTerminalTabs(a.term.current, bar, 15)
 	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+termTabSpace(bar) {
 		t.Fatal("title clipped despite available space", first.header, second.header)
@@ -241,7 +241,7 @@ func TestTerminalTabPointer(t *testing.T) {
 	}
 	move(bar.x+40, p.area.y+10, cursorText)
 	move(p.header.x+20, bar.y+5, cursorHand)
-	move(p.header.x+p.header.w+5, bar.y+5, cursorArrow)
+	move(bar.x+bar.w-1, bar.y+5, cursorArrow)
 	move(p.close.x+5, bar.y+5, cursorHand)
 	move(bar.x+45, p.area.y+15, cursorText)
 	move(termTool(bar, 1).x+3, bar.y+3, cursorHand)
@@ -260,7 +260,7 @@ func TestTerminalClickOutside(t *testing.T) {
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y})
 		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
 	}
-	click(p.header.x+p.header.w+5, bar.y+5)
+	click(bar.x+bar.w-1, bar.y+5)
 	if a.focus != "code" || !a.termVisible() || a.term.current.active != p {
 		t.Fatal("clicking empty tab space should leave the terminal visible and unfocused")
 	}
@@ -516,7 +516,7 @@ func TestTerminalTabContinuousResize(t *testing.T) {
 			}
 			previous[i] = p.close.x
 		}
-		if s.active.header.x < bar.x || s.active.close.x+bar.h > termTool(bar, 1).x-termToolGap {
+		if s.active.header.x < bar.x || s.active.close.x+bar.h > termTool(bar, 1).x {
 			t.Fatal("selected tab lost its margins", bar, s.active.header)
 		}
 	}
@@ -693,12 +693,12 @@ func TestTerminalCloseAtSamePosition(t *testing.T) {
 	s := a.term.current
 	bar := a.terminalBar()
 	s.tabs[2].frame.Title = "user@host:/work/longer-project-name"
-	x := termTool(bar, 1).x - termToolGap - bar.h/2
+	x := termTool(bar, 1).x - bar.h/2
 	y := bar.y + bar.h/2
 	for count := len(s.tabs); count > 0; count-- {
 		a.drawProblems()
 		last := s.tabs[count-1]
-		if !last.close.has(x, y) || last.close.x+bar.h != bar.x+termTabSpace(bar) {
+		if !last.close.has(x, y) || last.close.x+bar.h != termTool(bar, 1).x {
 			t.Fatalf("%d tabs: close button moved to %v", count, last.close)
 		}
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y})

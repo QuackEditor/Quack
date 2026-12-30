@@ -655,3 +655,30 @@ func TestRightSidebarCommands(t *testing.T) {
 		t.Fatal("stale command after reload")
 	}
 }
+
+func TestRightSidebarCommandScrollbarDragAndArrow(t *testing.T) {
+	a := manifestApp(t, `{"id":"test.ext","name":"Test","version":"1.0.0","api":14,"main":"main.ts",
+ "commands":{"chat":{"title":"Open Chat","sidebar":true}},
+ "webviews":{"chat":{"title":"Chat","entry":"chat.html"}}}`)
+	a.web.width = 300
+	a.extensions.sidebarCommands = make([]extensionCommand, 40)
+	b := a.rightSidebarLayout()
+	l := a.sidebarCommandLayout(b)
+	tx := l.track.x + scrollW/2
+	ty := l.track.y + l.scrollbar().arrowHeight() + 10
+	a.mouse(event{kind: evDown, button: 1, x: tx, y: ty})
+	if a.drag != "sidebarCommands" || a.dragButton != 1 {
+		t.Fatalf("drag=%q dragButton=%d", a.drag, a.dragButton)
+	}
+	a.mouse(event{kind: evUp, button: 1, x: tx, y: ty})
+	if a.drag != "" {
+		t.Fatalf("drag stayed active after release: %q", a.drag)
+	}
+	ay := l.scrollbar().top() + 4
+	a.mouse(event{kind: evDown, button: 1, x: tx, y: ay})
+	a.mouse(event{kind: evMouse, x: tx + 1, y: ay})
+	if a.arrow.button != 1 {
+		t.Fatalf("arrow hold lost on motion: button=%d hit=%v", a.arrow.button, a.arrow.hit)
+	}
+	a.mouse(event{kind: evUp, button: 1, x: tx + 1, y: ay})
+}

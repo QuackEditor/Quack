@@ -32,6 +32,8 @@ func (a *app) startArrow(s scrollList, mode string, up bool, now time.Time) {
 		hit.x = a.treeMenuLayout().track.x
 	case "commands":
 		hit.x = a.commandLayout().track.x
+	case "sidebarCommands":
+		hit.x = a.sidebarCommandLayout(a.rightSidebarLayout()).track.x
 	case "hoverScroll":
 		hit.x = a.selectableCard().track().x
 	case "recent":

@@ -186,6 +186,7 @@ func (a *app) webMouse(e event) bool {
 				if close.has(e.x, e.y) {
 					a.togglePanel(rightPanelButton)
 				} else if l.track.has(e.x, e.y) {
+					a.dragButton = e.button
 					a.startDrag(l.scrollbar(), e.y, "sidebarCommands")
 				} else if i >= 0 {
 					a.runCommand(a.extensions.sidebarCommands[i].command)

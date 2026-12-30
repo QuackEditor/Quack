@@ -299,6 +299,7 @@ func (a *app) drawSyncGear(b box) {
 
 // The download icon stands for "Fetched" in front of the time.
 const fetchedIcon = 16
+const syncSpinnerWidth = 19
 
 // Say what the header has room for, or nothing at all.
 func (a *app) syncStatus(space int) (label string, tint ink, fetched bool) {
@@ -308,7 +309,7 @@ func (a *app) syncStatus(space int) (label string, tint ink, fetched bool) {
 	u := &a.syncUI
 	s := u.snap
 	if label := u.visibleLabel(); u.busy != nil && label != "" {
-		return a.fitName(&a.small, label, space), a.fg, false
+		return a.fitName(&a.small, label, space-syncSpinnerWidth), a.fg, false
 	}
 	var labels []string
 	switch stamp := u.fetched[s.Pull.Remote]; {
@@ -345,6 +346,10 @@ func (a *app) drawSyncStatus(x, y int, label string, tint ink, fetched bool) int
 	if fetched {
 		a.icon(iconDownload, x+6, y-4, tint)
 		x += fetchedIcon
+	} else if u := &a.syncUI; u.busy != nil && u.visibleLabel() != "" {
+		a.loading.shown = true
+		a.drawSpinner(x+7, y-4, 1, a.loading.frame)
+		x += syncSpinnerWidth
 	}
 	return a.note(x, y, label, tint)
 }

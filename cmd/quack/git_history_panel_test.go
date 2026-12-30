@@ -482,6 +482,11 @@ func TestBranchPanelControls(t *testing.T) {
 	if label, _, fetched := a.syncStatus(500); label != "Fetching origin" || fetched {
 		t.Fatal("missing progress", label)
 	}
+	a.disks[1] = box{w: 2, h: 2}
+	label, tint, fetched := a.syncStatus(500)
+	if end := a.drawSyncStatus(0, 20, label, tint, fetched); !a.loading.shown || end != syncSpinnerWidth+a.width(&a.small, label) {
+		t.Fatal("missing spinner before fetch progress", end)
+	}
 	if gear(); !cancelled || a.syncHeight() == 0 {
 		t.Fatal("the gear did not cancel")
 	}

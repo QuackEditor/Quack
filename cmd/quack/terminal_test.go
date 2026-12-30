@@ -904,12 +904,12 @@ func TestTerminalSelectionEdgeScroll(t *testing.T) {
 		a.animateScroll(now)
 		now = now.Add(50 * time.Millisecond)
 		a.animateScroll(now)
-		if !a.scrolling() || s.offset() != start+dir*selectionScrollCap/20 || p.anchor != anchor || p.head.y != s.index(edge) {
-			t.Fatalf("direction %d: offset %d -> %d, selection %v to %v, edge row %d", dir, start, s.offset(), p.anchor, p.head, s.index(edge))
+		if !a.scrolling() || s.offset() != start+dir*selectionScrollCap/20 || p.anchor != anchor || p.head.y != (edge-p.gridOrigin(s))/a.lh {
+			t.Fatalf("direction %d: offset %d -> %d, selection %v to %v, edge row %d", dir, start, s.offset(), p.anchor, p.head, (edge-p.gridOrigin(s))/a.lh)
 		}
 	}
 	a.mouse(event{kind: evUp, button: 1, x: x, y: a.my})
-	if a.scrolling() || p.head.y != s.index(s.top()+s.height-1) {
+	if a.scrolling() || p.head.y != (s.top()+s.height-1-p.gridOrigin(s))/a.lh {
 		t.Fatal("release changed selection or kept scrolling")
 	}
 }
@@ -967,8 +967,70 @@ func TestTerminalPartialRowAtBottom(t *testing.T) {
 		if bottom != p.area.y+p.area.h {
 			t.Fatalf("spare %d: painted to %d, want %d", spare, bottom, p.area.y+p.area.h)
 		}
-		if got := a.termSelectionPoint(p, s, p.area.x, bottom).y; got != s.index(bottom-1) {
+		if got := a.termSelectionPoint(p, s, p.area.x, bottom).y; got != (bottom-1-p.gridOrigin(s))/a.lh {
 			t.Fatalf("bottom hit row %d", got)
+		}
+	}
+}
+
+func TestTerminalResizeRevealsHistoryPixelByPixel(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.75} {
+		a.scale = dpi
+		for _, back := range []int{0, 10} {
+			p := &termPane{cols: 40, rows: 4, history: 30, row: position(30 - back), requested: back}
+			const bottom = 500
+			marker := 30 - back + 3
+			frame := func(rows int) {
+				f := tb.Frame{Rows: rows, History: 34 - rows, Offset: max(0, back+4-rows), Hidden: true}
+				for i := range rows + 2*tb.Overscan {
+					color := uint32(0x123457)
+					if f.History-f.Offset+i-tb.Overscan == marker {
+						color = 0x456789
+					}
+					f.Lines = append(f.Lines, tb.Line{Y: i, Runs: []tb.Run{{Width: 1, BG: color}}})
+				}
+				p.update(f)
+			}
+			frame(4)
+			// At fractional scale adjacent snapped rows can differ by one
+			// pixel in height. Preserve each boundary throughout the drag.
+			wantY := a.px(bottom) + a.px(back*a.lh) - a.px((back+1)*a.lh)
+			check := func() {
+				a.list = nil
+				a.anchorPanel(box{200, p.area.y - 57, 500, 28})
+				clipTop := a.drawY(p.area.y)
+				a.drawTerminalPane(p)
+				top, base := a.px(bottom), 0
+				for _, q := range a.list {
+					if q.color == 0x123456 {
+						top = min(top, int(q.y))
+					}
+					if q.color == 0x456788 {
+						base = int(q.y + q.h)
+						if int(q.y) != wantY {
+							t.Fatalf("scale %v height %d: row moved to %d, want %d", dpi, p.area.h, q.y, wantY)
+						}
+					}
+				}
+				if top != clipTop || base != a.px(bottom) {
+					t.Fatalf("back %d height %d frame %d: painted %d..%d, want %d..%d", back, p.area.h, p.frame.Rows, top, base, clipTop, a.px(bottom))
+				}
+				if got := a.termSelectionPoint(p, a.termScroll(p), 207, bottom-1); got.y != marker {
+					t.Fatalf("bottom hit %v want row %d", got, marker)
+				}
+			}
+			for i := 0; i <= 2*a.lh; i++ {
+				h := 4*a.lh + min(i, 2*a.lh-i)
+				p.area = box{200, bottom - h, 500, h}
+				p.rows = h / a.lh
+				check()
+				if p.rows != p.frame.Rows {
+					frame(p.rows)
+					check()
+				}
+			}
 		}
 	}
 }

@@ -274,7 +274,7 @@ func (a *app) terminalDividerMouse(e event) bool {
 
 func (a *app) termSelectionPoint(p *termPane, s scrollList, x, y int) termPoint {
 	y = clamp(y, s.top(), s.top()+s.height-1)
-	return termPoint{clamp((x-p.area.x-7+a.cw/2)/a.cw, 0, p.cols), s.index(y)}
+	return termPoint{clamp((x-p.area.x-7+a.cw/2)/a.cw, 0, p.cols), clamp((y-p.gridOrigin(s))/s.stride, 0, s.count-1)}
 }
 
 func (a *app) terminalMouse(e event) bool {
@@ -393,7 +393,7 @@ func (a *app) terminalMouse(e event) bool {
 		}
 	}
 	x := clamp((e.x-b.x-7)/a.cw, 0, p.cols-1)
-	y := clamp((e.y-s.origin())/a.lh, 0, s.count-1)
+	y := clamp((e.y-p.gridOrigin(s))/a.lh, 0, s.count-1)
 	if a.drag == "termReport" || p.frame.Mouse && !e.shift && a.drag == "" {
 		q := tb.Request{X: x, Y: clamp(y-p.history, 0, p.rows-1), Button: e.button, Ctrl: e.ctrl, Alt: e.alt}
 		switch e.kind {

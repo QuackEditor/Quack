@@ -10,14 +10,35 @@ import (
 )
 
 func (a *app) termScroll(p *termPane) scrollList {
-	h := max(1, p.rows) * a.lh
-	// Show partial rows throughout scrollback. Keep the spare pixels below
-	// the last live row so the scroll limit stays exactly at p.history.
-	count := p.history + p.rows
-	spare := max(0, p.area.h-h)
-	return scrollList{pos: &p.row, header: p.area.y, height: h + spare, stride: a.lh,
+	// Position, row count and hit testing must use the same acknowledged
+	// grid until the helper returns the resized frame.
+	rows := p.historyRows
+	if rows == 0 {
+		rows = p.rows
+	}
+	h := max(1, rows) * a.lh
+	// Show partial rows throughout scrollback. Include the spare pixels
+	// in the extent so the scroll limit stays exactly at p.history.
+	count := p.history + rows
+	spare := p.area.h - h
+	return scrollList{pos: &p.row, header: p.area.y, height: p.area.h, stride: a.lh,
 		count: count, tall: count - 1, extra: spare, motion: &a.sideMotion}
 }
+
+// Anchor to the last acknowledged grid while a resize is in flight.
+// The helper includes the preceding history rows in its overscan.
+func (p *termPane) gridOrigin(s scrollList) int {
+	origin := s.origin()
+	if !p.bottomAnchored() {
+		return origin
+	}
+	return origin + min(max(0, s.visualOffset()), s.extra)
+}
+
+func (p *termPane) bottomAnchored() bool {
+	return p.history > 0 && !p.frame.Alt && !p.frame.Mouse
+}
+
 func (a *app) terminalBar() box {
 	b := a.problemsHeader()
 	b.y += b.h
@@ -277,12 +298,22 @@ func (a *app) drawTerminalPane(p *termPane) {
 		s.pos = &display
 	}
 	grid := box{b.x, s.top(), b.w - scrollW, min(b.h, s.height)}
-	a.clipBand(grid, a.drawY(grid.y), min(a.px(b.y+b.h), a.drawY(grid.y+grid.h)))
+	a.clipBand(grid, a.drawY(grid.y), a.px(b.y+b.h))
 	anchor := a.shiftY
 	scroll := s.shift(a.scale)
-	a.shiftY.logical += scroll.logical
-	a.shiftY.physical += scroll.physical
-	origin := s.origin()
+	if p.bottomAnchored() {
+		// Snap text relative to the fixed bottom, independently of the
+		// moving header. Only the clip follows the resize handle.
+		bottom := b.y + b.h
+		live := p.history * s.stride
+		distance := s.motion.distance(s.pos, s.stride) - float64(live)
+		a.shiftY = scrollShift{scroll.logical - live - bottom,
+			int(math.Round(distance*float64(a.scale))) - a.px(bottom)}
+	} else {
+		a.shiftY.logical += scroll.logical
+		a.shiftY.physical += scroll.physical
+	}
+	origin := p.gridOrigin(s)
 	x0 := b.x + 7
 	focused := a.terminalInput() == p && a.caretFocused()
 	t := a.term

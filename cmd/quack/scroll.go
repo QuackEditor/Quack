@@ -1009,11 +1009,11 @@ func (a *app) scrollAt(e event, now time.Time) {
 		a.tabRow.follow = false
 	case a.drag != "select" && a.problemsPanel().has(e.x, e.y):
 		if a.termVisible() {
-			p := a.terminalAt(e.x, e.y)
-			if p == nil {
+			section := a.terminalAt(e.x, e.y)
+			if section == nil {
 				return
 			}
-			s = a.termScroll(p)
+			s = a.termScroll(section.active)
 		} else {
 			s = a.problemsList()
 		}

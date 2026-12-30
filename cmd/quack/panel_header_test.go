@@ -200,8 +200,9 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 
 func TestTerminalTabCloseHover(t *testing.T) {
 	a := problemsApp(t)
-	tab := &termTab{active: &termPane{frame: tb.Frame{Title: "/work/quackeditor/quack"}}}
-	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}}
+	tab := &termPane{frame: tb.Frame{Title: "/work/quackeditor/quack"}}
+	section := &termSection{tabs: []*termPane{tab}, active: tab}
+	a.term = &terminalPanel{visible: true, current: section, sections: []*termSection{section}, send: make(chan tb.Request, 4)}
 	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
 		a.scale = dpi
 		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), a.panelTools().tabPad) }

@@ -293,18 +293,18 @@ func TestTerminalWorld(t *testing.T) {
 	a, _ := worldApp(t)
 	a.newTerminal("one", false, false)
 	a.newTerminal("two", false, true)
-	a.term.current.active = a.term.current.panes[0]
+	a.showTerminal(a.term.sections[0])
 	a.newTerminal("", false, false)
-	a.showTerminal(a.term.tabs[0])
+	a.term.current.active = a.term.current.tabs[0]
 	a.term.current.active.row = 45.375
 	a.term.current.active.requested = 12
 	a.ProblemsShare = .41
 	b := reopenWorld(t, a)
-	if !b.termVisible() || b.focus != "terminal" || b.ProblemsShare != .41 || len(b.term.tabs) != 2 || b.term.current != b.term.tabs[0] {
+	if !b.termVisible() || b.focus != "terminal" || b.ProblemsShare != .41 || len(b.term.sections) != 2 || b.term.current != b.term.sections[0] {
 		t.Fatalf("terminal layout %v focus %s", b.term, b.focus)
 	}
 	tab := b.term.current
-	if len(tab.panes) != 2 || tab.active != tab.panes[0] || tab.active.row != .375 || tab.panes[0].start.Dir != filepath.Join(a.root, "one") || tab.panes[1].start.Dir != filepath.Join(a.root, "two") {
+	if len(tab.tabs) != 2 || tab.active != tab.tabs[0] || tab.active.row != .375 || tab.tabs[0].start.Dir != filepath.Join(a.root, "one") || b.term.sections[1].active.start.Dir != filepath.Join(a.root, "two") {
 		t.Fatal("split or working directory lost")
 	}
 	b.hideTerminal()
@@ -321,7 +321,7 @@ func TestTerminalWorld(t *testing.T) {
 		t.Fatal("reused restored pane ID")
 	}
 	for c.term != nil {
-		c.closeTerminalTab(c.term.current)
+		c.terminalCommand(closeTerm)
 	}
 	if c.captureWorld().Terminals != nil {
 		t.Fatal("closed tabs persisted")
@@ -337,7 +337,7 @@ func TestTerminalRemoteWorld(t *testing.T) {
 	s := a.term.save()
 	a.remote.shared[1] = "new-socket"
 	a.restoreTerminals(s)
-	q := a.term.current.panes[0].start
+	q := a.term.sections[0].active.start
 	if q.Dir != "/remote/a b" || len(q.SSH) != 4 || q.SSH[1] != "new-socket" || len(a.term.current.active.start.SSH) != 0 {
 		t.Fatal("wrong remote directory or transport", q)
 	}

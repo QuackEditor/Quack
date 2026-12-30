@@ -17,9 +17,14 @@ import (
 // Save layout and directories only. Shell output, commands, transport
 // credentials and live reconnect addresses never go in session.json.
 type savedTerminals struct {
-	Visible, Last  bool
-	Current, First int
-	Tabs           []savedTermTab
+	Visible, Last bool
+	Current       int
+	Sections      []savedTermSection
+	Tabs          []savedTermTab `json:",omitempty"` // Before each split had its own tabs.
+}
+type savedTermSection struct {
+	Active, First int
+	Tabs          []savedTermPane
 }
 type savedTermTab struct {
 	Active int
@@ -57,20 +62,20 @@ func (p *termPane) directory() string {
 }
 
 func (t *terminalPanel) save() *savedTerminals {
-	if t == nil || len(t.tabs) == 0 {
+	if t == nil || len(t.sections) == 0 {
 		return nil
 	}
-	s := &savedTerminals{Visible: t.visible, Last: t.last, Current: slices.Index(t.tabs, t.current), First: t.first}
-	for _, tab := range t.tabs {
-		st := savedTermTab{Active: slices.Index(tab.panes, tab.active)}
-		for _, p := range tab.panes {
+	s := &savedTerminals{Visible: t.visible, Last: t.last, Current: slices.Index(t.sections, t.current)}
+	for _, section := range t.sections {
+		st := savedTermSection{Active: slices.Index(section.tabs, section.active), First: section.first}
+		for _, p := range section.tabs {
 			pane := savedTermPane{ID: p.id, Local: len(p.start.SSH) == 0, Dir: []byte(p.directory())}
 			if p.requested > 0 {
 				pane.Fraction = p.row - position(math.Floor(float64(p.row)))
 			}
-			st.Panes = append(st.Panes, pane)
+			st.Tabs = append(st.Tabs, pane)
 		}
-		s.Tabs = append(s.Tabs, st)
+		s.Sections = append(s.Sections, st)
 	}
 	return s
 }
@@ -87,11 +92,30 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 	if s == nil {
 		return
 	}
-	t := &terminalPanel{visible: s.Visible, last: s.Last, first: s.First}
+	t := &terminalPanel{visible: s.Visible, last: s.Last}
 	ids := make(map[int]bool)
-	for _, st := range s.Tabs {
-		tab := &termTab{}
-		for _, sp := range st.Panes {
+	sections, current := s.Sections, s.Current
+	if len(sections) == 0 {
+		// Old layouts grouped splits under a shared tab. Keep each
+		// column together and select the previously visible shells.
+		current = 0
+		for i, old := range s.Tabs {
+			for j, pane := range old.Panes {
+				if j == len(sections) {
+					sections = append(sections, savedTermSection{})
+				}
+				col := &sections[j]
+				if i == s.Current {
+					col.Active = len(col.Tabs)
+					current = old.Active
+				}
+				col.Tabs = append(col.Tabs, pane)
+			}
+		}
+	}
+	for _, st := range sections {
+		section := &termSection{first: st.First}
+		for _, sp := range st.Tabs {
 			if sp.ID <= 0 || ids[sp.ID] || !sp.Local && a.remote == nil {
 				continue
 			}
@@ -115,18 +139,18 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 			} else {
 				p.start.Fallback = a.remote.root
 			}
-			tab.panes = append(tab.panes, p)
+			section.tabs = append(section.tabs, p)
 		}
-		if len(tab.panes) == 0 {
+		if len(section.tabs) == 0 {
 			continue
 		}
-		tab.active = tab.panes[clamp(st.Active, 0, len(tab.panes)-1)]
-		t.tabs = append(t.tabs, tab)
+		section.active = section.tabs[clamp(st.Active, 0, len(section.tabs)-1)]
+		t.sections = append(t.sections, section)
 	}
-	if len(t.tabs) == 0 {
+	if len(t.sections) == 0 {
 		return
 	}
-	t.current = t.tabs[clamp(s.Current, 0, len(t.tabs)-1)]
+	t.current = t.sections[clamp(current, 0, len(t.sections)-1)]
 	a.term = t
 	if t.visible {
 		a.ProblemsPanel, a.logs.visible = false, false

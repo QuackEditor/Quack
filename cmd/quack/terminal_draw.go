@@ -17,8 +17,19 @@ func (a *app) terminalBar() box {
 	b.y += b.h
 	return b
 }
-func (a *app) termTool(i int) box {
-	b := a.terminalBar()
+func (t *terminalPanel) sectionBar(bar box, i int) box {
+	x := bar.x + i*bar.w/len(t.sections)
+	return box{x, bar.y, bar.x + (i+1)*bar.w/len(t.sections) - x, bar.h}
+}
+
+// Keep the tab close button reachable even in a narrow split.
+func termToolCount(b box) int {
+	return clamp((b.w-b.h-16)/max(1, b.h), 0, 2)
+}
+func termTool(b box, i int) box {
+	if i >= termToolCount(b) {
+		return box{}
+	}
 	return box{b.x + b.w - (i+1)*b.h, b.y, b.h, b.h}
 }
 func (p *termPane) tabLabel() (symbol, string) {
@@ -34,11 +45,10 @@ func (p *termPane) tabLabel() (symbol, string) {
 
 // Share the available width among long titles after shorter tabs have
 // taken only the space they need. The close squares never shrink.
-func (a *app) layoutTerminalTabs(bar box, pad int) {
-	t := a.term
-	space := max(0, bar.w-3*bar.h)
+func (a *app) layoutTerminalTabs(t *termSection, bar box, pad int) {
+	space := max(0, bar.w-termToolCount(bar)*bar.h)
 	visible := min(len(t.tabs), max(1, space/(minToolLabelWidth+bar.h)))
-	current := slices.Index(t.tabs, t.current)
+	current := slices.Index(t.tabs, t.active)
 	t.first = clamp(t.first, max(0, current-visible+1), min(current, len(t.tabs)-visible))
 	const minPad = 4
 	total := 0
@@ -47,7 +57,7 @@ func (a *app) layoutTerminalTabs(bar box, pad int) {
 		if space < bar.h || i < t.first || i >= t.first+visible {
 			continue
 		}
-		_, label := tab.active.tabLabel()
+		_, label := tab.tabLabel()
 		tab.header.w = bar.h + max(minToolLabelWidth, toolIconSpace+a.width(&a.small, label)+2*minPad)
 		total += tab.header.w
 	}
@@ -87,52 +97,57 @@ func (a *app) drawTerminals(b box, pad int) {
 	// Keep the panel header's device-pixel anchor through both tab rows
 	// and every pane. Only the bottom edge stays fixed during a drag.
 	bar := a.terminalBar()
-	barTop, barBottom := a.drawY(bar.y), a.drawY(bar.y+bar.h)
-	a.clip = b
-	a.fillBox(bar, a.top)
 	t := a.term
-	a.layoutTerminalTabs(bar, pad)
-	for _, tab := range t.tabs {
-		if tab.header.w == 0 {
-			continue
-		}
-		icon, label := tab.active.tabLabel()
-		body := tab.header
-		body.w -= tab.close.w
-		a.clipBand(body, barTop, barBottom)
-		a.toolTab(body, icon, label, tab == t.current)
-		a.clipBand(tab.close, barTop, barBottom)
-		a.toolIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
-	}
 	a.clip = b
-	for i, id := range []symbol{iconTrash, iconPanelRight, iconPlus} {
-		r := a.termTool(i)
-		a.toolIcon(r, id, a.overTool(r), false)
-	}
 	a.topLine(b.x, bar.y+bar.h, b.w, a.border)
-	panes := t.current.panes
 	top := bar.y + bar.h + 1
-	for i, p := range panes {
-		x := b.x + i*b.w/len(panes)
-		r := box{x, top, b.x + (i+1)*b.w/len(panes) - x, b.y + b.h - top}
-		if r.h <= 0 {
-			continue
+	bottom := a.px(b.y + b.h)
+	for i, section := range t.sections {
+		strip := t.sectionBar(bar, i)
+		a.drawTermTabs(section, strip, pad)
+		r := box{strip.x, top, strip.w, b.y + b.h - top}
+		p := section.active
+		if r.h > 0 && r.w > 0 {
+			a.termLayout(p, r)
+			a.clipBand(r, a.drawY(top), bottom)
+			// Cover the independently rounded bottom pixel up to the clip.
+			a.fill(r.x, top, r.w, r.h+1, a.bg)
+			a.drawTerminalPane(p)
 		}
-		a.termLayout(p, r)
-		bottom := a.px(b.y + b.h)
-		a.clipBand(r, a.drawY(top), bottom)
-		// Cover the independently rounded bottom pixel up to the clip.
-		a.fill(x, top, r.w, r.h+1, a.bg)
 		if i > 0 {
-			a.fill(x, top, 1, r.h+1, a.border)
+			a.clip = b
+			a.emit(a.drawX(strip.x), a.drawY(bar.y), 1, bottom-a.drawY(bar.y), -1, 0, a.border)
 		}
-		if len(panes) > 1 && p == t.current.active {
-			a.topLine(x, top, r.w, a.blue)
-		}
-		a.drawTerminalPane(p)
 	}
 	a.shiftY = scrollShift{}
 	a.full()
+}
+
+func (a *app) drawTermTabs(section *termSection, bar box, pad int) {
+	barTop, barBottom := a.drawY(bar.y), a.drawY(bar.y+bar.h)
+	a.clipBand(bar, barTop, barBottom)
+	a.fillBox(bar, a.top)
+	a.layoutTerminalTabs(section, bar, pad)
+	for _, tab := range section.tabs {
+		if tab.header.w == 0 {
+			continue
+		}
+		icon, label := tab.tabLabel()
+		body := tab.header
+		body.w -= tab.close.w
+		a.clipBand(body, barTop, barBottom)
+		a.toolTab(body, icon, label, tab == section.active)
+		a.clipBand(tab.close, barTop, barBottom)
+		a.toolIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
+	}
+	a.clipBand(bar, barTop, barBottom)
+	for i, id := range []symbol{iconPanelRight, iconPlus} {
+		r := termTool(bar, i)
+		if r.w == 0 {
+			break
+		}
+		a.toolIcon(r, id, a.overTool(r), false)
+	}
 }
 func (a *app) drawTerminalPane(p *termPane) {
 	b, f := p.area, p.frame

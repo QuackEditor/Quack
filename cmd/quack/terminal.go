@@ -20,9 +20,8 @@ import (
 
 type terminalPanel struct {
 	reconnect     string
-	first         int
-	tabs          []*termTab
-	current       *termTab
+	sections      []*termSection
+	current       *termSection
 	visible, last bool
 	next          int
 	send          chan tb.Request
@@ -31,13 +30,13 @@ type terminalPanel struct {
 	blink         time.Time
 	dark          bool
 }
-type termTab struct {
-	close  box
-	header box
-	panes  []*termPane
+type termSection struct {
+	first  int
+	tabs   []*termPane
 	active *termPane
 }
 type termPane struct {
+	header, close                 box
 	id                            int
 	area                          box
 	start                         tb.Request
@@ -249,19 +248,20 @@ func (a *app) newTerminal(dir string, local, split bool) {
 		dir = filepath.Join(a.localTerminalRoot(), dir)
 	}
 	p := a.terminalPane(t.next, dir, local)
-	tab := t.current
-	if !split || tab == nil {
-		tab = &termTab{}
-		t.tabs = append(t.tabs, tab)
+	section := t.current
+	if split || section == nil {
+		section = &termSection{}
+		at := slices.Index(t.sections, t.current) + 1
+		t.sections = slices.Insert(t.sections, at, section)
 	}
-	tab.panes = append(tab.panes, p)
-	tab.active = p
-	a.showTerminal(tab)
+	section.tabs = append(section.tabs, p)
+	section.active = p
+	a.showTerminal(section)
 }
-func (a *app) showTerminal(tab *termTab) {
+func (a *app) showTerminal(section *termSection) {
 	t := a.term
 	t.visible, t.last = true, true
-	t.current = tab
+	t.current = section
 	a.ProblemsPanel, a.logs.visible = false, false
 	a.focus = "terminal"
 	a.syncTerminalViews()
@@ -280,9 +280,9 @@ func (a *app) hideTerminal() {
 }
 func (a *app) syncTerminalViews() {
 	t := a.term
-	for _, tab := range t.tabs {
-		for _, p := range tab.panes {
-			show := t.visible && tab == t.current
+	for _, section := range t.sections {
+		for _, p := range section.tabs {
+			show := t.visible && p == section.active
 			if p.running && p.shown != show {
 				op := "hide"
 				if show {
@@ -304,37 +304,25 @@ func (a *app) toggleTerminalPanel() {
 		a.newTerminal("", false, false)
 	}
 }
-func (a *app) closeTerminal(p *termPane) {
+func (a *app) closeTerminal(section *termSection, p *termPane) {
 	t := a.term
-	tab := t.current
-	i := slices.Index(tab.panes, p)
+	i := slices.Index(section.tabs, p)
 	if i < 0 {
-		return
-	}
-	if len(tab.panes) == 1 {
-		a.closeTerminalTab(tab)
 		return
 	}
 	a.termSend(p, tb.Request{Op: "close"})
-	tab.panes = slices.Delete(tab.panes, i, i+1)
-	tab.active = tab.panes[min(i, len(tab.panes)-1)]
-	a.paint = true
-}
-
-func (a *app) closeTerminalTab(tab *termTab) {
-	t := a.term
-	i := slices.Index(t.tabs, tab)
-	if i < 0 {
-		return
-	}
-	for _, p := range tab.panes {
-		a.termSend(p, tb.Request{Op: "close"})
-	}
-	t.tabs = slices.Delete(t.tabs, i, i+1)
-	if len(t.tabs) == 0 {
-		a.stopTerminals()
-	} else if t.current == tab {
-		a.showTerminal(t.tabs[min(i, len(t.tabs)-1)])
+	section.tabs = slices.Delete(section.tabs, i, i+1)
+	if len(section.tabs) == 0 {
+		j := slices.Index(t.sections, section)
+		t.sections = slices.Delete(t.sections, j, j+1)
+		if len(t.sections) == 0 {
+			a.stopTerminals()
+		} else if t.current == section {
+			t.current = t.sections[min(j, len(t.sections)-1)]
+		}
+	} else if section.active == p {
+		section.active = section.tabs[min(i, len(section.tabs)-1)]
+		a.syncTerminalViews()
 	}
 	a.paint = true
 }
@@ -348,8 +336,8 @@ func (a *app) pollTerminals() {
 	for range cap(t.frames) {
 		select {
 		case f := <-t.frames:
-			for _, tab := range t.tabs {
-				for _, p := range tab.panes {
+			for _, section := range t.sections {
+				for _, p := range section.tabs {
 					if f.ID != 0 && p.id != f.ID {
 						continue
 					}

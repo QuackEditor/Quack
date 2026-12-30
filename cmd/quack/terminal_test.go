@@ -31,8 +31,8 @@ func TestTerminalFocus(t *testing.T) {
 		a := problemsApp(t)
 		a.prefs.KeyboardMode = mode
 		p := &termPane{id: 1}
-		tab := &termTab{panes: []*termPane{p}, active: p}
-		a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 16)}
+		tab := &termSection{tabs: []*termPane{p}, active: p}
+		a.term = &terminalPanel{visible: true, current: tab, sections: []*termSection{tab}, send: make(chan tb.Request, 16)}
 		a.focus = "terminal"
 		a.key(event{kind: evKey, key: "P", ctrl: true, shift: true})
 		if a.picker == nil || len(a.term.send) != 0 {
@@ -115,14 +115,18 @@ func TestTerminalPhysicalAnchor(t *testing.T) {
 func TestTerminalTabClose(t *testing.T) {
 	a := problemsApp(t)
 	p := &termPane{id: 1, running: true}
-	q := &termPane{id: 2, running: true}
+	q := &termPane{id: 2, running: true, shown: true}
 	r := &termPane{id: 3, running: true, shown: true}
-	first := &termTab{panes: []*termPane{p, q}, active: q}
-	active := &termTab{panes: []*termPane{r}, active: r}
-	panel := &terminalPanel{tabs: []*termTab{first, active}, current: active, visible: true, send: make(chan tb.Request, 4), stop: make(chan struct{})}
+	first := &termSection{tabs: []*termPane{p, q}, active: q}
+	active := &termSection{tabs: []*termPane{r}, active: r}
+	panel := &terminalPanel{sections: []*termSection{first, active}, current: active, visible: true, send: make(chan tb.Request, 4), stop: make(chan struct{})}
 	a.term = panel
-	a.closeTerminalTab(first)
-	if len(panel.tabs) != 1 || panel.current != active || !r.shown || len(panel.send) != 2 {
+	a.closeTerminal(first, p)
+	if len(panel.sections) != 2 || first.active != q || !q.shown {
+		t.Fatal("closing a background tab disturbed visible shells")
+	}
+	a.closeTerminal(first, q)
+	if len(panel.sections) != 1 || panel.current != active || !r.shown || len(panel.send) != 2 {
 		t.Fatal("closing a background split disturbed active session")
 	}
 	for _, id := range []int{1, 2} {
@@ -130,7 +134,7 @@ func TestTerminalTabClose(t *testing.T) {
 			t.Fatal(q)
 		}
 	}
-	a.closeTerminalTab(active)
+	a.closeTerminal(active, r)
 	if a.term != nil {
 		t.Fatal("last tab did not stop helper")
 	}
@@ -139,8 +143,8 @@ func TestTerminalTabClose(t *testing.T) {
 func TestTerminalScrollbarRelease(t *testing.T) {
 	a := problemsApp(t)
 	p := &termPane{area: box{300, 450, 600, 200}, cols: 70, rows: 10, history: 1000}
-	tab := &termTab{panes: []*termPane{p}, active: p}
-	a.term = &terminalPanel{tabs: []*termTab{tab}, current: tab, visible: true}
+	tab := &termSection{tabs: []*termPane{p}, active: p}
+	a.term = &terminalPanel{sections: []*termSection{tab}, current: tab, visible: true}
 	s := a.termScroll(p)
 	top, h := s.thumbAt(0)
 	e := event{kind: evDown, x: 898, y: top + h/2, button: 1}
@@ -157,8 +161,8 @@ func TestTerminalScrollbarRelease(t *testing.T) {
 func TestTerminalLeaveTabHover(t *testing.T) {
 	a := problemsApp(t)
 	p := &termPane{cols: 70, rows: 6}
-	tab := &termTab{panes: []*termPane{p}, active: p}
-	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}}
+	tab := &termSection{tabs: []*termPane{p}, active: p}
+	a.term = &terminalPanel{visible: true, current: tab, sections: []*termSection{tab}}
 	bar := a.terminalBar()
 	p.area = box{bar.x, bar.y + bar.h + 1, bar.w, 100}
 	a.mx, a.my = bar.x+90, bar.y+10
@@ -184,18 +188,19 @@ func TestTerminalTabTitles(t *testing.T) {
 	if icon, label := remote.tabLabel(); icon != iconRemote || label != title {
 		t.Fatal(icon, label)
 	}
-	first, second := &termTab{active: local}, &termTab{active: remote}
-	a.term = &terminalPanel{visible: true, tabs: []*termTab{first, second}, current: second}
+	first, second := local, remote
+	section := &termSection{tabs: []*termPane{first, second}, active: second}
+	a.term = &terminalPanel{visible: true, sections: []*termSection{section}, current: section}
 	bar := a.terminalBar()
 	need := func(s string) int { return max(minToolLabelWidth, toolIconSpace+a.width(&a.small, s)+8) + bar.h }
-	bar.w = need("Local") + need(title) + 3*bar.h
-	a.layoutTerminalTabs(bar, 15)
-	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+bar.w-3*bar.h {
+	bar.w = need("Local") + need(title) + 2*bar.h
+	a.layoutTerminalTabs(a.term.current, bar, 15)
+	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+bar.w-2*bar.h {
 		t.Fatal("title clipped despite available space", first.header, second.header)
 	}
 	bar.w -= 75
-	a.layoutTerminalTabs(bar, 15)
-	if first.header.w < need("Local") || second.close.x+bar.h > bar.x+bar.w-3*bar.h {
+	a.layoutTerminalTabs(a.term.current, bar, 15)
+	if first.header.w < need("Local") || second.close.x+bar.h > bar.x+bar.w-2*bar.h {
 		t.Fatal("unbalanced tabs", first.header, second.header)
 	}
 }
@@ -204,11 +209,11 @@ func TestTerminalTabPointer(t *testing.T) {
 	a := problemsApp(t)
 	a.win = &window{}
 	p := &termPane{cols: 70, rows: 6}
-	tab := &termTab{active: p, panes: []*termPane{p}}
-	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}}
+	tab := &termSection{active: p, tabs: []*termPane{p}}
+	a.term = &terminalPanel{visible: true, current: tab, sections: []*termSection{tab}}
 	bar := a.terminalBar()
 	p.area = box{bar.x, bar.y + bar.h + 1, bar.w, 120}
-	a.layoutTerminalTabs(bar, 15)
+	a.layoutTerminalTabs(a.term.current, bar, 15)
 	move := func(x, y, want int) {
 		t.Helper()
 		a.mouse(event{kind: evMouse, x: x, y: y})
@@ -217,31 +222,31 @@ func TestTerminalTabPointer(t *testing.T) {
 		}
 	}
 	move(bar.x+40, p.area.y+10, cursorText)
-	move(tab.header.x+20, bar.y+5, cursorHand)
-	move(tab.header.x+tab.header.w+5, bar.y+5, cursorArrow)
-	move(tab.close.x+5, bar.y+5, cursorHand)
+	move(p.header.x+20, bar.y+5, cursorHand)
+	move(p.header.x+p.header.w+5, bar.y+5, cursorArrow)
+	move(p.close.x+5, bar.y+5, cursorHand)
 	move(bar.x+45, p.area.y+15, cursorText)
-	move(a.termTool(2).x+3, bar.y+3, cursorHand)
+	move(termTool(bar, 1).x+3, bar.y+3, cursorHand)
 }
 
 func TestTerminalClickOutside(t *testing.T) {
 	a := problemsApp(t)
 	p := &termPane{cols: 70, rows: 6}
-	tab := &termTab{active: p, panes: []*termPane{p}}
-	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 16)}
+	tab := &termSection{active: p, tabs: []*termPane{p}}
+	a.term = &terminalPanel{visible: true, current: tab, sections: []*termSection{tab}, send: make(chan tb.Request, 16)}
 	bar := a.terminalBar()
 	p.area = box{bar.x, bar.y + bar.h + 1, bar.w, 120}
-	a.layoutTerminalTabs(bar, 15)
+	a.layoutTerminalTabs(a.term.current, bar, 15)
 	a.focus = "terminal"
 	click := func(x, y int) {
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y})
 		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
 	}
-	click(tab.header.x+tab.header.w+5, bar.y+5)
+	click(p.header.x+p.header.w+5, bar.y+5)
 	if a.focus != "code" || !a.termVisible() || a.term.current.active != p {
 		t.Fatal("clicking empty tab space should leave the terminal visible and unfocused")
 	}
-	click(tab.header.x+10, bar.y+5)
+	click(p.header.x+10, bar.y+5)
 	if a.terminalInput() != p {
 		t.Fatal("clicking a tab should restore terminal focus")
 	}
@@ -266,8 +271,8 @@ func TestTerminalResizeAnchor(t *testing.T) {
 	p.lines[tb.Overscan] = []tb.Run{{Text: "prompt", Width: 6}}
 	p.lines[tb.Overscan+1] = []tb.Run{{Text: "second", Width: 6}}
 	p.frame.Rows, p.frame.Y = 5, 2
-	tab := &termTab{panes: []*termPane{p}, active: p}
-	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 128)}
+	tab := &termSection{tabs: []*termPane{p}, active: p}
+	a.term = &terminalPanel{visible: true, current: tab, sections: []*termSection{tab}, send: make(chan tb.Request, 128)}
 	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 1.75, 2} {
 		a.scale = dpi
 		var want []quad
@@ -295,5 +300,60 @@ func TestTerminalResizeAnchor(t *testing.T) {
 				t.Fatal("panel anchor leaked")
 			}
 		}
+	}
+}
+
+func TestTerminalSections(t *testing.T) {
+	a := problemsApp(t)
+	a.w++
+	a.term = &terminalPanel{send: make(chan tb.Request, 64)}
+	a.newTerminal("", false, false)
+	a.drawProblems()
+	bar := a.terminalBar()
+	click := func(b box) {
+		t.Helper()
+		if b.w == 0 || !a.terminalMouse(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4}) {
+			t.Fatal("missing terminal control", b)
+		}
+		a.drawProblems()
+	}
+	first := a.term.current.active
+	click(termTool(bar, 0))
+	if len(a.term.sections) != 2 {
+		t.Fatal("missing split")
+	}
+	left, right := a.term.sections[0], a.term.sections[1]
+	second := right.active
+	mid := bar.x + bar.w/2
+	if first.area.x+first.area.w != mid || second.header.x != mid || second.area.x != mid || !first.shown || !second.shown {
+		t.Fatal("tabs and panes must share the same split", first.area, second.header, second.area)
+	}
+	click(termTool(a.term.sectionBar(bar, 0), 1))
+	third := left.active
+	if len(left.tabs) != 2 || third == first || first.shown || !second.shown || !third.shown {
+		t.Fatal("new tab affected other section")
+	}
+	click(first.header)
+	if !first.shown || third.shown || !second.shown {
+		t.Fatal("tab switch affected other section")
+	}
+	click(second.close)
+	if len(a.term.sections) != 1 || first.area.w != bar.w || a.terminalInput() != first {
+		t.Fatal("remaining section did not expand")
+	}
+	click(first.close)
+	if a.terminalInput() != third || !third.shown {
+		t.Fatal("closing selected tab should reveal its neighbor")
+	}
+}
+
+func TestTerminalLegacySections(t *testing.T) {
+	a := problemsApp(t)
+	a.restoreTerminals(&savedTerminals{Visible: true, Current: 1, Tabs: []savedTermTab{
+		{Panes: []savedTermPane{{ID: 1, Local: true}}},
+		{Active: 1, Panes: []savedTermPane{{ID: 2, Local: true}, {ID: 3, Local: true}}},
+	}})
+	if len(a.term.sections) != 2 || a.term.current.active.id != 3 || a.term.sections[0].active.id != 2 || a.term.sections[0].tabs[0].id != 1 {
+		t.Fatal("previous split layout lost a shell or its selection")
 	}
 }

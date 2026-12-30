@@ -29,15 +29,17 @@ func (a *app) terminalCommand(id commandID) {
 		p := t.current.active
 		switch id {
 		case closeTerm:
-			a.closeTerminal(p)
+			a.closeTerminal(t.current, p)
 		case nextTerm, prevTerm:
-			i := slices.Index(t.tabs, t.current) + len(t.tabs)
+			tabs := t.current.tabs
+			i := slices.Index(tabs, p) + len(tabs)
 			if id == nextTerm {
 				i++
 			} else {
 				i--
 			}
-			a.showTerminal(t.tabs[i%len(t.tabs)])
+			t.current.active = tabs[i%len(tabs)]
+			a.showTerminal(t.current)
 		case copyTerm:
 			l, h := p.selection()
 			if l != h {
@@ -140,10 +142,10 @@ func (p *termPane) selection() (termPoint, termPoint) {
 	}
 	return l, h
 }
-func (a *app) terminalAt(x, y int) *termPane {
-	for _, p := range a.term.current.panes {
-		if p.area.has(x, y) {
-			return p
+func (a *app) terminalAt(x, y int) *termSection {
+	for _, section := range a.term.sections {
+		if section.active.area.has(x, y) {
+			return section
 		}
 	}
 	return nil
@@ -160,8 +162,12 @@ func (a *app) terminalMouse(e event) bool {
 	}
 	t := a.term
 	if bar := a.terminalBar(); bar.has(e.x, e.y) && a.drag == "" {
-		var hit *termTab
-		for _, tab := range t.tabs {
+		// Invert sectionBar’s rounded boundaries, including odd widths.
+		i := ((e.x-bar.x+1)*len(t.sections) - 1) / bar.w
+		section := t.sections[i]
+		bar = t.sectionBar(bar, i)
+		var hit *termPane
+		for _, tab := range section.tabs {
 			if tab.header.has(e.x, e.y) {
 				hit = tab
 				break
@@ -169,33 +175,37 @@ func (a *app) terminalMouse(e event) bool {
 		}
 		if e.kind == evMouse && a.win != nil {
 			cursor := cursorArrow
-			if hit != nil || e.x >= bar.x+bar.w-3*bar.h {
+			if hit != nil || e.x >= bar.x+bar.w-termToolCount(bar)*bar.h {
 				cursor = cursorHand
 			}
 			a.win.pointer(cursor)
 		}
 		if e.kind == evDown {
 			if e.button == 3 {
+				t.current = section
 				a.terminalMenu(e)
 				return true
 			}
-			for i, id := range []commandID{closeTerm, splitTerm, newTerm} {
-				if a.termTool(i).has(e.x, e.y) {
+			for i, id := range []commandID{splitTerm, newTerm} {
+				if termTool(bar, i).has(e.x, e.y) {
+					t.current = section
 					a.terminalCommand(id)
 					return true
 				}
 			}
 			if hit != nil {
 				if e.button == 2 || hit.close.has(e.x, e.y) {
-					a.closeTerminalTab(hit)
+					a.closeTerminal(section, hit)
 				} else {
-					a.showTerminal(hit)
+					section.active = hit
+					a.showTerminal(section)
 				}
 			} else if e.button == 1 {
 				a.blurTerminal()
 			}
 		}
-		if e.kind == evWheel && len(t.tabs) > 1 && e.dy != 0 {
+		if e.kind == evWheel && len(section.tabs) > 1 && e.dy != 0 {
+			t.current = section
 			if e.dy > 0 {
 				a.terminalCommand(prevTerm)
 			} else {
@@ -207,22 +217,23 @@ func (a *app) terminalMouse(e event) bool {
 		}
 		return true
 	}
-	p := a.terminalAt(e.x, e.y)
+	section := a.terminalAt(e.x, e.y)
 	if a.drag != "" {
-		p = t.current.active
+		section = t.current
 	}
-	if p == nil || a.onSplit(e.x) && a.drag == "" {
+	if section == nil || a.onSplit(e.x) && a.drag == "" {
 		if e.kind == evDown && e.button == 1 {
 			a.blurTerminal()
 		}
 		return false
 	}
+	p := section.active
 	b := p.area
 	s := a.termScroll(p)
 	if e.kind == evDown {
 		a.stopScroll()
 		a.focus = "terminal"
-		t.current.active = p
+		t.current = section
 		a.paint = true
 		if e.x >= b.x+b.w-scrollW && s.limit() > 0 {
 			a.dragButton = e.button
@@ -314,5 +325,5 @@ func (a *app) terminalMenu(e event) {
 		choice(iconPlus, "New Terminal", func() { a.terminalCommand(newTerm) }),
 		choice(iconTerminal, "New Local Terminal", func() { a.terminalCommand(localTerm) }),
 		choice(iconPanelRight, "Split Terminal", func() { a.terminalCommand(splitTerm) }),
-		choice(iconTrash, "Close Terminal", func() { a.terminalCommand(closeTerm) }))
+		choice(iconTabClose, "Close Terminal", func() { a.terminalCommand(closeTerm) }))
 }

@@ -32,7 +32,6 @@ type app struct {
 	lastComparison compareSpec
 	quickCompare   bool
 	macros         macroState
-	usage          commandUsage
 	completion     *wordCompletion
 	wordLookup     <-chan func()
 	options        matchOptions

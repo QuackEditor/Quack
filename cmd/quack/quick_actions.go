@@ -23,41 +23,6 @@ func (a *app) choices(hint string, names []string, pick func(int)) {
 	a.showPicker(p)
 }
 
-type commandUsage struct {
-	recent []command
-	count  map[command]int
-}
-
-func (a *app) usedCommand(c command) {
-	switch c.id {
-	case pickerChoice, pickGitFile, tabNumber, recentCommands, toggleLSP, toggleSemantic, lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
-		return
-	}
-	u := &a.usage
-	if u.count == nil {
-		u.count = make(map[command]int)
-	}
-	u.count[c]++
-	if i := slices.Index(u.recent, c); i >= 0 {
-		u.recent = slices.Delete(u.recent, i, i+1)
-	}
-	u.recent = append(u.recent, c)
-}
-func (a *app) recentCommands() {
-	p := &commandPalette{focus: a.focus, hint: "Recent commands"}
-	for i := len(a.usage.recent) - 1; i >= 0; i-- {
-		c := a.usage.recent[i]
-		if a.commandAvailable(c) {
-			p.all = append(p.all, c)
-		}
-	}
-	if len(p.all) == 0 {
-		a.message("No recent commands")
-		return
-	}
-	a.showPicker(p)
-}
-
 func (a *app) lastUsedTab() {
 	for i, t := range a.Tabs {
 		if t.Name == a.nav.previous && i != a.Active {

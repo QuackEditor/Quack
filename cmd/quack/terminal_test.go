@@ -281,6 +281,20 @@ func TestTerminalTabPointer(t *testing.T) {
 			t.Fatalf("pointer at %d,%d = %d, want %d", x, y, a.win.cursor, want)
 		}
 	}
+	edge := p.area.x + p.area.w - scrollW
+	move(edge, p.area.y+10, cursorText)
+	p.history = 100
+	move(edge-1, p.area.y+10, cursorText)
+	a.paint = false
+	move(edge, p.area.y+10, cursorArrow)
+	if !a.paint {
+		t.Fatal("entering terminal scrollbar did not repaint")
+	}
+	a.paint = false
+	move(edge-1, p.area.y+10, cursorText)
+	if !a.paint {
+		t.Fatal("leaving terminal scrollbar did not repaint")
+	}
 	move(bar.x+40, p.area.y+10, cursorText)
 	move(p.header.x+20, bar.y+5, cursorHand)
 	move(bar.x+bar.w-1, bar.y+5, cursorArrow)

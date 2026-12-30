@@ -459,7 +459,7 @@ func (a *app) drawTerminalPane(p *termPane) {
 	a.shiftY = anchor
 	a.clipBand(b, a.drawY(b.y), a.px(b.y+b.h))
 	if s.limit() > 0 {
-		a.drawScrollbar(s, b.x+b.w, a.drag == "problemScroll" || b.has(a.mx, a.my) && a.mx >= b.x+b.w-scrollW)
+		a.drawScrollbar(s, b.x+b.w, a.drag == "problemScroll" || p.scrollbarAt(a.mx, a.my))
 	}
 }
 

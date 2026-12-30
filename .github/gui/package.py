@@ -231,6 +231,7 @@ def build(target, dest):
                    "^TestWebView(Renderer|RendererAPIs|OfflineLoader)$", "./cmd/quack-ext"])
     docs = root
     if system == "windows":
+        sp.check_call(["go", "test", "-count=1", "-run", "^TestTerminalConPTY$", "./cmd/quack-term"])
         resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)
         if "Type: GROUP_ICON" not in resources or "Type: ICON" not in resources:
             raise ValueError(f"Missing Windows application icon in {exe}")

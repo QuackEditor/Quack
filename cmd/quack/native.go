@@ -240,6 +240,7 @@ type window struct {
 	style                   frameStyle
 	titleHeight             int
 	macFramePending         bool
+	maximizeAfterFrame      bool
 	inEventWait             bool
 	windowsFrame            C.WindowsFrame
 	previousScale           scale
@@ -653,7 +654,12 @@ func (w *window) updateRefreshRate() {
 }
 
 func (w *window) rememberWindow(s *session) {
-	if C.SDL_GetWindowFlags(w.handle)&(C.SDL_WINDOW_MINIMIZED|C.SDL_WINDOW_MAXIMIZED|C.SDL_WINDOW_FULLSCREEN) != 0 {
+	maximized, fullscreen, minimized := w.placement()
+	if minimized || fullscreen || w.maximizeAfterFrame {
+		return
+	}
+	s.Window.Maximized = maximized
+	if maximized {
 		return
 	}
 	var x, y C.int
@@ -779,7 +785,7 @@ func (w *window) showProject(s *session) {
 		w.pondProgram = 0
 	}
 	w.setTitle(s.title())
-	if w.maximized() {
+	if maximized, fullscreen, _ := w.placement(); fullscreen || (maximized && s.Window.Maximized) {
 		return
 	}
 	// Wayland reports a synthetic position. Size for the actual output
@@ -795,6 +801,18 @@ func (w *window) showProject(s *session) {
 		}
 	}
 	w.restoreFrame(s.Window.bounds(factor, displayBounds(display)), factor)
+	if s.Window.Maximized {
+		// Commit the restored bounds before maximizing a staged native frame.
+		if w.windowsFrame.framebuffer != 0 || w.macFramePending {
+			w.maximizeAfterFrame = true
+		} else {
+			if C.SDL_MaximizeWindow(w.handle) && w.x11 != nil {
+				// Keep the X11 resize counter held until the first project
+				// frame is laid out at the window manager's final size.
+				C.SDL_SyncWindow(w.handle)
+			}
+		}
+	}
 }
 
 func (w *window) showWelcome() {
@@ -806,7 +824,7 @@ func (w *window) showWelcome() {
 	w.pointer(cursorArrow)
 	w.setTitle(appName)
 	w.initWelcome()
-	// The next project then opens maximized too.
+	// Keep welcome maximized until a project supplies its own placement.
 	if maximized, fullscreen, _ := w.placement(); maximized && !fullscreen {
 		return
 	}
@@ -909,7 +927,7 @@ func (p *painter) newWindow(title string, saved windowGeometry, percent int, max
 	// the window manager keeps it undecorated when returning to welcome.
 	if fullscreen && driver != "x11" {
 		flags |= C.SDL_WINDOW_FULLSCREEN
-	} else if maximized && !fullscreen {
+	} else if (maximized || (!welcome && saved.Maximized)) && !fullscreen {
 		flags |= C.SDL_WINDOW_MAXIMIZED
 	}
 	label := C.CString(title)
@@ -1336,6 +1354,12 @@ func (w *window) drawBatch(fade float32) {
 	}
 }
 func (w *window) present() {
+	if w.maximizeAfterFrame {
+		defer func() {
+			w.maximizeAfterFrame = false
+			C.SDL_MaximizeWindow(w.handle)
+		}()
+	}
 	if w.windowsFrame.framebuffer != 0 {
 		C.finishWindowsFrame(w.handle, &w.windowsFrame)
 		w.layoutScale = w.previousScale

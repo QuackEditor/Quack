@@ -99,6 +99,7 @@ func (s scale) rect(b box) box {
 type windowGeometry struct {
 	X, Y          int // SDL desktop coordinates, including negative monitor origins
 	Width, Height float64
+	Maximized     bool
 }
 
 func (s windowGeometry) valid() bool { return s.Width > 0 && s.Height > 0 }

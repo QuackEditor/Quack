@@ -1,6 +1,6 @@
 pkgbase = quack-editor-bin
 	pkgdesc = A tiny, lightning-fast code editor
-	pkgver = 0.63.0
+	pkgver = 0.64.0
 	pkgrel = 1
 	url = https://quackeditor.com/
 	arch = x86_64
@@ -27,13 +27,13 @@ pkgbase = quack-editor-bin
 	optdepends = xdg-desktop-portal: system folder picker
 	optdepends = zenity: fallback folder picker
 	optdepends = kdialog: fallback folder picker
-	provides = quack-editor=0.63.0
+	provides = quack-editor=0.64.0
 	conflicts = quack-editor
 	options = !strip
 	options = !debug
-	source_x86_64 = quack-0.63.0-amd64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v0.63.0/quack-linux-amd64.tar.gz
-	sha256sums_x86_64 = 44db553dbb05a973510660a2e0f644c2ff63ffd7907ac3a16484870697aa9b14
-	source_aarch64 = quack-0.63.0-arm64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v0.63.0/quack-linux-arm64.tar.gz
-	sha256sums_aarch64 = 9e07194e142f69720f7329f3d3ce4714d7710ff813fa0e1473eb6eaec66ba28e
+	source_x86_64 = quack-0.64.0-amd64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v0.64.0/quack-linux-amd64.tar.gz
+	sha256sums_x86_64 = bd650c2cee5e0065a28b1a107147ce346a01343a7092ca1e5831b57a6804c846
+	source_aarch64 = quack-0.64.0-arm64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v0.64.0/quack-linux-arm64.tar.gz
+	sha256sums_aarch64 = c69ff004cbd0e67a20d034cd7bdf91393157f5998b4c246a654e1f5763334e4d
 
 pkgname = quack-editor-bin

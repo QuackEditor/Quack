@@ -1303,6 +1303,12 @@ func (w *window) drawPond(water ink, shapes []pondShape) {
 	C.glUseProgram(w.program)
 }
 
+func (w *window) restoreEditorBatch() {
+	C.glBindBuffer(C.GL_ARRAY_BUFFER, w.buffer)
+	C.initAttributes()
+	C.glUseProgram(w.program)
+}
+
 func upload(x, y, w, h int, pix []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, C.int(x), C.int(y), C.int(w), C.int(h), C.GL_RED, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pix[0]))
 }

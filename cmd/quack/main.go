@@ -417,6 +417,12 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.quit = true
 				}
 			case evKey, evKeyUp:
+				if ev.kind == evKey && ev.ctrl && ev.alt && ev.shift && ev.key == "D" && a.canAttack(ev) {
+					if !ev.repeat {
+						a.playAttack(stop)
+					}
+					continue
+				}
 				a.setSymbolModifier(ev)
 				if ev.kind == evKey {
 					a.interruptWorld() // the user has moved on

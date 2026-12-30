@@ -175,6 +175,10 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	leftCol := max(0, scrollX/a.cw)
 	cols := (right-x0)/a.cw + 2
 	pane := box{edge, topBar, right - edge, s.height}
+	if a.zen {
+		pane.x = x0 - 2
+		pane.w = right - pane.x
+	}
 	textPane := box{x0 - 2, topBar, right - x0 + 2, s.height}
 	a.clip = pane
 	q := a.search.text
@@ -280,7 +284,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			num = a.diagnosticColor(issues.spans[0].item.Severity)
 			a.fill(a.Width, y, right-a.Width, a.lh, num.opacity(20))
 		}
-		if a.prefs.LineNumbers {
+		if !a.zen && a.prefs.LineNumbers {
 			if p != nil && p.split && p.stacked {
 				a.drawStackedNumbers(p, x0, row, baseline, num)
 			} else {
@@ -401,7 +405,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		extra := preview.draw(a, rowStart, y, baseline, size)
 		a.shiftX = scrollShift{}
 		a.clip = pane
-		if !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
+		if !a.zen && !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil
 			endX := 0
 			if inline {
@@ -444,6 +448,9 @@ func (p *painter) editorShadow(edge box, dx int, fade float64) {
 func (a *app) finishEditor(s scrollList) {
 	a.shiftY = scrollShift{}
 	a.full()
+	if a.zen {
+		return
+	}
 	if s.minimap {
 		a.drawMinimap(s)
 	} else {

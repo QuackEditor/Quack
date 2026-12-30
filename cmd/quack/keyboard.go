@@ -207,6 +207,16 @@ func (a *app) key(e event) {
 }
 
 func (a *app) runMapped(match keyMatch, c command, e event) {
+	if match != keyTaken && e.key == "F11" && !e.ctrl && !e.alt && !a.popupOrDialog() && a.settings == nil {
+		if !e.repeat {
+			if e.shift {
+				a.toggleZenMode()
+			} else if a.win != nil {
+				a.win.toggleFullscreen()
+			}
+		}
+		return
+	}
 	switch match {
 	case keyTaken:
 	case keyRuns:

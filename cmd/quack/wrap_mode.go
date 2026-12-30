@@ -125,20 +125,25 @@ func (a *app) changedWrap() {
 	a.bindEditor()
 	a.paint = true
 }
+
+// Keep the reader's viewport across layout changes when the caret is offscreen.
+func (a *app) caretInViewport(d *document) bool {
+	s := a.editorList()
+	row := a.viewRow(d.root.prefix(d.main().Head).lines)
+	ready := true
+	if a.handlers == &wrappedEditor {
+		row, ready = a.wrapPosition(a.wrapGrid(), d.main().Head)
+	}
+	return ready && row >= s.index(s.top()) && row <= s.index(s.top()+s.height-1)
+}
+
 func (a *app) setWrap(name string, reset bool) {
 	if name == "" {
 		return
 	}
-	// Keep the reader's viewport when the caret was offscreen.
 	follow := false
 	if d := a.doc(); d != nil && !d.binary() && name == a.wrapPath() {
-		s := a.editorList()
-		row := a.viewRow(d.root.prefix(d.main().Head).lines)
-		ready := true
-		if a.handlers == &wrappedEditor {
-			row, ready = a.wrapPosition(a.wrapGrid(), d.main().Head)
-		}
-		follow = ready && row >= s.index(s.top()) && row <= s.index(s.top()+s.height-1)
+		follow = a.caretInViewport(d)
 	}
 	if reset {
 		delete(a.Wraps, name)

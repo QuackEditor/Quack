@@ -22,6 +22,9 @@ type statusBar struct {
 }
 
 func (a *app) contentBottom() int {
+	if a.zen {
+		return a.h
+	}
 	if a.settings == nil && (a.root != "" || a.doc() != nil || a.page() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
 		return a.h - statusHeight
 	}

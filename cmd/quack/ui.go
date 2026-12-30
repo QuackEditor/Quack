@@ -19,6 +19,10 @@ const (
 // the editor after the project sidebar has been sized.
 func (a *app) layoutSidebars() {
 	a.web.width = 0
+	if a.zen {
+		a.Width = 0
+		return
+	}
 	a.fitSidebar()
 	if a.LeftSidebarHidden && a.settings == nil && a.welcome == nil {
 		if a.leftPanelFocused() {
@@ -63,6 +67,9 @@ func (a *app) fieldLine() int {
 }
 
 func (a *app) barHeight() int {
+	if a.zen {
+		return 0
+	}
 	return max(bar, a.fieldLine()+tabTop+4)
 }
 
@@ -738,6 +745,9 @@ func (a *app) replayFrame() {
 }
 
 func (a *app) render() {
+	if a.zen && (!a.canZen() || a.leftPanelFocused() || a.focus == "terminal") {
+		a.zen = false
+	}
 	chrome, held := a.heldChrome(), a.heldEditor()
 	a.hasCaret, a.splitFrame = false, false
 	a.loading.shown = false
@@ -769,8 +779,10 @@ func (a *app) render() {
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)
-		a.drawWebSide()
-		a.drawHandles()
+		if !a.zen {
+			a.drawWebSide()
+			a.drawHandles()
+		}
 		a.overlay()
 		a.drawButtonHint()
 		if a.lsp != nil {

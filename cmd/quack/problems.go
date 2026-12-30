@@ -382,6 +382,7 @@ func problemIcon(severity int) symbol {
 }
 
 func (a *app) showProblemsPanel() {
+	a.zen = false
 	a.hideTerminal()
 	if a.term != nil {
 		a.term.last = false
@@ -392,6 +393,9 @@ func (a *app) showProblemsPanel() {
 }
 
 func (a *app) showOutputPanel(visible bool) {
+	if visible {
+		a.zen = false
+	}
 	a.hideTerminal()
 	if visible && a.term != nil {
 		a.term.last = false
@@ -423,6 +427,9 @@ func (a *app) problemsLimits() (space, least, most int) {
 }
 
 func (a *app) problemsHeight() int {
+	if a.zen {
+		return 0
+	}
 	if a.session == nil || a.settings != nil || !a.termVisible() && !a.logs.visible && !a.ProblemsPanel {
 		return 0
 	}

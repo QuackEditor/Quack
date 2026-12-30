@@ -139,6 +139,12 @@ func withoutCaret(list []quad) []quad {
 // Hit areas stay as they were too, matching what is on screen.
 func (a *app) drawChrome(held []quad) {
 	a.hold.chrome = len(a.list)
+	if a.zen {
+		a.strip = barLayout{}
+		a.status = statusBar{}
+		a.win.setFrameAreas(box{}, box{}, box{})
+		return
+	}
 	if len(held) > 0 && a.hold.frame == a.heldFrame() {
 		a.list = append(a.list, held...)
 		return
@@ -161,7 +167,9 @@ func (a *app) drawEditor(held []quad) {
 		} else {
 			a.codeView()
 		}
-		a.drawStatus()
+		if !a.zen {
+			a.drawStatus()
+		}
 	}
 	h.start, h.end, h.frame = start, len(a.list), frame
 	a.drawProblems()

@@ -34,7 +34,7 @@ func TestDynamicExecApproval(t *testing.T) {
 		t.Helper()
 		sendQuack(c, "quack.exec", q)
 		waitExtensions(t, a, "path question", func() bool { return a.picker != nil })
-		if !strings.Contains(strings.Join(menuNames(a), "|"), path) {
+		if !strings.Contains(strings.Join(menuNames(a), "|"), "Edit "+path) {
 			t.Fatal(menuNames(a))
 		}
 		pickMenu(t, a, action)

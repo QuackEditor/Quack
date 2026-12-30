@@ -204,7 +204,11 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func
 		path = r.lookup.Override
 		list = append(list, section("Unavailable", choice(iconWarning, err.Error(), deny))...)
 	}
-	list = append(list, section("Executable", choice(iconRight, firstText(path, "Enter path…"), func() { a.askText("Executable", path, set); a.picker.cancel = deny }))...)
+	edit := "Enter path…"
+	if path != "" {
+		edit = "Edit " + path
+	}
+	list = append(list, section("Executable", choice(iconRight, edit, func() { a.askText("Executable", path, set); a.picker.cancel = deny }))...)
 	if loc.Target != "" && loc.Target != path {
 		list = append(list, section("Resolves to", choice(iconRight, loc.Target, deny))...)
 	}

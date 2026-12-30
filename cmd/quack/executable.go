@@ -169,7 +169,10 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Loc
 		deny()
 		return
 	}
-	if len(local) == 0 && err == nil && a.tool(r.ext, r.name, r.scope).approved == loc {
+	// A user can edit a different override back to the approved executable.
+	// Still confirm and save that choice before retrying the launch.
+	current := a.tool(r.ext, r.name, r.scope)
+	if len(local) == 0 && err == nil && current.approved == loc && current.lookup.Override == r.lookup.Override {
 		done(true)
 		return
 	}

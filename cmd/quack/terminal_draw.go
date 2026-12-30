@@ -28,14 +28,13 @@ func (a *app) drawTerminals(b box, pad int) {
 	a.fillBox(bar, a.top)
 	t := a.term
 	x := bar.x
-	const closeWidth = 22
 	space := max(0, bar.w-3*bar.h)
 	visible := min(len(t.tabs), max(1, space/80))
 	current := slices.Index(t.tabs, t.current)
 	t.first = clamp(t.first, max(0, current-visible+1), min(current, len(t.tabs)-visible))
 	maxWidth := min(172, space/visible)
 	for i, tab := range t.tabs {
-		if i < t.first || i >= t.first+visible {
+		if maxWidth < bar.h || i < t.first || i >= t.first+visible {
 			tab.header, tab.close = box{}, box{}
 			continue
 		}
@@ -43,15 +42,16 @@ func (a *app) drawTerminals(b box, pad int) {
 		if title := tab.active.frame.Title; title != "" {
 			label += " · " + title
 		}
-		label = a.fitName(&a.small, label, maxWidth-2*pad-closeWidth)
-		w := min(maxWidth, a.width(&a.small, label)+2*pad+closeWidth)
+		label = a.fitName(&a.small, label, maxWidth-2*pad-bar.h)
+		w := min(maxWidth, a.width(&a.small, label)+2*pad+bar.h)
 		tab.header = box{x, bar.y, w, bar.h}
-		a.clip = tab.header
+		tab.close = panelClose(tab.header)
 		body := tab.header
-		body.w = max(0, w-closeWidth)
+		body.w -= tab.close.w
+		a.clip = body
 		a.toolTab(body, -1, label, tab == t.current)
-		tab.close = box{x + body.w - max(0, pad-4), bar.y + (bar.h-closeWidth)/2, closeWidth, closeWidth}
-		a.inlineIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
+		a.clip = tab.close
+		a.toolIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
 		x += w
 	}
 	a.clip = b

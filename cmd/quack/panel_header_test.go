@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 func TestPanelHeaders(t *testing.T) {
@@ -192,6 +194,28 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
 		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
+		}
+	}
+}
+
+func TestTerminalTabCloseHover(t *testing.T) {
+	a := problemsApp(t)
+	tab := &termTab{active: &termPane{label: "Local 1", frame: tb.Frame{Title: "/work/quackeditor/quack"}}}
+	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}}
+	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
+		a.scale = dpi
+		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), a.panelTools().tabPad) }
+		draw()
+		b := tab.close
+		if b.h != panelHeaderHeight || b.w != b.h || b.y != tab.header.y || b.x+b.w != tab.header.x+tab.header.w {
+			t.Fatal("close button must occupy the last square of the tab", tab.header, b)
+		}
+		a.mx, a.my = b.x+b.w-1, b.y+1
+		draw()
+		r := a.drawRect(b)
+		want := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.toolHover()}
+		if !slices.Contains(a.list, want) {
+			t.Fatalf("missing full square hover at %v", dpi)
 		}
 	}
 }

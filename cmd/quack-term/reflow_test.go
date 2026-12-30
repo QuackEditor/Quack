@@ -4,6 +4,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
@@ -149,5 +150,30 @@ func TestTerminalShellResizeWithoutRedraw(t *testing.T) {
 	}
 	if got := strings.TrimSpace(e.Line(0)); got != "$ echo hello world" {
 		t.Fatal(got)
+	}
+}
+
+// After the first wide character is cut off, the rest of the span starts with
+// the zero-width one.
+func TestTerminalReflowZeroWidthAtOneColumn(t *testing.T) {
+	e, _ := parse(t, 10, 4, 50, "界\u200b界a\r\n\r\n\r\n\r\n\r\n")
+	e.frame()
+	if err := e.Resize(1, 4); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() {
+		f := e.frame()
+		e.copySelection(tb.Request{EndY: f.History + f.Rows - 1, EndX: f.Cols})
+		done <- <-e.clip
+	}()
+	select {
+	case got := <-done:
+		// Copied text never includes the zero-width space.
+		if strings.TrimRight(got, "\n") != "界\n界\na" {
+			t.Fatalf("copied %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		panic("the rewrap does not end") // do not let it use up the memory
 	}
 }

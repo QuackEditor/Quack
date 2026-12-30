@@ -605,3 +605,22 @@ func TestExtensionCancelledOpen(t *testing.T) {
 		t.Fatal(m.Error, a.activeName())
 	}
 }
+
+func TestExtensionOpenSymbol(t *testing.T) {
+	a := extensionApp(t)
+	const path = "cart_test.go"
+	must(t, os.WriteFile(filepath.Join(a.root, path), []byte("package cart\n"), 0600))
+	a.open(path)
+	const draft = "package cart\n\nfunc TestCart() {}"
+	a.typed(draft)
+	a.open("b.txt")
+	c := connectExtension(a)
+	q := map[string]any{"run": 1, "path": path, "position": map[string]string{"symbol": "TestCart"}}
+	if r := askQuack(t, a, c, "project.open", q); r.Error == nil || r.Error.Code != extbridge.PermissionDenied {
+		t.Fatal("expected API 13 requirement", r.Error)
+	}
+	a.extensions.runs[1].ext.API = 13
+	if r := askQuack(t, a, c, "project.open", q); r.Error != nil || a.activeName() != path || a.doc().main().Head != strings.Index(draft, "TestCart") {
+		t.Fatal(r.Error, a.fileLocation())
+	}
+}

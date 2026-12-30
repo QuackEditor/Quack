@@ -205,7 +205,7 @@ const rows = list => {
     need(v.color === undefined || colors.includes(v.color), `There is no color "${v.color}". Use one of: ${colors.join(", ")}`)
     const menu = (v.menu || []).map(m => ({ id: String(m.id), label: String(m.label) }))
     need(menu.length <= 20, "A menu can have at most 20 entries")
-    return { id: v.id, label: String(v.label), note: v.note === undefined ? "" : String(v.note), icon: v.icon, color: v.color, expandable: !!v.expandable, expanded: v.expanded === true || undefined, menu }
+    return { id: v.id, label: String(v.label), note: v.note === undefined ? "" : String(v.note), icon: v.icon, color: v.color, expandable: !!v.expandable, openOnClick: v.openOnClick === true || undefined, expanded: v.expanded === true || undefined, menu }
   })
 }
 

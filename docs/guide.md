@@ -515,7 +515,7 @@ In **Markdown Preview**, use `![Description](images/photo.jpg)` to show an image
 
 ### Symbols, snippets and macros
 
-Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. Quack recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.
+Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. To open a declaration in another file, type a filename followed by `@` and the exact symbol name, such as `buffer_test.go@TestFoobar`. Select the file and press Enter. Quack uses the first matching declaration in the current draft. Quack recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.
 
 Choose **Insert Snippet** to search built-in and custom templates. With one cursor, insert a template and type over the first field. Tab advances, Shift+Tab goes back, and Esc leaves the text in place. Quack uses the document’s indentation and line endings.
 

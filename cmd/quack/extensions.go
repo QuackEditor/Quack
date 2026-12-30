@@ -566,7 +566,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			Value    string
 			Items    []extbridge.PickItem
 			Path     string
-			Position *extbridge.Position
+			Position *extensionOpenTarget
 		}
 		if err := parse(&q); err != nil {
 			return refuse(err)
@@ -582,6 +582,9 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			if !filepath.IsLocal(name) || strings.ContainsAny(name, "\n\r\x00") {
 				return refuse(extbridge.Errorf(extbridge.InvalidArgument, "The path must stay inside the project"))
 			}
+			if p := q.Position; p != nil && p.Symbol != nil && strings.TrimSpace(*p.Symbol) == "" {
+				return refuse(extbridge.Errorf(extbridge.InvalidArgument, "Expected a symbol name"))
+			}
 			q.Path = filepath.Clean(name)
 		}
 		title, value := extensionText(q.Title, 100), extensionText(q.Value, 1000)
@@ -592,6 +595,10 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			}
 			switch m.Method {
 			case "project.open":
+				if q.Position != nil && q.Position.Symbol != nil && r.ext.API < 13 {
+					c.reply(m.ID, nil, extbridge.Errorf(extbridge.PermissionDenied, "Opening a symbol requires API 13"))
+					return
+				}
 				c.openFor(a, r, m.ID, q.Path, q.Position)
 			case "ui.pickMany":
 				a.pickManyFor(c, r, m.ID, title, q.Items)
@@ -853,7 +860,12 @@ func (a *app) cancelAsk(ask uint64) {
 	}
 }
 
-func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name string, p *extbridge.Position) {
+type extensionOpenTarget struct {
+	extbridge.Position
+	Symbol *string
+}
+
+func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name string, p *extensionOpenTarget) {
 	root := a.root
 	// A missing file or a slow disk must not hold up the window.
 	c.worker(id, func() {
@@ -866,7 +878,14 @@ func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name strin
 			if !c.inPlace(a, r, id) {
 				return
 			}
-			a.openExtensionLocation(name, p)
+			switch {
+			case p == nil:
+				a.open(name)
+			case p.Symbol != nil:
+				a.openFileSymbol(name, *p.Symbol)
+			default:
+				a.openExtensionLocation(name, &p.Position)
+			}
 			r.origin = a.extensionOrigin()
 			c.reply(id, nil, nil)
 		})

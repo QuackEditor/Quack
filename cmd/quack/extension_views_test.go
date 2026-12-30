@@ -717,3 +717,23 @@ func TestExtensionTextWraps(t *testing.T) {
 		t.Fatal("the version is lost beside a long name", row)
 	}
 }
+
+func TestExtensionViewOpenBranch(t *testing.T) {
+	a, c := openTestView(t)
+	v := a.extensions.view
+	v.ext.API = 13
+	answerQuack(t, a, c, extbridge.ListItems, []extbridge.Item{{ID: "suite", Label: "Suite", Expandable: true, OpenOnClick: true}})
+	y := a.viewLayout().list.origin() + 5
+	a.mouse(event{kind: evDown, x: 15, y: y, button: 1, clicks: 1})
+	if !v.expanded["suite"] || v.opening != 0 {
+		t.Fatal("arrow should only expand")
+	}
+	answerQuack(t, a, c, extbridge.ListItems, testItems)
+	a.mouse(event{kind: evDown, x: 60, y: y, button: 1, clicks: 1})
+	if !v.expanded["suite"] || v.opening == 0 {
+		t.Fatal("label should only open")
+	}
+	if q := answerQuack(t, a, c, extbridge.OpenItem, nil); q.Item != "suite" {
+		t.Fatal(q)
+	}
+}

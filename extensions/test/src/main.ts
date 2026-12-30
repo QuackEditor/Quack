@@ -150,10 +150,10 @@ export function activate(): void {
     buttons: () => [{ command: "editor", icon: "play" }],
     items(_, parent): ViewItem[] {
       return parent === undefined
-        ? [{ id: "a", label: "A", icon: "dot", color: "green", note: "1", expandable: true }]
+        ? [{ id: "a", label: "A", icon: "dot", color: "green", note: "1", expandable: true, openOnClick: true }]
         : [{ id: `${parent}/b`, label: "B", menu: [{ id: "tell", label: "Tell" }] }]
     },
-    async open(ctx, id) { await ctx.open(id) },
+    async open(ctx, id) { await ctx.open(id, id === "a" ? { symbol: "TestCart" } : undefined) },
     async action(_, id, action) { await ui.notify(`${action} ${id}`) },
   })
   const seen = (kind: string) => ({ path }: { readonly path: string }) => ui.notify(`${kind} ${path}`)

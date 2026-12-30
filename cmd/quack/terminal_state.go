@@ -91,7 +91,12 @@ func (t *terminalPanel) save() *savedTerminals {
 func (a *app) terminalPane(id int, dir string, local bool) *termPane {
 	q := tb.Request{Op: "open", Dir: dir}
 	if a.remote != nil && !local {
-		q.SSH = append(slices.Clone(a.remote.shared), a.remote.args[1:]...)
+		// Keep remote shells off the window's ControlMaster so restart and Esc do not drop them.
+		var args []string
+		if len(a.remote.shared) > 0 {
+			args = []string{"-S", "none"}
+		}
+		q.SSH = append(args, a.remote.args[1:]...)
 	}
 	return &termPane{id: id, start: q}
 }

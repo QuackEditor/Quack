@@ -26,6 +26,53 @@ type Config struct {
 }
 
 type Settings map[string]Config // "" for all, extension ID, or server group prefixed with lsp:
+
+// MergeEdits applies this window's edits to the copy just read under the
+// settings lock. Only the on-disk copy may be mutated.
+func MergeEdits(saved, before, after *Settings) *Settings {
+	if after == nil {
+		return nil
+	}
+	if saved == nil || *saved == nil {
+		saved = &Settings{}
+	}
+	for id, next := range *after {
+		var old Config
+		if before != nil {
+			old = (*before)[id]
+		}
+		dst := (*saved)[id]
+		if !slices.Equal(old.Paths, next.Paths) {
+			dst.Paths = next.Paths
+		}
+		dst.Overrides = mergeKeys(dst.Overrides, old.Overrides, next.Overrides)
+		dst.Env = mergeKeys(dst.Env, old.Env, next.Env)
+		if len(dst.Paths)+len(dst.Overrides)+len(dst.Env) == 0 {
+			delete(*saved, id)
+		} else {
+			(*saved)[id] = dst
+		}
+	}
+	return saved
+}
+
+func mergeKeys(dst, old, next map[string]string) map[string]string {
+	for k := range old {
+		if _, ok := next[k]; !ok {
+			delete(dst, k)
+		}
+	}
+	for k, v := range next {
+		if prev, ok := old[k]; !ok || v != prev {
+			if dst == nil {
+				dst = make(map[string]string)
+			}
+			dst[k] = v
+		}
+	}
+	return dst
+}
+
 type Location struct{ Path, Target string }
 
 type Lookup struct {

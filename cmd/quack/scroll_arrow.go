@@ -24,6 +24,10 @@ func (a *app) startArrow(s scrollList, mode string, up bool, now time.Time) {
 	switch mode {
 	case "sideScroll", "viewScroll", "stagedScroll", "graphScroll":
 		hit.x, hit.w = a.Width-scrollW, scrollW-splitGrab
+	case "problemScroll":
+		if a.termVisible() && a.term.current != nil {
+			hit.x = a.term.current.active.area.x + a.term.current.active.area.w - scrollW
+		}
 	case "settings":
 		step = settingsScrollStep // Settings uses pixel offsets.
 	case "fonts":

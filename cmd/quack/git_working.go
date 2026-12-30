@@ -46,6 +46,9 @@ func (d *document) workingTitle() string {
 }
 
 func (a *app) workBar() bool {
+	if a.zen {
+		return false
+	}
 	if a.gitView == nil || a.revision != nil || a.review != nil || a.comparison != nil || !a.prefs.GitGutter {
 		return false
 	}

@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	zen            bool
 	term           *terminalPanel
 	web            webViews
 	handlers       *editorHandlers
@@ -727,6 +728,9 @@ func (a *app) editDone() {
 func (a *app) visibleRows() int { return max(1, (a.editorBottom()-a.barHeight()-codePad)/a.lh) }
 func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
 func (a *app) documentGutter(doc *document) int {
+	if a.zen {
+		return a.zenMargin()
+	}
 	// Stacked versions line up in one gutter.
 	if p := a.revision; p != nil && p.old != nil && p.split && p.stacked && (doc == p.old || doc == p.draft) {
 		return a.revisionGutter(p) + stackedSign + a.stackedNumbers(p)
@@ -766,8 +770,13 @@ func (a *app) codeRight() int {
 	}
 	return a.editorRight()
 }
-func (a *app) editorRight() int { return a.w - max(scrollW, a.mapWidth()) }
-func (a *app) columns() int     { return max(1, (a.codeRight()-a.codeX())/a.cw) }
+func (a *app) editorRight() int {
+	if a.zen {
+		return a.w - a.zenMargin()
+	}
+	return a.w - max(scrollW, a.mapWidth())
+}
+func (a *app) columns() int { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 
 func (a *app) revealJump(row int) {
 	s := a.editorList()

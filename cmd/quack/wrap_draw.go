@@ -15,6 +15,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	x0 := edge + a.documentGutter(d)
 	grid := a.codeShift(x0, scrollShift{})
 	pane := box{edge, list.top(), right - edge, list.height}
+	if a.zen {
+		pane.x = x0 - 2
+		pane.w = right - pane.x
+	}
 	a.shiftY = list.shift(a.scale)
 	origin := list.origin()
 	first, last := list.index(list.top()-1), min(list.count-1, list.index(list.top()+list.height))
@@ -138,7 +142,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			num = a.diagnosticColor(issues.spans[0].item.Severity)
 			a.fill(pane.x, y, pane.w, a.lh, num.opacity(20))
 		}
-		if s.sub == 0 && a.prefs.LineNumbers {
+		if !a.zen && s.sub == 0 && a.prefs.LineNumbers {
 			if p != nil && p.split && p.stacked {
 				a.drawStackedNumbers(p, x0, s.base, baseline, num)
 			} else {
@@ -280,7 +284,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			a.clip = pane
 		}
 		a.shiftX = scrollShift{}
-		if !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
+		if !a.zen && !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil && s.to == s.end
 			a.drawBlame(d, line, y, edge, x+width*a.cw+extra, right, inline)
 		}

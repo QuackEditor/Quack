@@ -73,7 +73,7 @@ func (a *app) termLive(p *termPane) {
 }
 
 func terminalShortcut(m *keymap, i int) (commandID, bool) {
-	if i == nativeCommands["Ctrl+Shift+P"] {
+	if i == nativeCommands["Ctrl+Shift+P"] || m.commands[i].id == toggleFullscreen || m.commands[i].id == toggleZen {
 		return existingKey, true
 	}
 	id := m.commands[i].id

@@ -2,6 +2,10 @@
 
 Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
 
+## Full screen and Zen mode
+
+Press `F11` to toggle full screen. With a text file open, press `Shift+F11` to toggle Zen mode. It hides the panels, tabs, line numbers, minimap and status bar and centers the current file in a column up to 100 characters wide. Other tabs stay open. Use either mode on its own or combine them. Both commands are in the command palette.
+
 ## Build and run
 
 The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md) and HTTPS downloads. `quack-ext` also renders [extension WebViews](#extension-webviews).

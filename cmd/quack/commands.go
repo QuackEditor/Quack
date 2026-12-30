@@ -122,6 +122,8 @@ const (
 	toggleLineBlame
 	toggleFileBlame
 	pickKeyboardMode
+	toggleFullscreen
+	toggleZen
 	toggleWordWrap
 	defaultWordWrap
 	switchProject
@@ -235,6 +237,8 @@ var commands = []command{
 	{"Undo", "Z", ctrl, existingKey},
 	{"Redo", "Z", ctrl | shift, existingKey},
 	{"Select All", "A", ctrl, existingKey},
+	{"Toggle Full Screen", "F11", 0, toggleFullscreen},
+	{"Toggle Zen Mode", "F11", shift, toggleZen},
 	{"Toggle Word Wrap", "Z", alt, toggleWordWrap},
 	{"Use Default Word Wrap", "", 0, defaultWordWrap},
 	{"Toggle Line Comment", "/", ctrl, existingKey},
@@ -337,6 +341,9 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id == toggleZen {
+		return a.canZen()
+	}
 	return c.available(a.doc()) || (c.id == nextFind || c.id == prevFind || c.id == existingKey && c.key == "F") && a.canFind()
 }
 
@@ -345,7 +352,7 @@ func (c command) available(d *document) bool {
 		return true
 	}
 	switch c.id {
-	case toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+	case toggleFullscreen, toggleZen, toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
 		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
@@ -470,6 +477,10 @@ func (a *app) runCommand(c command) {
 		return
 	}
 	switch c.id {
+	case toggleFullscreen:
+		a.win.toggleFullscreen()
+	case toggleZen:
+		a.toggleZenMode()
 	case newTab:
 		a.newUntitled()
 	case switchProject:

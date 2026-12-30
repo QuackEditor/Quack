@@ -60,6 +60,8 @@ void layoutMacTitleBar(SDL_Window *win, int height) {
         NSButton *close = [window standardWindowButton:NSWindowCloseButton];
         NSButton *mini = [window standardWindowButton:NSWindowMiniaturizeButton];
         NSButton *zoom = [window standardWindowButton:NSWindowZoomButton];
+        close.hidden = mini.hidden = zoom.hidden = (height == 0);
+        if (height == 0) return;
         NSView *group = close.superview;
         NSView *bar = group.superview;
         if (!bar || !bar.superview || group != mini.superview || group != zoom.superview ||

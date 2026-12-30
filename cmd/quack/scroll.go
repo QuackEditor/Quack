@@ -375,7 +375,7 @@ func (s scrollList) limit() int {
 }
 func (s scrollList) offset() int       { return s.pos.pixels(s.stride) }
 func (s scrollList) visualOffset() int { return s.motion.pixels(s.pos, s.stride) }
-func (s scrollList) top() int          { return max(bar, s.header) + s.inset }
+func (s scrollList) top() int          { return s.header + s.inset }
 func (s scrollList) origin() int       { return s.top() + s.pad - s.visualOffset() }
 func (s scrollList) moveTo(px int)     { *s.pos = position(clamp(px, 0, s.limit())) / position(s.stride) }
 func (s scrollList) pageRows() int     { return max(1, (s.height-s.pad)/s.stride) }

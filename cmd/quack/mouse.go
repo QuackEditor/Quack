@@ -245,7 +245,7 @@ func (a *app) editorRegion(x, y int) editorRegion {
 		return editorEmpty
 	case x >= a.w-a.mapWidth():
 		return editorMinimap
-	case x >= a.w-scrollW:
+	case !a.zen && x >= a.w-scrollW:
 		return editorScrollbar
 	case y < topBar+a.hexHeaderHeight() && a.doc().binary():
 		if a.hexOpenBox().has(x, y) {
@@ -258,6 +258,9 @@ func (a *app) editorRegion(x, y int) editorRegion {
 }
 
 func (a *app) inGutter(x int) bool {
+	if a.zen {
+		return false
+	}
 	if a.doc().binary() {
 		return x < a.hexGrid().hex
 	}
@@ -609,7 +612,7 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 		return
 	}
-	if a.termVisible() && a.terminalMouse(e) {
+	if !a.zen && a.termVisible() && a.terminalMouse(e) {
 		// The terminal handles motion over its text without repainting.
 		// Clear the previous tab, toolbar or divider hover on the way in.
 		if e.kind == evMouse && (a.terminalBar().has(wasX, wasY) || a.term.dividerAt(wasX, wasY, a.contentBottom()) != 0) {
@@ -1219,7 +1222,7 @@ func (a *app) mouse(e event) {
 		a.drag = "select"
 		return
 	}
-	if e.clicks >= 3 || x < a.codeX()-8 {
+	if e.clicks >= 3 || !a.zen && x < a.codeX()-8 {
 		a.startSpanDrag(dragLines, x, y)
 		return
 	}

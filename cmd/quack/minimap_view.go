@@ -19,6 +19,9 @@ const mapMinColumns = 60
 
 // Keep room for editing when the window or the split gets narrow.
 func (a *app) mapWidth() int {
+	if a.zen {
+		return 0
+	}
 	if d := a.doc(); !a.prefs.Minimap || d == nil || d.binary() {
 		return 0
 	}

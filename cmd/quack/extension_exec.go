@@ -272,8 +272,17 @@ func (c *extensionClient) runOf(a *app, m extbridge.Message, id uint64) *extensi
 
 func programKey(ext, name string) string { return ext + " " + name }
 
+func (c *extensionClient) programRun(a *app, m extbridge.Message, id uint64) *extensionRun {
+	r := c.runOf(a, m, id)
+	if r != nil && r.stopPrograms {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The program was stopped"))
+		return nil
+	}
+	return r
+}
+
 func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec) {
-	r := c.runOf(a, m, q.Run)
+	r := c.programRun(a, m, q.Run)
 	if r == nil {
 		return
 	}
@@ -339,6 +348,10 @@ func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name strin
 		p.stream.call.Store(call)
 	}
 	set.add(p, a.saving != nil)
+	r.programStarted = true
+	if r.view != nil {
+		a.paint = true
+	}
 	go func() {
 		// Without the host, nothing can use the result.
 		detach := context.AfterFunc(c.ctx, func() { p.stop(programGrace) })

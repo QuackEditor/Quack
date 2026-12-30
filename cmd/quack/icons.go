@@ -102,6 +102,7 @@ const (
 	iconIdeaSquint
 	iconFlask
 	iconPlay
+	iconStop
 	iconFilePlay
 	iconTextCursor
 	iconOutput
@@ -307,6 +308,12 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-3.5, -7, 3.5, -7)
 		stroke(-2, -7, -2, -2, -6.5, 5, -6, 6.5, -5, 7, 5, 7, 6, 6.5, 6.5, 5, 2, -2, 2, -7)
 		stroke(-4.3, 1.5, -2, 1, 2, 2, 4.3, 1.5)
+	case iconStop:
+		// A solid square with slightly rounded corners.
+		cover(func(x, y float64) float64 {
+			dx, dy := math.Abs(x-center)-4*s, math.Abs(y-center)-4*s
+			return math.Hypot(max(0, dx), max(0, dy)) - 1.5*s
+		})
 	case iconPlay:
 		stroke(-4, -6, 6, 0, -4, 6, -4, -6)
 	case iconTextCursor:

@@ -465,6 +465,7 @@ func (a *app) viewMenu(v *extensionView, i int, e event) {
 type viewLayout struct {
 	area, refresh, close, tools box
 	shown                       int
+	stop                        *extensionRun
 	list                        scrollList
 }
 
@@ -479,6 +480,16 @@ func (a *app) viewLayout() viewLayout {
 		// The overflow menu also owns Refresh, leaving room for the title.
 		l.refresh.x, l.refresh.w = l.close.x, 0
 		slots := min(n+1, max(1, (l.refresh.x-106)/panelHeaderHeight))
+		if v.buttons[0].Icon == "play" {
+			// Keep Play/Stop reachable even in the narrowest sidebar.
+			slots = max(2, slots)
+			var newest uint64
+			for id, r := range a.extensions.runs {
+				if id > newest && r.programStarted && r.view != nil && r.ext == v.ext && r.view.id == v.id {
+					newest, l.stop = id, r
+				}
+			}
+		}
 		l.shown = slots - 1
 		l.tools = box{l.refresh.x - panelHeaderHeight*slots, top, panelHeaderHeight * slots, gitHeaderHeight}
 	}
@@ -724,6 +735,15 @@ func (v *extensionView) setButtons(list []extbridge.ViewButton) {
 
 func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
 	index := (e.x - l.tools.x) / panelHeaderHeight
+	if r := l.stop; index == 0 && r != nil {
+		// Cancel this run's programs, including later jobs in a batch.
+		// Keep its context alive to report cancellation and refresh the view.
+		if !r.stopPrograms && !r.cancelled {
+			r.stopPrograms = true
+			a.extensions.programs.stop(func(p *extensionProgram) bool { return p.run == r })
+		}
+		return
+	}
 	var actions []menuAction
 	buttons := v.buttons[l.shown:]
 	if index < l.shown {
@@ -766,6 +786,9 @@ func (a *app) drawViewTools(v *extensionView, l viewLayout) {
 		b, icon, _, disabled := v.tool(l, i)
 		if disabled {
 			a.iconIn(b, icon, a.dim.opacity(115))
+		} else if icon == iconStop {
+			a.toolFace(b, a.overTool(b), false)
+			a.iconIn(b, icon, a.red)
 		} else if icon == iconPlay {
 			a.toolFace(b, a.overTool(b), false)
 			a.iconIn(b, icon, a.gitNew)
@@ -785,6 +808,12 @@ func viewButtonIcon(name string) symbol {
 
 func (v *extensionView) tool(l viewLayout, i int) (box, symbol, string, bool) {
 	b := box{l.tools.x + i*panelHeaderHeight, l.tools.y, panelHeaderHeight, l.tools.h}
+	if r := l.stop; i == 0 && r != nil {
+		if r.stopPrograms || r.cancelled {
+			return b, iconStop, "Stopping…", true
+		}
+		return b, iconStop, "Stop " + r.name, false
+	}
 	if i >= l.shown {
 		return b, iconMore, "More actions", false
 	}

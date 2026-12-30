@@ -32,7 +32,7 @@ func (s *programStream) Write(b []byte) (int, error) {
 }
 
 func (c *extensionClient) readProgram(a *app, m extbridge.Message, run, stream uint64, stop bool) {
-	r := c.runOf(a, m, run)
+	r := c.programRun(a, m, run)
 	if r == nil {
 		return
 	}

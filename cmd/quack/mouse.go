@@ -407,6 +407,22 @@ func (a *app) blurSearch() {
 	}
 }
 
+// Outside-click handlers run before the divider that owns the press.
+func (a *app) panelResizePress(e event) bool {
+	if e.kind != evDown || e.button != 1 || a.drag != "" || a.session == nil {
+		return false
+	}
+	x, y := e.x, e.y
+	if a.onSplit(x) || a.webDividerAt(x, y) || a.splitCornerAt(x, y).active() {
+		return true
+	}
+	if x < a.Width {
+		return !(a.graphMoved && e.clicks > 1) && (a.graphHandle().has(x, y) ||
+			a.graphBar().has(x, y) && !a.graphSearchButton().has(x, y) && !a.syncGear().has(x, y))
+	}
+	return a.problemsResizeAt(x, y) || a.termVisible() && a.term.dividerAt(x, y, a.contentBottom()) != 0
+}
+
 func (a *app) mouse(e event) {
 	if a.drag != "corner" && a.corner.active() {
 		a.corner, a.paint = splitCorner{}, true
@@ -418,7 +434,8 @@ func (a *app) mouse(e event) {
 	a.bindEditor()
 	a.syncFind()
 	a.setSymbolModifier(e)
-	if e.kind == evDown && a.focus == "commit" && a.gitView != nil && a.dialog == "" && a.settings == nil && !a.popupOpen() {
+	resizing := a.panelResizePress(e)
+	if !resizing && e.kind == evDown && a.focus == "commit" && a.gitView != nil && a.dialog == "" && a.settings == nil && !a.popupOpen() {
 		l := a.commitLayout()
 		if !l.frame.has(e.x, e.y) || l.button.has(e.x, e.y) || l.amend.has(e.x, e.y) {
 			a.focus, a.paint = "tree", true
@@ -527,7 +544,7 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
-	if e.kind == evDown && (!searchRow.has(e.x, e.y) || e.x >= a.Width-splitGrab) {
+	if !resizing && e.kind == evDown && (!searchRow.has(e.x, e.y) || e.x >= a.Width-splitGrab) {
 		// Dismissing a popup can restore the previously focused search field.
 		defer a.blurSearch()
 	}
@@ -654,12 +671,14 @@ func (a *app) mouse(e event) {
 			return
 		}
 	}
-	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
+	// The bottom divider overlaps the last few pixels of docked Find.
+	resizeFind := a.findOpen() && (resizing || a.drag == "problemSplit" || a.drag == "split" || a.drag == "graphSplit")
+	if a.settings == nil && !resizeFind && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
 	if e.kind == evDown && a.settings == nil {
 		a.finder.diff.repeat = false
-		if a.findFocused() && (a.overview() != nil || a.compactReview()) {
+		if !resizing && a.findFocused() && (a.overview() != nil || a.compactReview()) {
 			a.blurFind()
 		}
 	}
@@ -842,7 +861,7 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
-	if a.dialog != "" {
+	if a.dialog != "" && !(resizing && a.findFocused()) {
 		if a.confirming() || a.dialog == "conflict" {
 			return
 		}

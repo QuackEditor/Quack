@@ -130,15 +130,20 @@ func (v *webViews) leave() {
 	}
 }
 
+func (a *app) webDividerAt(x, y int) bool {
+	v := &a.web
+	// The tab's close button owns its full width up to the divider.
+	tab := v.panes[webTab]
+	tabHeader := tab != nil && tab.area.w > 0 && x < a.w && y < tab.area.y
+	return v.width > 0 && abs(x-a.w) <= splitGrab && y >= a.barHeight() && y < a.contentBottom() && !tabHeader
+}
+
 func (a *app) webMouse(e event) bool {
 	v := &a.web
 	if a.popupOrDialog() || a.drag != "" && a.drag != "web" && a.drag != "webResize" {
 		return false
 	}
-	// The tab's close button owns its full width up to the divider.
-	tab := v.panes[webTab]
-	tabHeader := tab != nil && tab.area.w > 0 && e.x < a.w && e.y < tab.area.y
-	if a.drag == "webResize" || a.drag == "" && v.width > 0 && abs(e.x-a.w) <= splitGrab && e.y >= a.barHeight() && e.y < a.contentBottom() && !tabHeader {
+	if a.drag == "webResize" || a.drag == "" && a.webDividerAt(e.x, e.y) {
 		v.resizeHover = a.drag == ""
 		// The grab area overlaps both the editor and the WebView.
 		v.leave()
@@ -303,7 +308,7 @@ func (a *app) webMouse(e event) bool {
 		}
 		return true
 	}
-	if e.kind == evDown && a.focus == "web" {
+	if e.kind == evDown && a.focus == "web" && !a.panelResizePress(e) {
 		a.focus, a.paint = "code", true
 	}
 	return false

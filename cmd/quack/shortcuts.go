@@ -315,13 +315,20 @@ func (a *app) shortcutsFor(i int) []string {
 	return list
 }
 
-func (a *app) commandShortcut(c command) string {
+func (a *app) shortcutIndex(c command) (int, bool) {
+	if c.id >= extensionCommands {
+		i := len(shortcutCommands) + int(c.id-extensionCommands)
+		list := a.keymap().commands
+		return i, i < len(list) && list[i] == c
+	}
+	// Palette labels can include the current tab name or selection.
 	c.name = ""
 	i, ok := commandIndex[c]
-	if c.id >= extensionCommands {
-		i = len(shortcutCommands) + int(c.id-extensionCommands)
-		ok = i < len(a.keymap().commands)
-	}
+	return i, ok
+}
+
+func (a *app) commandShortcut(c command) string {
+	i, ok := a.shortcutIndex(c)
 	if !ok {
 		return a.shortcutLabel(c.shortcut())
 	}

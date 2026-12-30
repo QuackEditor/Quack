@@ -237,6 +237,9 @@ func skipsText(skip, s string) bool {
 // SDL can send the printable part of an Alt shortcut as a separate
 // text event. Suppress only the matching character until the next key.
 func (a *app) typed(s string) {
+	if a.picker != nil && (a.picker.keys.recording != 0 || a.treeMenu != nil) {
+		return
+	}
 	if a.picker != nil && a.picker.auth != nil {
 		a.picker.field.insert(s)
 		return

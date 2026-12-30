@@ -1766,7 +1766,7 @@ func (a *app) extensionsFound() {
 	a.useFileAssociations()
 	a.checkThemes()
 	x := &a.extensions
-	if a.settings != nil {
+	if k := a.shortcutRecorder(); k != nil && k.recording != 0 {
 		a.stopRecording() // the row can be another one now
 	}
 	if a.shortcuts != nil {

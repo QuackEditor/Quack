@@ -102,7 +102,26 @@ func TestExtensionViewButtons(t *testing.T) {
 		t.Fatal(v.buttons)
 	}
 	l := a.viewLayout()
-	a.pressView(event{x: l.tools.x + 1, y: l.tools.y + 5, button: 1})
+	a.win = &window{}
+	x, y := l.tools.x+panelHeaderHeight/2, l.tools.y+panelHeaderHeight/2
+	hover := func(x, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != want {
+			t.Fatalf("toolbar cursor %d, want %d", a.win.cursor, want)
+		}
+	}
+	hover(x, cursorHand)
+	v.buttons[0].Disabled = true
+	hover(x, cursorArrow)
+	clickAt(a, x, y)
+	if len(c.out) != 0 {
+		t.Fatal("disabled button ran a command")
+	}
+	hover(x+panelHeaderHeight, cursorHand) // More actions
+	v.buttons[0].Disabled = false
+	hover(x, cursorHand)
+	a.pressView(event{x: x, y: y, button: 1})
 	if q := answerQuack(t, a, c, extbridge.RunCommand, nil); q.Command != "go" {
 		t.Fatal(q)
 	}

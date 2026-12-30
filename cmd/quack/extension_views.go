@@ -493,7 +493,11 @@ func (a *app) overView(x, y int) bool {
 		return false
 	}
 	l := a.viewLayout()
-	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.tools.has(x, y) || l.close.has(x, y) || l.refresh.has(x, y)
+	if l.tools.has(x, y) {
+		_, _, _, disabled := a.extensions.view.tool(l, (x-l.tools.x)/panelHeaderHeight)
+		return !disabled
+	}
+	return a.sidebarRow(sidebarPane{l.list, viewRows}, x, y) >= 0 || l.close.has(x, y) || l.refresh.has(x, y)
 }
 
 func (a *app) pressView(e event) bool {

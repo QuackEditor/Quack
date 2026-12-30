@@ -26,16 +26,17 @@ func (a *app) panelTools() panelTools {
 	if a.logs.visible && a.logs.current != nil {
 		t.clear = take()
 	}
-	pw := min(98, max(0, (right-b.x)*3/5))
-	t.problems = box{b.x, b.y, pw, b.h}
-	t.output = box{b.x + pw, b.y, min(65, max(0, right-b.x-pw)), b.h}
+	space := max(0, right-b.x)
 	if a.logs.visible && a.logs.current != nil {
-		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32))
+		space = max(0, space-problemsBar-4)
+	}
+	pw := min(118, space*56/100)
+	t.problems = box{b.x, b.y, pw, b.h}
+	t.output = box{b.x + pw, b.y, min(86, space-pw), b.h}
+	if a.logs.visible && a.logs.current != nil {
+		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		if w > 0 {
 			t.pick = box{right - w, b.y, w, b.h}
-		} else if t.clear.w > 0 {
-			t.pick = t.clear
-			t.clear = box{}
 		}
 	}
 	return t
@@ -52,13 +53,13 @@ func (a *app) drawPanelTools() {
 	if n+w > 0 {
 		title += " " + strconv.Itoa(n+w)
 	}
-	tab := func(b box, name string, on bool) {
+	tab := func(b box, id symbol, name string, on bool) {
 		over := a.overTool(b)
 		a.toolFace(b, over, on)
-		a.toolText(b, name, false, a.toolInk(over, on))
+		a.toolLabel(b, id, name, false, a.toolInk(over, on))
 	}
-	tab(t.problems, title, !a.logs.visible)
-	tab(t.output, "Output", a.logs.visible)
+	tab(t.problems, iconAlertTriangle, title, !a.logs.visible)
+	tab(t.output, iconOutput, "Output", a.logs.visible)
 	if !a.logs.visible && n+w > 0 {
 		x, mid := t.output.x+t.output.w+14, t.output.y+t.output.h/2
 		files := "in " + plural(len(a.problems.shown), "file")
@@ -68,7 +69,7 @@ func (a *app) drawPanelTools() {
 		}
 	}
 	if t.pick.w > 0 {
-		a.dropdownButton(t.pick, a.logs.current.label)
+		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
 	}
 	if t.clear.w > 0 {
 		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
@@ -102,7 +103,7 @@ func (a *app) pressPanelTools(e event) {
 			if ch == p.current {
 				current = i
 			}
-			items = append(items, menuAction{label: ch.label, run: func() { p.selectChannel(ch) }})
+			items = append(items, choice(ch.icon, ch.label, func() { p.selectChannel(ch) }))
 		}
 		a.showDropdown(func() box { return a.panelTools().pick }, current, items...)
 	}

@@ -44,6 +44,7 @@ type outputLine struct {
 }
 type outputChannel struct {
 	owner, name, label string
+	icon               symbol
 	lines              []outputLine
 	bytes, runs        int
 	row                position
@@ -352,10 +353,15 @@ func (p *outputPanel) channel(ext *installedExtension, name string) *outputChann
 		return nil
 	}
 	label := ext.Name
+	icon := iconOutput
 	if name != label {
 		label += " · " + name
+	} else if id := ext.viewIconName(); id != "" {
+		if _, ok := viewIcons[id]; ok {
+			icon = viewButtonIcon(id)
+		}
 	}
-	ch := &outputChannel{owner: ext.ID, name: name, label: label}
+	ch := &outputChannel{owner: ext.ID, name: name, label: label, icon: icon}
 	p.channels = append(p.channels, ch)
 	// Use the first available channel until the saved one appears. An
 	// explicit selection or show request cancels the pending restore.
@@ -368,7 +374,7 @@ func (p *outputPanel) channel(ext *installedExtension, name string) *outputChann
 }
 
 func (ch *outputChannel) clear() {
-	*ch = outputChannel{owner: ch.owner, name: ch.name, label: ch.label}
+	*ch = outputChannel{owner: ch.owner, name: ch.name, label: ch.label, icon: ch.icon}
 }
 
 func (ch *outputChannel) add(lines []outputLine) {

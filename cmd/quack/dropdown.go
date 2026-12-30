@@ -7,14 +7,21 @@ type dropdown struct {
 	row     position
 }
 
-func (a *app) dropdownButton(b box, label string) {
+func (a *app) dropdownButton(b box, id symbol, label string) {
 	open := a.treeMenu != nil && a.treeMenu.dropdown != nil && a.treeMenu.dropdown.anchor() == b
 	over := open || a.overTool(b)
-	if b.w < 48 {
+	if b.w < 8+chevronWidth+toolIconSpace {
 		a.toolIcon(b, iconDown, over, false)
 		return
 	}
-	a.toolButton(b, label, true, over)
+	if b.w < 48+toolIconSpace {
+		label = ""
+	}
+	if !over {
+		a.fillBox(b, a.toolRest())
+	}
+	a.toolFace(b, over, false)
+	a.toolLabel(b, id, label, true, a.fg)
 }
 
 // Share popup dismissal, keyboard navigation and release-to-choose with menus.
@@ -53,7 +60,7 @@ func (a *app) dropdownLayout(m *treeMenu) treeMenuLayout {
 
 	w := b.w
 	for _, item := range m.actions {
-		w = max(w, a.width(&a.small, item.label)+44)
+		w = max(w, a.width(&a.small, item.label)+44+toolIconSpace)
 	}
 	if n < count {
 		w += scrollW
@@ -98,7 +105,9 @@ func (a *app) drawDropdown(m *treeMenu, l treeMenuLayout) {
 			a.menuHighlight(r, a.blue, m.keyboard, int(m.pressed) == i+1)
 		}
 		mid := r.y + r.h/2
-		a.note(r.x+8, mid+4, a.fitName(&a.small, m.actions[i].label, r.w-36), a.fg)
+		item := m.actions[i]
+		a.icon(item.icon, r.x+15, mid, a.fg)
+		a.note(r.x+8+toolIconSpace, mid+4, a.fitName(&a.small, item.label, r.w-36-toolIconSpace), a.fg)
 		if i == m.dropdown.current {
 			a.icon(iconCheck, r.x+r.w-13, mid, a.fg)
 		}

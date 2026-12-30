@@ -10,12 +10,19 @@ import (
 
 // A single sidebar view can supply a recognizable default for the whole
 // extension. Menu construction only uses native icons, without loading assets.
+func (ext *installedExtension) viewIconName() string {
+	if len(ext.Views) == 1 {
+		for _, view := range ext.Views {
+			return view.Icon
+		}
+	}
+	return ""
+}
+
 func (c extensionCommand) menuIcon() symbol {
 	name := c.ext.Commands[c.id].Icon
-	if name == "" && len(c.ext.Views) == 1 {
-		for _, view := range c.ext.Views {
-			name = view.Icon
-		}
+	if name == "" {
+		name = c.ext.viewIconName()
 	}
 	if _, ok := viewIcons[name]; ok {
 		return viewButtonIcon(name)

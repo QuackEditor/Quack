@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+)
 
 func TestOutputDropdownAnchor(t *testing.T) {
 	a := scrollApp()
@@ -8,13 +12,20 @@ func TestOutputDropdownAnchor(t *testing.T) {
 	prepareStatusPainter(a)
 	p := &a.logs
 	p.visible = true
-	p.channels = []*outputChannel{{label: "Go Tests"}, {label: "Go Tests · Log"}}
-	p.current = p.channels[0]
+	ext := &installedExtension{Manifest: &extbridge.Manifest{Name: "Go Tests", Views: map[string]extbridge.View{"tests": {Icon: "flask"}}}}
+	p.channel(ext, ext.Name).clear()
+	p.channel(ext, "Log")
+	if p.current.icon != iconFlask {
+		t.Fatal("clearing output lost its view icon")
+	}
 	a.resizeProblems(200)
 	b := a.panelTools().pick
 	var panel box
 	for _, x := range []int{b.x, b.x + b.w - 1} {
 		a.pressPanelTools(event{button: 1, x: x, y: b.y})
+		if m := a.treeMenu; m.actions[0].icon != iconFlask || m.actions[1].icon != iconOutput {
+			t.Fatal("expected view and log icons in dropdown")
+		}
 		l := a.treeMenuLayout()
 		if l.panel.y <= b.y+b.h || l.panel.x+l.panel.w != b.x+b.w || panel.w != 0 && panel != l.panel {
 			t.Fatalf("button %+v, popup %+v, previous %+v", b, l.panel, panel)

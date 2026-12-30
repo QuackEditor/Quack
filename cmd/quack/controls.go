@@ -114,6 +114,23 @@ func (b box) toolSquare() box {
 }
 
 func (p *painter) toolText(b box, label string, menu bool, c ink) {
+	p.toolLabel(b, -1, label, menu, c)
+}
+
+const toolIconSpace = 20
+
+func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) {
+	if id >= 0 {
+		if b.w < 16 {
+			return
+		}
+		if !menu && b.w < toolIconSpace+36 {
+			p.iconIn(b, id, c)
+			return
+		}
+		b.x += toolIconSpace
+		b.w -= toolIconSpace
+	}
 	end := 0
 	if menu && b.w >= 8+chevronWidth {
 		end = chevronWidth
@@ -121,6 +138,9 @@ func (p *painter) toolText(b box, label string, menu bool, c ink) {
 	label = p.fitName(&p.small, label, b.w-8-end)
 	w := p.width(&p.small, label)
 	x := b.x + (b.w-w-end)/2
+	if id >= 0 {
+		p.icon(id, x-13, b.y+b.h/2, c)
+	}
 	p.note(x, b.y+b.h/2+4, label, c)
 	if end > 0 {
 		p.icon(iconDown, x+w+end/2+2, b.y+b.h/2, c)

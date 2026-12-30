@@ -48,6 +48,31 @@ func TestPanelHeaders(t *testing.T) {
 	}
 }
 
+func TestPanelHeaderSplitHover(t *testing.T) {
+	a := problemsApp(t)
+	a.logs.current = &outputChannel{label: "Go Tests"}
+	a.showOutputPanel(true)
+	tab := a.panelTools().problems
+	hovered := func() bool {
+		a.list = a.list[:0]
+		a.drawPanelTools()
+		return slices.ContainsFunc(a.list, func(q quad) bool { return q.color == a.toolHover() })
+	}
+	for _, y := range []int{tab.y + 1, tab.y + 2*splitGrab, tab.y + tab.h/2} {
+		x := tab.x + splitGrab
+		a.mouse(event{kind: evMouse, x: x + 1, y: y})
+		if !hovered() {
+			t.Fatal("missing Problems hover beside the handle", y)
+		}
+		for _, kind := range []int{evMouse, evDown, evUp} {
+			a.mouse(event{kind: kind, button: 1, clicks: 1, x: x, y: y})
+			if hovered() || a.overProblemsButton(x, y) || !a.logs.visible {
+				t.Fatalf("Problems reacted under the handle at y=%d, event=%d", y, kind)
+			}
+		}
+	}
+}
+
 func TestPanelHeaderUnderlineResize(t *testing.T) {
 	a := scrollApp()
 	a.h = 700

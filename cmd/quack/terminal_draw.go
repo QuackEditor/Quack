@@ -10,7 +10,7 @@ import (
 
 func (a *app) termScroll(p *termPane) scrollList {
 	h := max(1, p.rows) * a.lh
-	return scrollList{pos: &p.row, header: p.area.y + max(0, (p.area.h-h)/2), height: h, stride: a.lh, count: p.history + p.rows, motion: &a.sideMotion}
+	return scrollList{pos: &p.row, header: p.area.y, height: h, stride: a.lh, count: p.history + p.rows, motion: &a.sideMotion}
 }
 func (a *app) terminalBar() box {
 	b := a.problemsHeader()
@@ -84,9 +84,10 @@ func (a *app) layoutTerminalTabs(bar box, pad int) {
 }
 
 func (a *app) drawTerminals(b box, pad int) {
-	a.shiftY = scrollShift{}
-	a.full()
+	// Keep the panel header's device-pixel anchor through both tab rows
+	// and every pane. Only the bottom edge stays fixed during a drag.
 	bar := a.terminalBar()
+	barTop, barBottom := a.drawY(bar.y), a.drawY(bar.y+bar.h)
 	a.clip = b
 	a.fillBox(bar, a.top)
 	t := a.term
@@ -98,9 +99,9 @@ func (a *app) drawTerminals(b box, pad int) {
 		icon, label := tab.active.tabLabel()
 		body := tab.header
 		body.w -= tab.close.w
-		a.clip = body
+		a.clipBand(body, barTop, barBottom)
 		a.toolTab(body, icon, label, tab == t.current)
-		a.clip = tab.close
+		a.clipBand(tab.close, barTop, barBottom)
 		a.toolIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
 	}
 	a.clip = b
@@ -118,16 +119,19 @@ func (a *app) drawTerminals(b box, pad int) {
 			continue
 		}
 		a.termLayout(p, r)
-		a.clip = r
-		a.fillBox(r, a.bg)
+		bottom := a.px(b.y + b.h)
+		a.clipBand(r, a.drawY(top), bottom)
+		// Cover the independently rounded bottom pixel up to the clip.
+		a.fill(x, top, r.w, r.h+1, a.bg)
 		if i > 0 {
-			a.fill(x, top, 1, r.h, a.border)
+			a.fill(x, top, 1, r.h+1, a.border)
 		}
 		if len(panes) > 1 && p == t.current.active {
 			a.topLine(x, top, r.w, a.blue)
 		}
 		a.drawTerminalPane(p)
 	}
+	a.shiftY = scrollShift{}
 	a.full()
 }
 func (a *app) drawTerminalPane(p *termPane) {
@@ -145,8 +149,12 @@ func (a *app) drawTerminalPane(p *termPane) {
 		display := position(base)
 		s.pos = &display
 	}
-	a.clip = box{b.x, max(b.y, s.top()), b.w - scrollW, min(b.h, s.height)}
-	a.shiftY = s.shift(a.scale)
+	grid := box{b.x, s.top(), b.w - scrollW, min(b.h, s.height)}
+	a.clipBand(grid, a.drawY(grid.y), min(a.px(b.y+b.h), a.drawY(grid.y+grid.h)))
+	anchor := a.shiftY
+	scroll := s.shift(a.scale)
+	a.shiftY.logical += scroll.logical
+	a.shiftY.physical += scroll.physical
 	origin := s.origin()
 	x0 := b.x + 7
 	focused := a.terminalInput() == p && a.caretFocused()
@@ -248,8 +256,8 @@ func (a *app) drawTerminalPane(p *termPane) {
 			a.fill(x, y, a.cw, a.lh, a.fg.opacity(115))
 		}
 	}
-	a.shiftY = scrollShift{}
-	a.clip = b
+	a.shiftY = anchor
+	a.clipBand(b, a.drawY(b.y), a.px(b.y+b.h))
 	if s.limit() > 0 {
 		a.drawScrollbar(s, b.x+b.w, a.drag == "problemScroll" || b.has(a.mx, a.my) && a.mx >= b.x+b.w-scrollW)
 	}

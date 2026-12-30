@@ -1,8 +1,10 @@
 package main
 
 import (
-	tb "github.com/QuackEditor/Quack/internal/termbridge"
+	"slices"
 	"testing"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 func TestTerminalViewport(t *testing.T) {
@@ -253,5 +255,45 @@ func TestTerminalClickOutside(t *testing.T) {
 	click(450, 10)
 	if a.focus == "terminal" {
 		t.Fatal("clicking empty title bar should release terminal focus")
+	}
+}
+
+func TestTerminalResizeAnchor(t *testing.T) {
+	a := problemsApp(t)
+	overviewGlyphs(a)
+	a.icons[iconMonitor] = box{x: 990, w: 12, h: 12}
+	p := &termPane{running: true, lines: make([][]tb.Run, tb.Overscan+3)}
+	p.lines[tb.Overscan] = []tb.Run{{Text: "prompt", Width: 6}}
+	p.lines[tb.Overscan+1] = []tb.Run{{Text: "second", Width: 6}}
+	p.frame.Rows, p.frame.Y = 5, 2
+	tab := &termTab{panes: []*termPane{p}, active: p}
+	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}, send: make(chan tb.Request, 128)}
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 1.75, 2} {
+		a.scale = dpi
+		var want []quad
+		for i := range 101 {
+			height := 220 - abs(50-i)
+			a.resizeProblems(height)
+			a.list = a.list[:0]
+			a.drawProblems()
+			top := uint16(a.px(a.problemsPanel().y))
+			var got []quad
+			for _, q := range a.list {
+				// Skip stretching backgrounds. Compare both tab strips, glyphs and cursor.
+				if int(q.h) > a.px(panelHeaderHeight) {
+					continue
+				}
+				q.y -= top
+				got = append(got, q)
+			}
+			if want == nil {
+				want = got
+			} else if !slices.Equal(got, want) {
+				t.Fatalf("scale %v height %d: terminal moved relative to panel", dpi, height)
+			}
+			if a.shiftY != (scrollShift{}) {
+				t.Fatal("panel anchor leaked")
+			}
+		}
 	}
 }

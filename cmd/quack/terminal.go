@@ -23,6 +23,7 @@ type terminalPanel struct {
 	sections      []*termSection
 	current       *termSection
 	visible, last bool
+	restoring     bool
 	next          int
 	send          chan tb.Request
 	frames        chan tb.Frame
@@ -326,8 +327,33 @@ func (a *app) closeTerminal(section *termSection, p *termPane) {
 	}
 	a.paint = true
 }
+
+// The first paint opens visible panes. Start the rest after the restart
+// connection and font metrics are ready, even if the whole dock is hidden.
+func (a *app) openSavedTerminals() {
+	t := a.term
+	bar := box{a.Width, 0, a.w - a.Width, panelHeaderHeight}
+	for i, section := range t.sections {
+		b := t.sectionBar(bar, i)
+		b.h = a.savedPanelHeight() - 2*panelHeaderHeight - 1
+		for _, p := range section.tabs {
+			if p.running {
+				continue
+			}
+			if t.send != nil && len(t.send) == cap(t.send) {
+				return
+			}
+			a.sizeTerminal(p, b, t.visible && p == section.active)
+		}
+	}
+	t.restoring = false
+}
+
 func (a *app) pollTerminals() {
 	t := a.term
+	if t.restoring {
+		a.openSavedTerminals()
+	}
 	if !t.blink.IsZero() && time.Now().After(t.blink) {
 		t.blink = time.Time{}
 		t.dark = !t.dark
@@ -341,7 +367,10 @@ func (a *app) pollTerminals() {
 					if f.ID != 0 && p.id != f.ID {
 						continue
 					}
+					oldTitle := p.frame.Title
 					switch {
+					case f.MetadataOnly:
+						p.frame.Title, p.frame.Directory, p.frame.ShellPID = f.Title, f.Directory, f.ShellPID
 					case f.Error != "":
 						p.failure = f.Error
 					case f.Clipboard != "":
@@ -353,7 +382,7 @@ func (a *app) pollTerminals() {
 							a.sideMotion.target += float64(p.row-old) * float64(a.lh)
 						}
 					}
-					if p.shown {
+					if p.shown || t.visible && oldTitle != p.frame.Title {
 						a.paint = true
 					}
 				}
@@ -387,20 +416,25 @@ func (p *termPane) update(f tb.Frame) {
 	p.frame = f
 }
 
-func (a *app) termLayout(p *termPane, b box) {
-	p.area = b
+func (a *app) sizeTerminal(p *termPane, b box, shown bool) {
 	w, h := clamp((b.w-14-scrollW)/max(1, a.cw), 1, 2048), clamp(b.h/max(1, a.lh), 1, 1024)
 	if p.cols != w || p.rows != h {
 		q := tb.Request{Op: "resize"}
 		if !p.running {
 			q = p.start
+			q.Background = !shown
 		}
 		q.Cols, q.Rows, q.Serial = w, h, p.serial+1
 		if a.termSend(p, q) {
 			p.cols, p.rows, p.serial = w, h, q.Serial
-			p.running, p.shown = true, true
+			p.running, p.shown = true, shown
 		}
 	}
+}
+
+func (a *app) termLayout(p *termPane, b box) {
+	p.area = b
+	a.sizeTerminal(p, b, true)
 	// Only the acknowledged history length matches the current scroll position.
 	back := clamp(p.history-p.firstVisible(a.lh, a.scale), 0, p.history)
 	if back != p.requested && a.termSend(p, tb.Request{Op: "view", Serial: p.serial + 1, Offset: back}) {

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 // Close the project and open it again as another window would.
@@ -28,6 +30,10 @@ func reopenWorld(t *testing.T, a *app) *app {
 	must(t, json.Unmarshal(data, b.session))
 	b.restoreDiffs()
 	b.loadProject("")
+	if b.term != nil {
+		// Record startup requests without launching real shells in the fixture.
+		b.term.send = make(chan tb.Request, 32)
+	}
 	b.pollWorld()
 	b.git.gitStatus, b.git.requested = status, false
 	settleWorld(t, b)
@@ -235,6 +241,10 @@ func TestWorldEditor(t *testing.T) {
 	must(t, json.Unmarshal(data, b.session))
 	b.git.requested = true
 	b.loadProject("")
+	if b.term != nil {
+		// Record startup requests without launching real shells in the fixture.
+		b.term.send = make(chan tb.Request, 32)
+	}
 	b.pollWorld()
 	if b.history != nil || b.captureWorld().History == nil {
 		t.Fatal("expected the history to be on its way")
@@ -309,8 +319,13 @@ func TestTerminalWorld(t *testing.T) {
 	}
 	b.hideTerminal()
 	c := reopenWorld(t, b)
-	if c.term == nil || c.termVisible() || c.term.send != nil || c.focus == "terminal" {
-		t.Fatal("hidden terminals started on load")
+	if c.term == nil || c.termVisible() || len(c.term.send) != 3 || c.focus == "terminal" {
+		t.Fatal("restoring hidden shells must preserve the closed panel and focus")
+	}
+	for range 3 {
+		if q := <-c.term.send; q.Op != "open" || !q.Background {
+			t.Fatal("expected background shell", q)
+		}
 	}
 	c.toggleTerminalPanel()
 	if c.term.current.active.id != 1 {

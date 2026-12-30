@@ -92,7 +92,7 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 	if s == nil {
 		return
 	}
-	t := &terminalPanel{visible: s.Visible, last: s.Last}
+	t := &terminalPanel{visible: s.Visible, last: s.Last, restoring: true}
 	ids := make(map[int]bool)
 	sections, current := s.Sections, s.Current
 	if len(sections) == 0 {

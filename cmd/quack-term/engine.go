@@ -104,6 +104,19 @@ func (t *emulator) spans(v te.LockedView, y int) []te.Span {
 	}
 	return t.history.spans(v.Scrollback(), t.history.len()+y)
 }
+func terminalLabels(v te.LockedView) (string, string) {
+	title := v.GetViewString(te.VSWindowTitle)
+	if len(title) > 1024 {
+		title = ""
+	}
+	return title, v.GetViewString(te.VSCurrentDirectory)
+}
+
+func (t *emulator) labels() (title, dir string) {
+	t.View(func(v te.LockedView) { title, dir = terminalLabels(v) })
+	return
+}
+
 func (t *emulator) frame() (f tb.Frame) {
 	t.View(func(v te.LockedView) {
 		f.Cols, f.Rows = v.Size()
@@ -114,11 +127,7 @@ func (t *emulator) frame() (f tb.Frame) {
 			f.History = t.history.len() - t.borrowed
 			f.Offset = max(0, t.history.offset()-t.borrowed)
 		}
-		f.Title = v.GetViewString(te.VSWindowTitle)
-		if len(f.Title) > 1024 {
-			f.Title = ""
-		}
-		f.Directory = v.GetViewString(te.VSCurrentDirectory)
+		f.Title, f.Directory = terminalLabels(v)
 		f.Mouse = v.GetViewInt(te.VIMouseMode) != te.MMNone
 		pos := v.CursorPos()
 		f.X, f.Y = pos.X, pos.Y

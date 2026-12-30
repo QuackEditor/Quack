@@ -156,3 +156,44 @@ func TestTerminalLiveRestart(t *testing.T) {
 		t.Fatal("shell survived full quit")
 	}
 }
+
+func TestTerminalBackgroundTitle(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("ENV", "")
+	requests := make(chan tb.Request, 8)
+	frames := make(chan tb.Frame, 16)
+	done := make(chan error, 1)
+	q := tb.Request{Op: "open", Dir: t.TempDir(), Cols: 80, Rows: 24, Background: true, Serial: 1}
+	go func() { done <- serve(t.Context(), q, requests, func(f tb.Frame) { frames <- f }) }()
+	defer func() { requests <- tb.Request{Op: "close"} }()
+	requests <- tb.Request{Op: "text", Text: "printf '\\033]0;working\\007\\033]7;file:///work/project\\007' "}
+	requests <- tb.Request{Op: "key", Text: "Return"}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case err := <-done:
+			t.Fatal(err)
+		case <-timeout:
+			t.Fatal("missing background title or foreground rows")
+		case f := <-frames:
+			if !f.MetadataOnly {
+				if q.Serial != 3 || f.Title != "working" || len(f.Lines) == 0 {
+					t.Fatalf("unexpected screen frame %+v", f)
+				}
+				return
+			}
+			if len(f.Lines) != 0 {
+				t.Fatal("background sent rows")
+			}
+			if f.Title != "working" || f.Directory != "file:///work/project" || f.Serial != q.Serial {
+				continue
+			}
+			q.Serial++
+			if q.Serial == 2 {
+				requests <- q
+			} else {
+				requests <- tb.Request{Op: "show"}
+			}
+		}
+	}
+}

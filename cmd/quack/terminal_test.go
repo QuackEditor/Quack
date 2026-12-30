@@ -357,3 +357,34 @@ func TestTerminalLegacySections(t *testing.T) {
 		t.Fatal("previous split layout lost a shell or its selection")
 	}
 }
+
+func TestTerminalRestoreBackground(t *testing.T) {
+	for _, visible := range []bool{false, true} {
+		a := problemsApp(t)
+		a.restoreTerminals(&savedTerminals{Visible: visible, Sections: []savedTermSection{
+			{Active: 1, Tabs: []savedTermPane{{ID: 1, Local: true}, {ID: 2, Local: true}}},
+			{Tabs: []savedTermPane{{ID: 3, Local: true}}},
+		}})
+		panel := a.term
+		panel.send = make(chan tb.Request, 8)
+		panel.frames = make(chan tb.Frame, 4)
+		a.drawProblems()
+		a.pollTerminals()
+		if len(panel.send) != 3 {
+			t.Fatalf("expected all three shells, got %d", len(panel.send))
+		}
+		for range 3 {
+			q := <-panel.send
+			if q.Op != "open" || q.Background != (!visible || q.ID == 1) || q.Cols <= 0 || q.Rows <= 0 {
+				t.Fatalf("unexpected restore request %+v", q)
+			}
+		}
+		a.paint = false
+		panel.frames <- tb.Frame{ID: 1, MetadataOnly: true, Title: "shell title", Directory: "file:///work"}
+		a.pollTerminals()
+		p := panel.current.tabs[0]
+		if p.frame.Title != "shell title" || p.frame.Directory != "file:///work" || len(p.lines) != 0 || a.paint != visible || p.shown || panel.current.active.id != 2 || len(panel.send) != 0 {
+			t.Fatal("background title did not update independently of selection")
+		}
+	}
+}

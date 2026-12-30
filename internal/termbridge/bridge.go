@@ -8,6 +8,7 @@ const Overscan = 6
 const MaxText = 4 << 20
 
 type Request struct {
+	Background              bool // Open without sending screen rows.
 	EndX, EndY              int
 	ID, Serial              int
 	Op, Text, Dir, Fallback string
@@ -17,6 +18,7 @@ type Request struct {
 	Ctrl, Shift, Alt        bool
 }
 type Frame struct {
+	MetadataOnly                       bool // Only Title, Directory and ShellPID are populated.
 	ShellPID                           int
 	Reconnect                          string
 	ID, Serial                         int

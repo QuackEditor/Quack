@@ -124,7 +124,7 @@ Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell r
 
 Quack remembers the panel’s visibility and height, tab order, splits and focused pane for each project. **Reopen Window** and **Restart Quack** reconnect to the running shells, including their jobs and scrollback, if the new editor connects within 30 seconds using a compatible helper protocol.
 
-Quitting Quack or closing a project ends the shells. The next time you open the project, visible panes start fresh shells in their last known directories. Hidden tabs wait until selected. Linux tracks local shell directories directly. Other platforms and SSH sessions use the directory reported by the shell through OSC 7 when available. Quack saves no terminal output or command history and never replays commands.
+Quitting Quack or closing a project ends the shells. The next time you open the project, all saved tabs start fresh shells in their last known directories, even when the panel is hidden. Background tabs update their titles without streaming screen contents. Linux tracks local shell directories directly. Other platforms and SSH sessions use the directory reported by the shell through OSC 7 when available. Quack saves no terminal output or command history and never replays commands.
 
 New shells start in the project directory. Right-click a file or folder in the tree and choose **Open in Terminal** to start there. SSH projects open a remote shell by default. Choose **New Local Terminal** from the terminal context menu for a local shell in your home directory.
 

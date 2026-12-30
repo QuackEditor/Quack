@@ -27,6 +27,7 @@ type engine interface {
 	input(tb.Request)
 	Resize(int, int) error
 	Size() (int, int)
+	labels() (string, string)
 	frame() tb.Frame
 	synchronized() bool
 }
@@ -161,19 +162,34 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 	if shell, ok := p.(interface{ shellPID() int }); ok && len(q.SSH) == 0 {
 		pid = shell.shellPID()
 	}
-	visible, dirty := true, true
+	visible, dirty := !q.Background, true
+	var title, dir string
+	haveLabels := false
 	serial := q.Serial
 	var timer <-chan time.Time
 	for {
-		if dirty && visible && timer == nil {
-			if !term.synchronized() {
+		if dirty && timer == nil {
+			if !visible {
+				// Keep tab titles and session directories fresh without
+				// constructing or transmitting hidden screen rows.
+				name, cwd := term.labels()
+				if !haveLabels || name != title || cwd != dir {
+					send(tb.Frame{MetadataOnly: true, Title: name, Directory: cwd, ShellPID: pid, Serial: serial})
+					title, dir, haveLabels = name, cwd, true
+				}
+				dirty = false
+				timer = time.After(100 * time.Millisecond)
+			} else if !term.synchronized() {
 				f := term.frame()
 				f.ShellPID = pid
 				f.Serial = serial
 				send(f)
+				title, dir, haveLabels = f.Title, f.Directory, true
 				dirty = false
 			}
-			timer = time.After(7 * time.Millisecond)
+			if visible {
+				timer = time.After(7 * time.Millisecond)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -197,10 +213,13 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 			case "hide":
 				visible = false
 			case "show":
+				timer = nil
 				visible = true
 				dirty = true
 			case "open":
-				visible = true
+				timer = nil
+				haveLabels = false
+				visible = !r.Background
 				term.input(r)
 				fallthrough
 			case "resize":

@@ -423,6 +423,10 @@ func (a *app) problemsHeight() int {
 	if !a.termVisible() && !a.logs.visible && !a.problems.keepEmpty && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
 		return 0
 	}
+	return a.savedPanelHeight()
+}
+
+func (a *app) savedPanelHeight() int {
 	share := a.ProblemsShare
 	if share <= 0 || share >= 1 {
 		share = defaultProblemsShare

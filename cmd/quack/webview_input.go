@@ -166,13 +166,18 @@ func (a *app) webMouse(e event) bool {
 		v.leave()
 	}
 	if v.width > 0 && v.panes[webSide] == nil && a.drag == "" {
-		b, action := a.rightSidebarLayout()
+		b := a.rightSidebarLayout()
 		if b.has(e.x, e.y) {
+			l := a.sidebarCommandLayout(b)
+			i := l.hit(e.x, e.y)
+			if e.kind == evWheel && l.scroll.limit() > 0 {
+				a.scroll(e)
+			}
 			b.h = webBar
 			close := panelClose(b)
 			if a.win != nil {
 				icon := cursorArrow
-				if close.has(e.x, e.y) || action.has(e.x, e.y) {
+				if close.has(e.x, e.y) || i >= 0 {
 					icon = cursorHand
 				}
 				a.win.pointer(icon)
@@ -180,8 +185,10 @@ func (a *app) webMouse(e event) bool {
 			if e.kind == evDown && e.button == 1 {
 				if close.has(e.x, e.y) {
 					a.togglePanel(rightPanelButton)
-				} else if action.has(e.x, e.y) {
-					a.openCommands()
+				} else if l.track.has(e.x, e.y) {
+					a.startDrag(l.scrollbar(), e.y, "sidebarCommands")
+				} else if i >= 0 {
+					a.runCommand(a.extensions.sidebarCommands[i].command)
 				}
 			}
 			a.paint = true

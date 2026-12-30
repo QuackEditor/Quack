@@ -26,6 +26,9 @@ func (m *Manifest) validateContributions() error {
 		}
 	}
 	for id, c := range m.Commands {
+		if c.Sidebar && (m.API < 14 || len(m.WebViews) == 0) {
+			return fmt.Errorf("commands.%s.sidebar: requires API 14 and a declared WebView", id)
+		}
 		if c.Icon != "" && !slices.Contains(viewIcons, c.Icon) {
 			return fmt.Errorf("commands.%s.icon: use a built-in view icon", id)
 		}

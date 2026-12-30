@@ -19,6 +19,7 @@ type commandPalette struct {
 	profile      string
 	focus        string
 	all, matches []command
+	recency      map[string]int
 	choiceIcons  map[string]symbol
 	title        menuAction   // above the field
 	menu         []menuAction // by the key of a choice
@@ -61,7 +62,15 @@ func (a *app) offers(c command) bool {
 }
 
 func (a *app) openCommands() {
-	p := &commandPalette{focus: a.focus, hint: "Type a command"}
+	a.commandList(false)
+}
+
+func (a *app) recentCommands() {
+	a.commandList(true)
+}
+
+func (a *app) commandList(recentOnly bool) {
+	p := &commandPalette{focus: a.focus, hint: "Type a command", recency: commandRecency()}
 	d := a.doc()
 	for _, c := range commands {
 		if a.offers(c) && a.commandAvailable(c) && (c.key != "W" || a.current() != nil) {
@@ -115,12 +124,23 @@ func (a *app) openCommands() {
 	if a.prefs.customKeys() {
 		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})
 	}
-	if len(a.usage.count) > 0 {
-		sort.SliceStable(p.all, func(i, j int) bool { return max(1, a.usage.count[p.all[i]]) > max(1, a.usage.count[p.all[j]]) })
-	}
 	for i, t := range a.Tabs {
 		n := strconv.Itoa(i + 1)
 		p.all = append(p.all, command{"Switch to Tab " + n + " · " + t.label(), n, ctrl, tabNumber})
+	}
+	if recentOnly {
+		p.hint = "Recent commands"
+		list := p.all[:0]
+		for _, c := range p.all {
+			if p.recency[c.name] > 0 {
+				list = append(list, c)
+			}
+		}
+		if len(list) == 0 {
+			a.message("No recent commands")
+			return
+		}
+		p.all = list
 	}
 	a.showPicker(p)
 }
@@ -196,6 +216,12 @@ func (a *app) filterCommands() {
 	}
 	p.matches = append(p.matches, other...)
 	p.matches = append(p.matches, fuzzy...)
+	// Keep exact names and shortcuts first. Across all other match types,
+	// prefer the latest choices and preserve relevance for unused commands.
+	if len(p.recency) > 0 {
+		rest := p.matches[len(exact):]
+		sort.SliceStable(rest, func(i, j int) bool { return p.recency[rest[i].name] > p.recency[rest[j].name] })
+	}
 	if q == "" {
 		p.addHeadings()
 	}
@@ -302,7 +328,9 @@ func (a *app) finishCommands(run bool) {
 			p.choose(i)
 			return
 		}
-		a.usedCommand(c)
+		if p.recency != nil {
+			rememberCommand(c)
+		}
 		a.runCommand(c)
 	}
 }
@@ -362,13 +390,16 @@ func (a *app) commandLayout() commandLayout {
 		header: l.list.y, pos: &p.row, stride: stride, height: l.list.h,
 		count: len(p.matches), motion: &a.wheel,
 	}
+	l.layoutRows(scrollArrowOutset)
+	return l
+}
+
+func (l *commandLayout) layoutRows(outset int) {
 	l.scroll.bound()
 	if l.scroll.limit() > 0 {
-		const outset = scrollArrowOutset
 		l.track = box{l.list.x + l.list.w - scrollW, l.list.y - outset, scrollW, l.list.h + 2*outset}
 		l.list.w -= commandTrack
 	}
-	return l
 }
 
 func (l commandLayout) scrollbar() scrollList {
@@ -377,7 +408,7 @@ func (l commandLayout) scrollbar() scrollList {
 
 func (l commandLayout) hit(x, y int) int {
 	if l.list.has(x, y) && y >= l.scroll.origin() {
-		if i := l.scroll.index(y); i < l.scroll.count && !l.palette.heading(i) {
+		if i := l.scroll.index(y); i < l.scroll.count && (l.palette == nil || !l.palette.heading(i)) {
 			return i
 		}
 	}

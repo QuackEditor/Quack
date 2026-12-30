@@ -14,6 +14,7 @@ import (
 )
 
 func TestLSPPreference(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := scrollApp()
 	a.current().Name = "file.go"
@@ -78,7 +79,7 @@ func TestLSPPreference(t *testing.T) {
 	a.changeSetting(enableLSP)
 	a.settings = nil
 	check(false)
-	if len(a.usage.recent) != 0 {
+	if len(commandRecency()) != 0 {
 		t.Fatal("stale LSP command in history")
 	}
 }

@@ -212,6 +212,12 @@ func forgetMissing(roots []string) error {
 // Keep the shared list independent of each project's lock and draft log.
 // Another window can finish starting at the same time.
 func updateRecent(change func([]recentProject, []string) ([]recentProject, []string)) error {
+	return withRecentLock("recent.lock", func(dir string) error {
+		return changeRecent(dir, change)
+	})
+}
+
+func withRecentLock(name string, update func(string) error) error {
 	base, err := localfile.StateHome()
 	if err != nil {
 		return err
@@ -220,7 +226,7 @@ func updateRecent(change func([]recentProject, []string) ([]recentProject, []str
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "recent.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
@@ -234,6 +240,10 @@ func updateRecent(change func([]recentProject, []string) ([]recentProject, []str
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+	return update(dir)
+}
+
+func changeRecent(dir string, change func([]recentProject, []string) ([]recentProject, []string)) error {
 	list, err := readRecent(dir)
 	// A damaged index can be rebuilt on the next open. Leave it alone
 	// on filesystem errors, which may only be temporary.

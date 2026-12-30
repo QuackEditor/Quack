@@ -615,6 +615,8 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.treeMenu != nil && a.treeMenu.dropdown != nil {
 			return a.treeMenuLayout().scroll
 		}
+	case "sidebarCommands":
+		return a.sidebarCommandLayout(a.rightSidebarLayout()).scrollbar()
 	case "commands":
 		if a.picker != nil {
 			return a.commandLayout().scrollbar()
@@ -995,6 +997,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 		if a.settings.open {
 			s = a.fontList()
 		}
+	case a.web.width > 0 && a.web.panes[webSide] == nil && a.rightSidebarLayout().has(e.x, e.y):
+		s = a.sidebarCommandLayout(a.rightSidebarLayout()).scroll
 	case a.drag != "select" && e.x < a.Width:
 		s = a.sidebarAt(e.y).scrollList
 		if s.height <= 0 {

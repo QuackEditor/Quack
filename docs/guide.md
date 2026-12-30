@@ -140,7 +140,7 @@ Quick Open and project search run on the server. They skip hidden entries, symbo
 
 The shortcuts below describe **Regular**, the default [keyboard mode](#keyboard-mode). Press `Ctrl+Shift+M` to switch to Vim or Emacs throughout Quack. You can [change any of them](#custom-shortcuts) or use the ones from another editor.
 
-Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette ranks frequently chosen commands higher. **Recent Commands** searches your palette history for this window.
+Press `Ctrl+Shift+P` to open the command palette. Type part of a name, such as `dup` for Duplicate Line, or a shortcut such as `Ctrl+/` to see what it does. Then use the arrow keys and Enter or click a result. Press Esc to return to your selection and sidebar search. The palette remembers your last 30 distinct commands across projects and restarts. Recent matches appear newest first, just below any exact name or shortcut match. **Recent Commands** searches only that history.
 
 Drag the Quack logo or the empty space beside the tabs to move the window. Double-click either to maximize or restore it. Drag an edge or corner to resize it. Closing the window keeps unsaved edits in the project session.
 

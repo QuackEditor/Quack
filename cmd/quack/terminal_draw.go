@@ -329,6 +329,9 @@ func (a *app) drawTerminalPane(p *termPane) {
 	}
 	origin := p.gridOrigin(s)
 	x0 := b.x + 7
+	// Snap columns relative to the first cell as the pane moves.
+	horizontal := a.shiftX
+	a.shiftX = a.codeShift(x0, scrollShift{})
 	focused := a.terminalInput() == p && a.caretFocused()
 	t := a.term
 	if focused && f.Blink && !f.Hidden && f.Offset == 0 && t.blink.IsZero() {
@@ -452,6 +455,7 @@ func (a *app) drawTerminalPane(p *termPane) {
 			a.fill(x, y, a.cw, a.lh, a.fg.opacity(115))
 		}
 	}
+	a.shiftX = horizontal
 	a.shiftY = anchor
 	a.clipBand(b, a.drawY(b.y), a.px(b.y+b.h))
 	if s.limit() > 0 {

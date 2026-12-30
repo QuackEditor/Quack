@@ -92,7 +92,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=ce1120b7b23bbdee" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=1bd8d632fa555e70" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -198,7 +198,7 @@
 </tr>
 </tbody>
 </table>
-<p>Use the prefix in the final commit message when squash merging. A higher version set in the manifest takes precedence on the next release. When the workflow needs to update <code>quack.json</code>, it makes a version commit just for the tag. Your default branch stays unchanged. Direct Git installs see the version on that branch. The directory uses the tagged version.</p>
+<p>Use the prefix in the final commit message when squash merging. A higher version set in the manifest takes precedence on the next release. When the workflow needs to update <code>quack.json</code>, it commits the tested version to the default branch and tags that same commit. Folder and direct Git installs then show the published version. Branch rules must allow the workflow to push the version commit. If another push gets there first, the workflow leaves the newer commits in place and the next run checks them.</p>
 <p>To retry a failed build, run <strong>Release</strong> from the Actions tab on your default branch. The workflow checks for an existing tag before publishing again. Listing a repository in the directory still requires a <a href="/extensions/docs/publishing/#submit-to-the-directory">submission</a>.</p>
 <h2 id="manual-releases">Manual releases</h2>
 <p>Set <code>version</code> in <code>quack.json</code> and push the matching commit. For version <code>1.2.0</code>, tag that commit with <code>git tag v1.2.0</code> and run <code>git push origin v1.2.0</code>.</p>

@@ -1,0 +1,273 @@
+package main
+
+import (
+	"maps"
+	"path/filepath"
+	"strings"
+
+	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/localfile"
+	"github.com/QuackEditor/Quack/internal/toolpath"
+)
+
+var builtinTools = map[string]string{"go": "gopls", "rust": "rust-analyzer", "python": "pyright-langserver", "cpp": "clangd", "typescript": "typescript-language-server"}
+
+type toolGrant struct {
+	Project, Extension, Source, Rights, Name, Scope string
+	Location                                        toolpath.Location
+}
+
+// Workers only see immutable snapshots. Keep dynamic arguments separate
+// even when a fixed command happens to have the same ID.
+type toolRequest struct {
+	ext               *installedExtension
+	root, name, scope string
+	lookup            toolpath.Lookup
+	approved          toolpath.Location
+}
+
+func (a *app) globalTools() toolpath.Settings {
+	if a.prefs.ToolPaths != nil {
+		return *a.prefs.ToolPaths
+	}
+	return nil
+}
+
+func (a *app) lookup(ext, group, name string) toolpath.Lookup {
+	return toolpath.Merge(a.globalTools(), a.ToolPaths, ext, group, name)
+}
+
+func (r toolRequest) group() string {
+	if strings.Contains(r.scope, "/") {
+		return r.scope
+	}
+	return ""
+}
+
+func (r toolRequest) key() string { return r.ext.ID + " " + r.scope + " " + r.name }
+
+func (r toolRequest) grant(loc toolpath.Location) toolGrant {
+	source := r.ext.source.URL
+	if source == "" {
+		source = r.ext.dir
+	}
+	return toolGrant{r.root, r.ext.ID, source, r.ext.grant(), r.name, r.scope, loc}
+}
+
+func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
+	r := toolRequest{ext: x, root: a.root, name: name, scope: scope}
+	r.lookup = a.lookup(x.ID, r.group(), name)
+	if g, ok := a.ToolGrants[r.key()]; ok && g == r.grant(g.Location) && a.extensionAllowed(x) && a.remote == nil {
+		r.approved = g.Location
+	}
+	return r
+}
+
+func (r toolRequest) resolve() (toolpath.Location, error) {
+	return r.lookup.Resolve(r.root, r.name)
+}
+
+func (r toolRequest) authorized() (string, error) {
+	loc, err := r.resolve()
+	if err != nil {
+		return "", extbridge.Errorf(extbridge.NotFound, err.Error())
+	}
+	if loc != r.approved {
+		return "", extbridge.Errorf(extbridge.PermissionDenied, "Review "+r.name+" in Extensions settings")
+	}
+	return loc.Path, nil
+}
+
+func (a *app) hasServerGrant(v *extensionServer) bool {
+	// Called on every frame. The helper verifies the actual path before use.
+	r := toolRequest{root: a.root, ext: v.ext, name: v.Command[0], scope: v.Group}
+	g, ok := a.ToolGrants[r.key()]
+	return ok && g == r.grant(g.Location)
+}
+
+func (a *app) clearToolGrants(id string) {
+	maps.DeleteFunc(a.ToolGrants, func(_ string, g toolGrant) bool { return g.Extension == id })
+}
+
+func (a *app) rememberTool(r toolRequest, loc toolpath.Location) {
+	if a.ToolGrants == nil {
+		a.ToolGrants = make(map[string]toolGrant)
+	}
+	if r.scope == "process" && r.approved.Path != "" && loc != r.approved {
+		a.stopExtensionWorkers(r.ext)
+	}
+	a.ToolGrants[r.key()] = r.grant(loc)
+	a.checkpointSoon()
+	a.paint = true
+}
+
+// Share the existing one-at-a-time picker worker. Filesystem operations
+// (including network mounts) must never block the render loop.
+func (a *app) toolWork(work func() func(), cancel func()) {
+	x := &a.extensions
+	if x.chosen != nil {
+		cancel()
+		return
+	}
+	ch := make(chan func(*app), 1)
+	x.chosen, x.stopChoice = ch, func() {}
+	go func() {
+		done := work()
+		ch <- func(*app) {
+			if a.picker != nil {
+				cancel()
+				return
+			}
+			done()
+		}
+		postWake()
+	}()
+}
+
+func (a *app) reviewTool(r toolRequest, done func(bool)) {
+	cancel := func() { done(false) }
+	a.toolWork(func() func() {
+		loc, err := r.resolve()
+		return func() { a.askTool(r, loc, err, done) }
+	}, cancel)
+}
+
+func (a *app) askTool(r toolRequest, loc toolpath.Location, err error, done func(bool)) {
+	valid := func() bool {
+		return a.remote == nil && a.root == r.root && a.extensions.byID(r.ext.ID) == r.ext && a.extensionAllowed(r.ext)
+	}
+	deny := func() { done(false) }
+	if !valid() {
+		deny()
+		return
+	}
+	if err == nil && a.tool(r.ext, r.name, r.scope).approved == loc {
+		done(true)
+		return
+	}
+	if !a.undisturbed() {
+		deny()
+		return
+	}
+	list := []menuAction{choice(iconClose, "Deny", deny)}
+	label := r.name
+	if r.scope == "arguments" {
+		label += " with arbitrary arguments"
+	}
+	if err == nil {
+		list = append(list, choice(iconCheck, "Allow for this project", func() {
+			if !valid() {
+				deny()
+				return
+			}
+			a.rememberTool(r, loc)
+			done(true)
+		}))
+	}
+	set := func(path string) {
+		if !valid() || !filepath.IsAbs(toolpath.Expand(path)) {
+			a.message("Select an absolute executable path")
+			deny()
+			return
+		}
+		id := r.ext.ID
+		if r.group() != "" {
+			id = "lsp:" + r.group()
+		}
+		a.setToolOverride(true, id, r.name, path)
+		a.reviewTool(a.tool(r.ext, r.name, r.scope), done)
+	}
+	list = append(list, choice(iconFolderOpen, "Browse…", func() { a.browseTool("", set, deny) }))
+	path := loc.Path
+	if err != nil {
+		path = r.lookup.Override
+		list = append(list, section("Unavailable", choice(iconWarning, err.Error(), deny))...)
+	}
+	list = append(list, section("Executable", choice(iconRight, firstText(path, "Enter path…"), func() { a.askText("Executable", path, set); a.picker.cancel = deny }))...)
+	if loc.Target != "" && loc.Target != path {
+		list = append(list, section("Resolves to", choice(iconRight, loc.Target, deny))...)
+	}
+	list = append(list, section("Runs with your full access", choice(iconWarning, "This can run arbitrary code with your user privileges.", deny))...)
+	a.askMenu(choice(iconWarning, r.ext.Name+" wants to run "+label, nil), list...)
+	a.picker.cancel = deny
+}
+
+func firstText(v, alt string) string {
+	if v != "" {
+		return v
+	}
+	return alt
+}
+
+var errToolDenied = extbridge.Errorf(extbridge.PermissionDenied, "Executable denied for this project")
+
+// Resolve before prompting. Recheck in the worker after pending saves.
+func (c *extensionClient) authorize(a *app, call uint64, r toolRequest, done func(toolRequest, error)) {
+	c.worker(call, func() {
+		loc, err := r.resolve()
+		c.post(func(a *app) {
+			if a.extensions.client != c || a.root != r.root || !a.extensionAllowed(r.ext) {
+				done(r, errToolDenied)
+				return
+			}
+			a.askTool(r, loc, err, func(ok bool) {
+				if !ok || c.ctx.Err() != nil {
+					if err != nil {
+						done(r, extbridge.Errorf(extbridge.NotFound, err.Error()))
+						return
+					}
+					done(r, errToolDenied)
+					return
+				}
+				done(a.tool(r.ext, r.name, r.scope), nil)
+			})
+		})
+	})
+}
+
+func (a *app) workerAddress(x *installedExtension, id string) string {
+	name := x.Permissions.Processes[id][0]
+	loc := a.tool(x, name, "process").approved
+	return backgroundAddress(a.root, x, id+"\x00"+loc.Path+"\x00"+loc.Target)
+}
+
+// A user may open Quack's own private data as a project. Document editing
+// permissions must not turn into write access to executable settings.
+func (a *app) privateToolFile() bool {
+	t := a.current()
+	if t == nil || t.Untitled {
+		return false
+	}
+	return a.privateToolPath(t.Name)
+}
+
+func (a *app) privateToolPath(name string) bool {
+	path := filepath.Join(a.root, name)
+	// Save follows symlinks, including aliases with unrelated filenames.
+	if resolved, e := filepath.EvalSymlinks(path); e == nil {
+		path = resolved
+	}
+	base := strings.ToLower(filepath.Base(path))
+	if base != "settings.json" && base != "session.json" && base != "extensions.json" {
+		return false
+	}
+	cfg, _ := settingsPath()
+	state, _ := localfile.StateHome()
+	dir := filepath.Dir(path)
+	for _, appName := range stateNames {
+		parent := filepath.Join(filepath.Dir(filepath.Dir(cfg)), appName)
+		if base == "session.json" {
+			if len(filepath.Base(dir)) != sessionIDLength {
+				continue
+			}
+			parent = filepath.Join(state, appName, filepath.Base(dir))
+		}
+		if real, e := filepath.EvalSymlinks(parent); e == nil {
+			parent = real
+		}
+		if strings.EqualFold(dir, parent) {
+			return true
+		}
+	}
+	return false
+}

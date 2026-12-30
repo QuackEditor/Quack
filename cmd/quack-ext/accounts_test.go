@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 	"github.com/zalando/go-keyring"
 )
 
@@ -124,7 +125,11 @@ func (w *window) answer(command string, answers ...any) (questions []extbridge.M
 			w.t.Fatalf("a token left the host: %s", m.Data)
 		}
 		r := extbridge.Message{ID: m.ID, Kind: extbridge.Reply}
-		if m.Method == "ui.notify" {
+		if m.Method == extbridge.TokenTool {
+			loc, err := (toolpath.Lookup{}).Resolve("", "ducktoken")
+			must(w.t, err)
+			r.Data = extbridge.Data(loc)
+		} else if m.Method == "ui.notify" {
 			var n extbridge.Notice
 			must(w.t, json.Unmarshal(m.Data, &n))
 			notice += n.Text + "\n"

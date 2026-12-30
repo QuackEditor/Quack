@@ -217,6 +217,13 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 	_, group := a.language(name)
 	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
 	s.query.Server = a.serveWith(name)
+	if v := a.extensions.serving; v != nil {
+		req := a.tool(v.ext, v.Command[0], v.Group)
+		s.query.Lookup = req.lookup
+		s.query.Approved = req.approved
+	} else {
+		s.query.Lookup = a.lookup("", group, builtinTools[group])
+	}
 	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
 	total := 0
 	for _, t := range a.Tabs {

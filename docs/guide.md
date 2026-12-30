@@ -460,16 +460,18 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 | Files | Server |
 | --- | --- |
 | Go | `gopls` |
-| TypeScript and JavaScript, including JSX and TSX | TypeScript 7 or later in the project, or `typescript-language-server --stdio` for older versions |
+| TypeScript and JavaScript, including JSX and TSX | `typescript-language-server --stdio` or TypeScript 7+ `tsc --lsp --stdio` |
 | Rust | `rust-analyzer` |
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
 
 [Extensions](extensions.md#language-servers) can add servers for other languages. Click the language in the status bar to allow one in the project.
 
-For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can find `go` but misses `gopls`, Quack also checks Go’s installation directory (`GOBIN` or the first `GOPATH` entry’s `bin` directory).
+Use [Executables and search paths](extensions.md#executables-and-search-paths) to select a server or toolchain per project. Only a server’s own extra folders are prepended to its PATH. Changing the settings restarts the server on demand.
 
-For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
+For Go, Quack also checks the inherited `GOBIN`, the first `GOPATH` entry’s `bin` folder or the default `~/go/bin` after PATH. Add any custom directory set only through `go env -w` yourself.
+
+For TypeScript, Quack tries `typescript-language-server` and then `tsc`. To use TypeScript 7 from a project, explicitly select its executable named `tsc` or `tsc.exe` under the TypeScript server. Quack no longer searches the project’s `node_modules` for a launcher.
 
 Open a trusted local project folder, click the language name in the status bar and turn on **Enable LSP**. This preference applies to all supported languages. You can also change it in Settings or the command palette (`Ctrl+Shift+P`). Turning it on also trusts the open project. In any other project, click the language name and choose **Trust** once before a server can start. Quack remembers the choice for that folder. In trusted projects, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
 

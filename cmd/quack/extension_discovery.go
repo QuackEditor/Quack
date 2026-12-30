@@ -184,6 +184,12 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 		a.extensionToolbar(c, len(rows))
 	}
 	c.y += c.extensionsTop()
+	if a.remote == nil && a.session != nil {
+		if paint {
+			a.extensionActionButton(box{c.x, c.y, min(286, c.w), 32}, toolSetting, iconFolderOpen, "Executables and search paths", plainAction)
+		}
+		c.y += 44
+	}
 	note := ""
 	switch {
 	case a.remote != nil:

@@ -70,7 +70,7 @@ func (c *extensionClient) selectionFor(a *app, m extbridge.Message, q selectionR
 		return
 	}
 	d := a.doc()
-	if d == nil || d.binary() || d.readOnly || a.gitPreviewOpen() || d.src.ready != nil {
+	if d == nil || d.binary() || d.readOnly || a.privateToolFile() || a.gitPreviewOpen() || d.src.ready != nil {
 		fail(extbridge.InvalidArgument, "Open an editable text document first")
 		return
 	}

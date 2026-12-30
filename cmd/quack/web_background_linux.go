@@ -128,7 +128,11 @@ func (a *app) watchStatus(ext *installedExtension, program string, p *webProcess
 	if len(items) == 0 {
 		return
 	}
-	address := backgroundAddress(a.root, ext, program)
+	req := a.tool(ext, ext.Permissions.Processes[program][0], "process")
+	if req.approved.Path == "" {
+		return
+	}
+	address := a.workerAddress(ext, program)
 	path := backgroundStatusPath(ext, address)
 	x := &a.extensions
 	if x.statusEvents == nil {
@@ -146,6 +150,9 @@ func (a *app) watchStatus(ext *installedExtension, program string, p *webProcess
 		p.attached = ready
 	}
 	x.webWorkers.Go(func() {
+		if _, err := req.authorized(); err != nil {
+			return
+		}
 		if ready != nil {
 			select {
 			case <-ctx.Done():

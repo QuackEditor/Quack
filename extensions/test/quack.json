@@ -3,7 +3,7 @@
   "id": "test.api",
   "name": "API Test",
   "version": "1.0.0",
-  "api": 13,
+  "api": 15,
   "statusBar": { "edits": { "icon": "pencil", "command": "editor" } },
   "inlineHints": true,
   "fileAssociations": { ".templ": "html" },
@@ -34,6 +34,7 @@
     "commands": ["save"],
     "targets": { "one": ["runner", "{file}", "-t", "{names}"] },
     "formatters": [{ "name": "Fixture", "files": [".txt"], "command": ["fmt"] }],
+    "executables": ["java"],
     "programs": { "check": ["make", "check"] },
     "customPrograms": { "build": "Build command" },
     "accounts": {

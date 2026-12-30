@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // The login that the user chose for an account in one project. It never holds
@@ -375,7 +376,7 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 	case l.Git != "":
 		token, err = gitCredential(ctx, "fill", "host="+l.Git+"\n")
 	case len(l.Command) > 0:
-		token, err = runTokenCommand(ctx, l.Command)
+		token, err = s.runTokenCommand(ctx, id, l.Command)
 	default:
 		if l.Session {
 			return signedIn{}, signedOut("Sign in again for this window")
@@ -445,10 +446,22 @@ func accountProgram(ctx context.Context, name string, args ...string) (*exec.Cmd
 	return cmd, nil
 }
 
-func runTokenCommand(ctx context.Context, args []string) (string, error) {
+func (s *accountStore) runTokenCommand(ctx context.Context, id string, args []string) (string, error) {
+	data, err := s.ask(ctx, extbridge.TokenTool, id)
+	if err != nil {
+		return "", err
+	}
+	var approved toolpath.Location
+	if json.Unmarshal(data, &approved) != nil || !filepath.IsAbs(approved.Path) {
+		return "", errors.New("Unapproved account command")
+	}
+	loc, err := (toolpath.Lookup{Override: approved.Path}).Resolve(s.root, args[0])
+	if err != nil || loc != approved {
+		return "", errors.New("Account command changed")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd, err := accountProgram(ctx, args[0], args[1:]...)
+	cmd, err := accountProgram(ctx, loc.Path, args[1:]...)
 	if err != nil {
 		return "", err
 	}
@@ -605,7 +618,7 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 			}
 		}
 		in.Command = tokenCommand(v, server, in.Name)
-		if in.token, err = runTokenCommand(ctx, in.Command); err != nil {
+		if in.token, err = s.runTokenCommand(ctx, id, in.Command); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}

@@ -217,6 +217,16 @@ func (m *machine) native() *js.Object {
 	})
 	n.bind("program", 2, func(a []js.Value) (js.Value, error) {
 		id := a[0].StringValue()
+		if raw := a[1].StringValue(); strings.HasPrefix(raw, "[") {
+			var args []string
+			if json.Unmarshal([]byte(raw), &args) != nil {
+				return m.reject(extbridge.Errorf(extbridge.InvalidArgument, "Invalid arguments")), nil
+			}
+			if _, err := m.manifest.Permissions.ExecArguments(extbridge.Exec{Program: id, Args: &args}); err != nil {
+				return m.reject(err), nil
+			}
+			return js.Null, nil
+		}
 		var target *extbridge.Target
 		if err := json.Unmarshal([]byte(a[1].StringValue()), &target); err != nil {
 			if denied := m.manifest.Permissions.CheckExec(id); denied != nil {

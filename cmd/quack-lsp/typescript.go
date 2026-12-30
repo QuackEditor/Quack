@@ -22,7 +22,7 @@ import (
 // compiler which files belong to its programs, then pull only those URIs from
 // the running server so it sees unsaved edits in their dependencies.
 func (s *server) pullTypeScript(ctx context.Context, root string, disk diskFiles, open map[string]openDraft) {
-	if s.provider == nil || s.cmd.Args[0] == "typescript-language-server" {
+	if s.provider == nil || s.command == "typescript-language-server" {
 		s.legacyTypeScript(ctx, root, disk, open)
 		return
 	}
@@ -178,6 +178,7 @@ func runTypeScript(ctx context.Context, compiler *exec.Cmd, root, config, option
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, compiler.Path, args...)
+	cmd.Env = compiler.Env
 	cmd.Dir = root
 	out, err := compilerOutput(cmd)
 	// tsc can print the file list and still exit nonzero for config errors.
@@ -267,7 +268,14 @@ func (s *server) legacyTypeScript(ctx context.Context, root string, disk diskFil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "-e", legacyCompiler)
+	lookup := s.tools
+	lookup.Override = ""
+	node, err := lookup.Resolve(root, "node")
+	if err != nil {
+		return
+	}
+	cmd := exec.CommandContext(ctx, node.Path, "-e", legacyCompiler, filepath.Dir(s.location.Target))
+	cmd.Env = s.cmd.Env
 	cmd.Dir = root
 	cmd.Stdin = bytes.NewReader(input)
 	output, err := compilerOutput(cmd)

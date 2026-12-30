@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 14
+	API        = 15
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -184,8 +184,9 @@ type Status struct {
 // Methods of calls that only the host makes. An extension can't.
 const (
 	HostPrefix = "host."
-	Confirm    = "host.confirm" // the reply is true or false
-	Secret     = "host.secret"  // the reply is a text, or null
+	TokenTool  = "host.tokenTool" // private account helper lookup
+	Confirm    = "host.confirm"   // the reply is true or false
+	Secret     = "host.secret"    // the reply is a text, or null
 )
 
 // WriteRequest is what the user confirms before the host sends it. Fields
@@ -339,6 +340,7 @@ func Encode(m Message) ([]byte, error) {
 // Background is passed privately from the editor to the detached worker.
 // Nothing in the extension's runtime requests can change the command.
 type Background struct {
+	Target           string // approved symlink target
 	StatusBar        map[string]StatusItem
 	StatusFile       string
 	Directory, Entry string

@@ -39,7 +39,12 @@ func TestExtensionServerApproval(t *testing.T) {
 	if a.lspAvailable() {
 		t.Fatal("allowed without an answer")
 	}
+	exe, err := os.Executable()
+	must(t, err)
+	a.setToolOverride(true, "lsp:test.pond/ls", "pondls", exe)
 	pickMenu(t, a, "Allow Pond in this project")
+	waitExtensions(t, a, "executable approval", func() bool { return a.picker != nil })
+	pickMenu(t, a, "Allow for this project")
 	a.tickDiagnostics(now)
 	c := a.lsp
 	if c == nil {

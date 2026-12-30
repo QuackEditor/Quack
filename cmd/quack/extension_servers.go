@@ -64,12 +64,21 @@ func (a *app) language(name string) (language, group string) {
 // extension also needs the extension's approval, which shows its command.
 func (a *app) serverTrusted() bool {
 	v := a.serverFor(a.activeName())
-	return a.TrustLSP && (v == nil || a.extensionAllowed(v.ext))
+	return a.TrustLSP && (v == nil || a.extensionAllowed(v.ext) && a.hasServerGrant(v))
 }
 
 func (a *app) trustServer() {
 	if v := a.serverFor(a.activeName()); v != nil && !a.extensionAllowed(v.ext) {
-		a.askExtension(v.ext, a.trustProject)
+		a.askExtension(v.ext, a.trustServer)
+		return
+	}
+	if v := a.serverFor(a.activeName()); v != nil {
+		a.reviewTool(a.tool(v.ext, v.Command[0], v.Group), func(ok bool) {
+			if ok {
+				a.trustProject()
+				a.stopLSP()
+			}
+		})
 		return
 	}
 	a.trustProject()

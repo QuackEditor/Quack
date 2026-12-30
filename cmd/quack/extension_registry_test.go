@@ -243,7 +243,7 @@ func TestRegistryToolbar(t *testing.T) {
 			}
 			got = append(got, c.id)
 		}
-		if !slices.Equal(got, []setting{extensionFilter, loadFolderSetting, installSetting}) {
+		if !slices.Equal(got, []setting{extensionFilter, loadFolderSetting, installSetting, toolSetting}) {
 			t.Fatal(got)
 		}
 	}

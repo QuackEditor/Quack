@@ -360,6 +360,7 @@ func TestWebProcessLinesAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	p := newWebProcess(ctx, 1)
+	p.tool = testTool(t, "cat")
 	go p.run(t.TempDir(), []string{"cat"})
 	p.input <- json.RawMessage(`{"hello":"world"}`)
 	select {

@@ -236,6 +236,9 @@ func (a *app) chooseServerAction(id int) {
 		if a.needsTrust() {
 			a.status.focus = 0
 			a.trustServer()
+		} else if a.canRetryServer() && a.serverFor(a.activeName()) != nil {
+			a.status.focus = 0
+			a.trustServer()
 		} else if a.canRetryServer() {
 			a.status.focus = 0
 			a.stopLSP()

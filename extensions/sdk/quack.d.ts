@@ -349,7 +349,12 @@ declare module "quack" {
      * command, or under `"customPrograms"`, for which the user types one. You
      * can also declare a command under targets (API 2). For those commands
      * supply a project path and, when declared, literal names. Quack inserts
-     * the path and builds an anchored filter. No shell, raw arguments or input.
+     * the path and builds an anchored filter.
+     *
+     * API 15. To pass an argument array, declare the executable name in
+     * `permissions.executables`. Even an empty array requires separate project
+     * approval. Quack runs the selected file directly without a shell.
+     * Example: `await ctx.exec("java", ["-version"])`.
      *
      * It waits for saves in progress first. The user can go on typing or switch
      * tabs, and it doesn't fail with "UserMoved". Running
@@ -363,7 +368,7 @@ declare module "quack" {
      * // "programs": { "check": ["npx", "--no-install", "tsc", "--noEmit", "--pretty", "false"] }
      * const { code, output } = await ctx.exec("check")
      */
-    exec(program: string, target?: ProgramTarget, options?: {
+    exec(program: string, target?: ProgramTarget | readonly string[], options?: {
       /** API 11. Append captured output, including any ANSI styling, to this
        * channel on completion. The returned output stays plain. */
       output?: string
@@ -953,6 +958,8 @@ declare module "quack/test" {
     /** The programs that `ctx.exec` was asked to run, in order. */
     readonly executed: readonly string[]
     readonly targets: readonly (ProgramTarget | undefined)[]
+    /** Argument arrays passed to exec, or undefined for a fixed command. */
+    readonly argv: readonly (readonly string[] | undefined)[]
     readonly formats: readonly string[]
     /** This extension's current annotations on a document. */
     annotations(path: string): readonly Annotation[]

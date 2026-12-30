@@ -40,7 +40,7 @@ func TestServerLifecycle(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell launcher")
 	}
-	dir := t.TempDir()
+	dir, root := t.TempDir(), t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("QUACK_STATUS_EXE", os.Args[0])
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
@@ -51,7 +51,7 @@ func TestServerLifecycle(t *testing.T) {
 	go func() {
 		defer reply.Close()
 		defer input.Close()
-		p := project{root: dir}
+		p := project{root: root}
 		p.serve(input, reply, 500*time.Millisecond)
 	}()
 	enc, dec := json.NewEncoder(send), json.NewDecoder(output)

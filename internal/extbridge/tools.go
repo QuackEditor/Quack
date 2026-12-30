@@ -29,7 +29,7 @@ type Formatter struct {
 func (f Formatter) describeDetails() string {
 	prefix := ""
 	if f.Local {
-		prefix = " (prefer project node_modules/.bin)"
+		prefix = " (select project tools in Settings)"
 	}
 	if len(f.Range) > 0 {
 		prefix += " (selection adds " + CommandLine(f.Range) + ")"

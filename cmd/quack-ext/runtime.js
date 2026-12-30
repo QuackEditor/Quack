@@ -452,11 +452,16 @@ function context(id, signal, target) {
     },
     format: action => own("quack.format", { action }),
     async exec(program, target, options) {
-      const denied = native.program(String(program), JSON.stringify(target ?? null))
+      const args = Array.isArray(target) ? target : undefined
+      if (args) {
+        need(typeof program === "string" && args.every(x => typeof x === "string"), "Expected executable and string arguments")
+        target = undefined
+      }
+      const denied = native.program(String(program), JSON.stringify(args ?? target ?? null))
       if (denied) throw new QuackError(denied.code, denied.message)
       const onLines = options?.onLines
       if (onLines !== undefined) need(typeof onLines === "function" && !options.output, "Pass onLines or output")
-      let r = await own("quack.exec", { program, target, output: options?.output, stream: !!onLines })
+      let r = await own("quack.exec", { program, args, target, output: options?.output, stream: !!onLines })
       while (r?.stream) {
         const stream = r.stream
         try {

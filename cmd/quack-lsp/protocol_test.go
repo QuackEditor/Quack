@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 func TestGoServerDiscovery(t *testing.T) {
@@ -39,9 +40,9 @@ func TestGoServerDiscovery(t *testing.T) {
 		if err := os.WriteFile(want, nil, 0755); err != nil {
 			t.Fatal(err)
 		}
-		cmd := serverCommand("gopls", nil)
-		if cmd.Err != nil || cmd.Path != want || cmd.Args[0] != "gopls" {
-			t.Fatalf("want %s, got %s %v %v", want, cmd.Path, cmd.Args, cmd.Err)
+		loc, err := (toolpath.Lookup{}).Resolve("", "gopls")
+		if err != nil || loc.Path != want {
+			t.Fatalf("want %s, got %v %v", want, loc, err)
 		}
 	}
 	install(filepath.Join(root, "bin"))
@@ -70,10 +71,13 @@ func TestProjectTypeScript(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bin, "..", "package.json"), []byte(data), 0644); err != nil {
 			t.Fatal(err)
 		}
-		lang, command, args := p.languageFor("src/view.tsx")
+		lang, command, args := p.languageFor("src/view.tsx", toolpath.Lookup{})
 		want, flags := "typescript-language-server", []string{"--stdio"}
 		if version == "7.1.2" {
-			want, flags = "node", []string{launcher, "--lsp", "--stdio"}
+			_, selected, opts := p.languageFor("src/view.tsx", toolpath.Lookup{Override: launcher})
+			if selected != "tsc" || !slices.Equal(opts, []string{"--lsp", "--stdio"}) {
+				t.Fatal(selected, opts)
+			}
 		}
 		if lang != "typescriptreact" || command != want || !slices.Equal(args, flags) {
 			t.Fatal(version, lang, command, args)
@@ -171,7 +175,7 @@ func TestServerSession(t *testing.T) {
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s, err := startServer(os.Args[0], []string{"-test.run=^TestServerProcess$"}, map[string]string{"uri": fileURI(t.TempDir())})
+	s, err := startCommand(exec.Command(os.Args[0], "-test.run=^TestServerProcess$"), map[string]string{"uri": fileURI(t.TempDir())})
 	if err != nil {
 		t.Fatal(err)
 	}

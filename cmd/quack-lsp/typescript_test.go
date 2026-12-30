@@ -77,9 +77,9 @@ func TestTypeScriptProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	launcher := localTypeScript(dir)
+	launcher := filepath.Join(dir, "node_modules", "typescript", "bin", "tsc")
 	compiler := exec.Command("node", launcher, "--lsp", "--stdio")
-	if launcher == "" || compiler.Err != nil {
+	if _, err := os.Stat(launcher); err != nil || compiler.Err != nil {
 		t.Skip("requires the extension SDK's TypeScript 7 and Node")
 	}
 	root := t.TempDir()

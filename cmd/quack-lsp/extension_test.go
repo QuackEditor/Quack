@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // Writes each message that it gets as a problem of the open file.
@@ -21,7 +22,7 @@ func TestExtensionServerProcess(t *testing.T) {
 	}
 	r := bufio.NewReader(os.Stdin)
 	s := server{in: os.Stdout}
-	var seen []serverDiagnostic
+	seen := []serverDiagnostic{{Diagnostic: lspbridge.Diagnostic{Message: "runtime " + os.Getenv("JAVA_HOME") + " " + os.Getenv("PATH")}}}
 	for {
 		m, err := readMessage(r)
 		if err != nil {
@@ -53,7 +54,7 @@ func TestExtensionServer(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell launcher")
 	}
-	dir := t.TempDir()
+	dir, root := t.TempDir(), t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("QUACK_EXTENSION_EXE", os.Args[0])
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
@@ -70,15 +71,21 @@ func TestExtensionServer(t *testing.T) {
 	go func() {
 		defer reply.Close()
 		defer input.Close()
-		p := project{root: dir}
+		p := project{root: root}
 		p.serve(input, reply, 10*time.Second)
 	}()
 	enc, dec := json.NewEncoder(send), json.NewDecoder(output)
+	approved, err := (toolpath.Lookup{}).Resolve(root, "pondls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimeHome := "jdk21"
 	revision := uint64(0)
 	ask := func(name string, s *lspbridge.Server) (events []lspbridge.ServerStatus, problems string) {
 		t.Helper()
 		revision++
-		if err := enc.Encode(lspbridge.Request{Action: lspbridge.Diagnostics, Name: name, Text: "x", Revision: revision, WatchServer: true, Server: s}); err != nil {
+		lookup := toolpath.Lookup{Env: map[string]string{"JAVA_HOME": runtimeHome}, ServerPaths: []string{filepath.Join(dir, runtimeHome)}}
+		if err := enc.Encode(lspbridge.Request{Approved: approved, Lookup: lookup, Action: lspbridge.Diagnostics, Name: name, Text: "x", Revision: revision, WatchServer: true, Server: s}); err != nil {
 			t.Fatal(err)
 		}
 		for answered := false; !answered || len(events) > 0 && problems == ""; {
@@ -124,14 +131,19 @@ func TestExtensionServer(t *testing.T) {
 	if events, _ := ask("a.pond", &pond); len(events) != 0 {
 		t.Fatal("started again without a change", events)
 	}
+	runtimeHome = "jdk17"
+	if events, problems := ask("a.pond", &pond); len(events) != 2 || !strings.Contains(problems, "runtime jdk17 "+filepath.Join(dir, "jdk17")+":"+dir) {
+		t.Fatal(events, problems)
+	}
 	changed := pond
 	changed.Settings = json.RawMessage(`{"pond":{"depth":4}}`)
 	if events, problems := ask("a.pond", &changed); len(events) != 2 || !strings.Contains(problems, `"depth":4`) {
 		t.Fatal("kept the old settings", events)
 	}
 	// An extension can't take over a language that Quack supports itself.
+	runtimeHome = "python"
 	changed.Languages = map[string][]string{"python": {".py"}}
-	if events, problems := ask("a.py", &changed); len(events) != 2 || events[1].Name != "pyright-langserver" || strings.Contains(problems, "depth") {
+	if events, problems := ask("a.py", &changed); len(events) != 2 || events[1].Name != "pyright-langserver" || strings.Contains(problems, "depth") || !strings.Contains(problems, "runtime python ") || strings.Contains(problems, "jdk17") {
 		t.Fatal("replaced a built-in server", events)
 	}
 }

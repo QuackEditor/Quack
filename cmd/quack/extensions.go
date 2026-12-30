@@ -648,6 +648,20 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			return refuse(err)
 		}
 		return func(a *app) { c.readProgram(a, m, q.Run, q.Stream, q.Stop) }
+	case extbridge.TokenTool:
+		var account string
+		if err := parse(&account); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) {
+			x := a.extensions.byID(m.Extension)
+			if x == nil || !a.extensionAllowed(x) || len(x.Permissions.Accounts[account].TokenCommand) == 0 {
+				c.reply(m.ID, nil, errToolDenied)
+				return
+			}
+			name := x.Permissions.Accounts[account].TokenCommand[0]
+			c.authorize(a, m.ID, a.tool(x, name, "account"), func(r toolRequest, err error) { c.reply(m.ID, r.approved, err) })
+		}
 	case "quack.exec":
 		var q extbridge.Exec
 		if err := parse(&q); err != nil {
@@ -1072,7 +1086,7 @@ func (c *extensionClient) editDocument(a *app, id uint64, q extbridge.EditDocume
 	case err != nil:
 	case a.extensionRevision(d) != q.Revision:
 		err = stale
-	case a.doc() != d || d.readOnly:
+	case a.doc() != d || d.readOnly || a.privateToolFile():
 		err = extbridge.Errorf(extbridge.InvalidArgument, q.Path+" is not in the current tab")
 	}
 	if err != nil {

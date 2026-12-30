@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/QuackEditor/Quack/internal/markup"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 const (
@@ -22,6 +23,8 @@ const (
 )
 
 type Request struct {
+	Lookup             toolpath.Lookup   `json:",omitzero"`
+	Approved           toolpath.Location `json:",omitzero"`
 	Action, Name, Text string
 	Offset             int               // byte offset in the current draft
 	NewName            string            `json:",omitempty"`

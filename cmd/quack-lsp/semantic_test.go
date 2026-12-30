@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -196,7 +197,7 @@ func TestSemanticCancellationAndRecovery(t *testing.T) {
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s, err := startServer(os.Args[0], []string{"-test.run=^TestTokenServerProcess$"}, map[string]string{"uri": "file:///tmp"})
+	s, err := startCommand(exec.Command(os.Args[0], "-test.run=^TestTokenServerProcess$"), map[string]string{"uri": "file:///tmp"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 type responseError struct {
@@ -63,6 +64,9 @@ func readMessage(r *bufio.Reader) (message, error) {
 // Foreground requests and a background token request can overlap.
 // The reader also drains notifications and answers server requests.
 type server struct {
+	command        string // logical name, independent of the path used for argv[0]
+	tools          toolpath.Lookup
+	location       toolpath.Location
 	cmd            *exec.Cmd
 	stderr         startupLog
 	in             io.WriteCloser
@@ -95,8 +99,7 @@ func (log *startupLog) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func startServer(name string, args []string, folder map[string]string) (*server, error) {
-	cmd := serverCommand(name, args)
+func startCommand(cmd *exec.Cmd, folder map[string]string) (*server, error) {
 	configure(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {

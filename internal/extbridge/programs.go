@@ -8,16 +8,19 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
-// An extension names the program to run. Quack looks up the arguments, so that
-// they are the ones that the user has agreed to.
+// Args distinguishes API 15's explicit array (including []) from an older
+// command ID. The editor reconstructs fixed and target arguments itself.
 type Exec struct {
-	Stream  bool    `json:"stream,omitempty"`
-	Output  string  `json:"output,omitempty"`
-	Run     uint64  `json:"run"`
-	Program string  `json:"program"`
-	Target  *Target `json:"target,omitempty"`
+	Args    *[]string `json:"args,omitempty"`
+	Stream  bool      `json:"stream,omitempty"`
+	Output  string    `json:"output,omitempty"`
+	Run     uint64    `json:"run"`
+	Program string    `json:"program"`
+	Target  *Target   `json:"target,omitempty"`
 }
 
 type ExecResult struct {
@@ -79,6 +82,14 @@ func visible(s string) bool {
 }
 
 func (p Permissions) validatePrograms() error {
+	if len(p.Executables) > maxPrograms {
+		return errors.New("permissions.executables: at most 10")
+	}
+	for i, n := range p.Executables {
+		if !toolpath.Valid(n) || slices.Contains(p.Executables[:i], n) {
+			return fmt.Errorf("permissions.executables: invalid or repeated executable %q", n)
+		}
+	}
 	if len(p.Programs) > maxPrograms || len(p.CustomPrograms) > maxPrograms {
 		return fmt.Errorf("permissions.programs and permissions.customPrograms: at most %d each", maxPrograms)
 	}
@@ -126,6 +137,9 @@ func (p Permissions) describePrograms() (list []string) {
 			continue
 		}
 		list = append(list, "Run “"+CommandLine(p.Processes[id])+"” with your full access, send input and read its output while the WebView is open")
+	}
+	for _, name := range p.Executables {
+		list = append(list, "Request "+name+" with arbitrary arguments. This can run code with your full access. Each executable needs separate approval.")
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.Programs)) {
 		list = append(list, "Run “"+CommandLine(p.Programs[id])+"” on your computer, with your full access")
@@ -216,4 +230,22 @@ func SplitCommand(line string, backslash bool) ([]string, error) {
 		return nil, errors.New("Enter a command")
 	}
 	return args, nil
+}
+
+func (p Permissions) ExecArguments(q Exec) ([]string, error) {
+	if q.Args == nil {
+		return p.Arguments(q.Program, q.Target)
+	}
+	if !toolpath.Valid(q.Program) || q.Target != nil {
+		return nil, Errorf(InvalidArgument, "Expected an executable name and argument array")
+	}
+	if !slices.Contains(p.Executables, q.Program) {
+		return nil, Errorf(PermissionDenied, "Declare "+q.Program+" in permissions.executables")
+	}
+	for _, arg := range *q.Args {
+		if strings.IndexByte(arg, 0) >= 0 {
+			return nil, Errorf(InvalidArgument, "NUL in argument")
+		}
+	}
+	return append([]string{q.Program}, *q.Args...), nil
 }

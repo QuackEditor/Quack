@@ -13,7 +13,7 @@ const fresh = () => ({
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
-  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), streams: new Map(), executed: [], targets: [], formats: [], problems: [],
+  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), streams: new Map(), executed: [], argv: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
 
@@ -241,8 +241,9 @@ const methods = {
   "quack.run": ({ command }) => { state.ran.push(command); return null },
   "quack.prepareRun": ({ reset }) => reset ? "reset" : "clean",
   "quack.format": ({ action }) => { state.formats.push(action); return null },
-  "quack.exec": ({ program, target, output, stream }) => {
+  "quack.exec": ({ program, args, target, output, stream }) => {
     state.targets.push(target)
+    state.argv.push(args)
     state.executed.push(program)
     const r = state.programs.get(program)
     if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
@@ -398,6 +399,7 @@ const editor = {
   get checkouts() { return state.checkouts },
   setProgram(name, result) { state.programs.set(name, result === undefined ? null : result) },
   get targets() { return state.targets },
+  get argv() { return state.argv },
   get formats() { return state.formats },
   get executed() { return state.executed },
   annotations(path) {

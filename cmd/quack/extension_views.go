@@ -739,7 +739,7 @@ func (a *app) pressViewTool(v *extensionView, l viewLayout, e event) {
 					a.startExtension(cmd)
 					return
 				}
-				actions = append(actions, choice(viewIcons[b.Icon], b.Tooltip, func() { a.startExtension(cmd) }))
+				actions = append(actions, choice(viewButtonIcon(b.Icon), b.Tooltip, func() { a.startExtension(cmd) }))
 				break
 			}
 		}
@@ -765,7 +765,7 @@ func (a *app) drawViewTools(v *extensionView, l viewLayout) {
 	for i := 0; i < l.tools.w/panelHeaderHeight; i++ {
 		b, icon, _, disabled := v.tool(l, i)
 		if disabled {
-			a.iconIn(b, icon, a.muted)
+			a.iconIn(b, icon, a.dim.opacity(115))
 		} else if icon == iconPlay {
 			a.toolFace(b, a.overTool(b), false)
 			a.iconIn(b, icon, a.gitNew)
@@ -775,13 +775,21 @@ func (a *app) drawViewTools(v *extensionView, l viewLayout) {
 	}
 }
 
+// Toolbar warnings need their own outline, unlike the mark inside a badge.
+func viewButtonIcon(name string) symbol {
+	if name == "warning" {
+		return iconAlertTriangle
+	}
+	return viewIcons[name]
+}
+
 func (v *extensionView) tool(l viewLayout, i int) (box, symbol, string, bool) {
 	b := box{l.tools.x + i*panelHeaderHeight, l.tools.y, panelHeaderHeight, l.tools.h}
 	if i >= l.shown {
 		return b, iconMore, "More actions", false
 	}
 	t := v.buttons[i]
-	return b, viewIcons[t.Icon], t.Tooltip, t.Disabled
+	return b, viewButtonIcon(t.Icon), t.Tooltip, t.Disabled
 }
 func (a *app) extensionToolHint() (box, string) {
 	if a.session == nil || !a.focused || a.drag != "" || a.popupOpen() || a.confirming() {

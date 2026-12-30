@@ -105,6 +105,7 @@ const (
 	iconFilePlay
 	iconTextCursor
 	iconOutput
+	iconAlertTriangle
 	iconMore
 	iconCount
 )
@@ -144,7 +145,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
+	case iconBranch, iconGitDiff, iconPencil, iconFile, iconFilePlay, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
 		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
@@ -308,18 +309,18 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-4.3, 1.5, -2, 1, 2, 2, 4.3, 1.5)
 	case iconPlay:
 		stroke(-4, -6, 6, 0, -4, 6, -4, -6)
-	case iconFilePlay:
-		stroke(-6, -7, 1, -7, 5, -3, 5, 7, -6, 7, -6, -7)
-		stroke(-2, -2, 2, 1, -2, 4, -2, -2)
 	case iconTextCursor:
 		stroke(-4, -6, 0, -5, 4, -6)
 		stroke(0, -5, 0, 5)
 		stroke(-4, 6, 0, 5, 4, 6)
 		stroke(-2, 0, 2, 0)
 	case iconOutput:
-		stroke(-7, -6, 7, -6, 7, 6, -7, 6, -7, -6)
-		stroke(-4, -3, -1, 0, -4, 3)
-		stroke(1, 3, 4, 3)
+		stroke(-6, -5, -1, 0, -6, 5)
+		stroke(1, 5, 6, 5)
+	case iconAlertTriangle:
+		stroke(-1, -6, -7, 4.5, -7, 5.5, -6, 6.5, 6, 6.5, 7, 5.5, 7, 4.5, 1, -6, 0, -6.5, -1, -6)
+		stroke(0, -2, 0, 1)
+		cover(func(x, y float64) float64 { return math.Hypot(x-center, y-coord(3.75)) - .8*s })
 	case iconMore:
 		for _, x := range []float64{-5, 0, 5} {
 			cover(func(u, v float64) float64 { return math.Hypot(u-coord(x), v-center) - 1.4*s })
@@ -637,20 +638,24 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconPencil:
 		stroke(-6, 6, -5, 2, 3, -6, 6, -3, -2, 5, -6, 6)
 		stroke(1, -4, 4, -1)
-	case iconFile:
+	case iconFile, iconFilePlay:
 		// A rounded page outline with room for the folded corner.
 		r := 2 * s
 		w, h := coord(6)-center-r, coord(7)-center-r
 		cover(func(x, y float64) float64 {
-			if x > coord(1) && y < coord(-2) {
+			if x > coord(1) && y < coord(-2) || id == iconFilePlay && x > coord(-2) && y > coord(0) {
 				return 1
 			}
 			dx, dy := math.Abs(x-center)-w, math.Abs(y-center)-h
 			return math.Abs(math.Hypot(max(0, dx), max(0, dy))-r) - pen/2
 		})
 		stroke(1, -7, 6, -2, 1, -2, 1, -7)
-		stroke(-3, 1, 3, 1)
-		stroke(-3, 4, 1, 4)
+		if id == iconFilePlay {
+			stroke(0, 1, 6, 4.5, 0, 8, 0, 1)
+		} else {
+			stroke(-3, 1, 3, 1)
+			stroke(-3, 4, 1, 4)
+		}
 	case iconPlus, iconMinus:
 		stroke(-5, 0, 5, 0)
 		if id == iconPlus {

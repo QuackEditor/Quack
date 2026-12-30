@@ -120,7 +120,7 @@ Each WebView has its own temporary browser session. Press `Escape` to return key
 
 ## Terminal
 
-Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell running. Use **+** to add a tab in the current section. The split button opens a new section to its right. Each section shows its selected terminal and has its own tab strip. Scroll over a strip to switch tabs in that section. Use **×** beside a tab to close it. Closing the last tab removes its section. Closing the final section stops the separate `quack-term` process.
+Press **Ctrl + Backtick** to open or hide the terminal. Hiding keeps the shell running. Use **+** to add a tab in the current section. The split button opens a new section to its right. Each section shows its selected terminal and has its own tab strip. Scroll over a strip to switch tabs in that section. Use **×** beside a tab to close it. Closing the last tab removes its section. Closing the final section stops the separate `quack-term` process and leaves the panel open. Use **+** to start a new shell. The split button returns when a shell is open.
 
 Quack remembers the panel’s visibility and height, tab order, splits and focused pane for each project. **Reopen Window** and **Restart Quack** reconnect to the running shells, including their jobs and scrollback, if the new editor connects within 30 seconds using a compatible helper protocol.
 

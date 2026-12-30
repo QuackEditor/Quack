@@ -275,7 +275,7 @@ func (a *app) restoreFocus(focus string) {
 	ok := false
 	switch focus {
 	case "terminal":
-		ok = a.termVisible()
+		ok = a.termVisible() && a.term.current != nil
 	case "code", "tree", "search":
 		ok = true
 	case "graph":

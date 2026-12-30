@@ -30,7 +30,7 @@ func reopenWorld(t *testing.T, a *app) *app {
 	must(t, json.Unmarshal(data, b.session))
 	b.restoreDiffs()
 	b.loadProject("")
-	if b.term != nil {
+	if b.term != nil && b.term.current != nil {
 		// Record startup requests without launching real shells in the fixture.
 		b.term.send = make(chan tb.Request, 32)
 	}
@@ -241,10 +241,6 @@ func TestWorldEditor(t *testing.T) {
 	must(t, json.Unmarshal(data, b.session))
 	b.git.requested = true
 	b.loadProject("")
-	if b.term != nil {
-		// Record startup requests without launching real shells in the fixture.
-		b.term.send = make(chan tb.Request, 32)
-	}
 	b.pollWorld()
 	if b.history != nil || b.captureWorld().History == nil {
 		t.Fatal("expected the history to be on its way")
@@ -335,11 +331,12 @@ func TestTerminalWorld(t *testing.T) {
 	if c.term.current.active.id != 4 {
 		t.Fatal("reused restored pane ID")
 	}
-	for c.term != nil {
+	for c.term != nil && c.term.current != nil {
 		c.terminalCommand(closeTerm)
 	}
-	if c.captureWorld().Terminals != nil {
-		t.Fatal("closed tabs persisted")
+	d := reopenWorld(t, c)
+	if !d.termVisible() || d.term.current != nil || d.term.send != nil {
+		t.Fatal("empty terminal dock should reopen without a shell")
 	}
 }
 

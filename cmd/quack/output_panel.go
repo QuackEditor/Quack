@@ -114,7 +114,7 @@ func (a *app) pressPanelTools(e event) {
 	case t.terminal.has(x, y):
 		if !a.termVisible() {
 			a.toggleTerminalPanel()
-		} else {
+		} else if a.term.current != nil {
 			a.focus = "terminal"
 		}
 	case t.output.has(x, y):

@@ -23,7 +23,7 @@ func (a *app) terminalCommand(id commandID) {
 		a.newTerminal("", id == localTerm, id == splitTerm)
 	default:
 		t := a.term
-		if t == nil {
+		if t == nil || t.current == nil {
 			return
 		}
 		p := t.current.active
@@ -162,6 +162,24 @@ func (a *app) terminalMouse(e event) bool {
 	}
 	t := a.term
 	if bar := a.terminalBar(); bar.has(e.x, e.y) && a.drag == "" {
+		if t.current == nil {
+			over := panelClose(bar).has(e.x, e.y)
+			if e.kind == evMouse {
+				if a.win != nil {
+					cursor := cursorArrow
+					if over {
+						cursor = cursorHand
+					}
+					a.win.pointer(cursor)
+				}
+				a.paint = true
+			} else if e.kind == evDown && e.button == 1 && over {
+				a.terminalCommand(newTerm)
+			} else if e.kind == evDown && e.button == 3 {
+				a.terminalMenu(e)
+			}
+			return true
+		}
 		// Invert sectionBar’s rounded boundaries, including odd widths.
 		i := ((e.x-bar.x+1)*len(t.sections) - 1) / bar.w
 		section := t.sections[i]
@@ -319,11 +337,16 @@ func (a *app) terminalMouse(e event) bool {
 	return true
 }
 func (a *app) terminalMenu(e event) {
+	add := choice(iconPlus, "New Terminal", func() { a.terminalCommand(newTerm) })
+	local := choice(iconTerminal, "New Local Terminal", func() { a.terminalCommand(localTerm) })
+	if a.term.current == nil {
+		a.showRevisionMenu(e, add, local)
+		return
+	}
 	a.showRevisionMenu(e,
 		choice(iconClipboard, "Copy", func() { a.terminalCommand(copyTerm) }),
 		choice(iconClipboard, "Paste", func() { a.terminalCommand(pasteTerm) }),
-		choice(iconPlus, "New Terminal", func() { a.terminalCommand(newTerm) }),
-		choice(iconTerminal, "New Local Terminal", func() { a.terminalCommand(localTerm) }),
+		add, local,
 		choice(iconPanelRight, "Split Terminal", func() { a.terminalCommand(splitTerm) }),
 		choice(iconTabClose, "Close Terminal", func() { a.terminalCommand(closeTerm) }))
 }

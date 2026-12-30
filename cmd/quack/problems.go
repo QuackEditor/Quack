@@ -550,6 +550,9 @@ func (a *app) drawProblemCopy(button box, copied bool) {
 
 func (a *app) problemsList() scrollList {
 	if a.termVisible() {
+		if a.term.current == nil {
+			return scrollList{}
+		}
 		return a.termScroll(a.term.current.active)
 	}
 	b := a.problemsPanel()

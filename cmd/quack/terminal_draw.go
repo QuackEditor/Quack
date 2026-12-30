@@ -102,6 +102,14 @@ func (a *app) drawTerminals(b box, pad int) {
 	a.topLine(b.x, bar.y+bar.h, b.w, a.border)
 	top := bar.y + bar.h + 1
 	bottom := a.px(b.y + b.h)
+	if t.current == nil {
+		a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
+		a.fillBox(bar, a.top)
+		add := panelClose(bar)
+		a.toolIcon(add, iconPlus, a.overTool(add), false)
+		a.clip = b
+		a.fill(b.x, top, b.w, b.y+b.h-top+1, a.bg)
+	}
 	for i, section := range t.sections {
 		strip := t.sectionBar(bar, i)
 		a.drawTermTabs(section, strip, pad)

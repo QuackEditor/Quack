@@ -206,7 +206,7 @@ func (a *app) stopTerminals() {
 }
 func (a *app) termVisible() bool { return a.term != nil && a.term.visible }
 func (a *app) terminalInput() *termPane {
-	if !a.termVisible() || a.focus != "terminal" || a.popupOrDialog() {
+	if !a.termVisible() || a.term.current == nil || a.focus != "terminal" || a.popupOrDialog() {
 		return nil
 	}
 	return a.term.current.active
@@ -272,6 +272,11 @@ func (a *app) hideTerminal() {
 	if !a.termVisible() {
 		return
 	}
+	if a.term.current == nil {
+		a.stopTerminals()
+		a.paint = true
+		return
+	}
 	a.term.visible = false
 	a.syncTerminalViews()
 	if a.focus == "terminal" {
@@ -318,6 +323,10 @@ func (a *app) closeTerminal(section *termSection, p *termPane) {
 		t.sections = slices.Delete(t.sections, j, j+1)
 		if len(t.sections) == 0 {
 			a.stopTerminals()
+			if t.visible {
+				// Leave the dock open without retaining the helper or its channels.
+				a.term = &terminalPanel{visible: true, last: true}
+			}
 		} else if t.current == section {
 			t.current = t.sections[min(j, len(t.sections)-1)]
 		}

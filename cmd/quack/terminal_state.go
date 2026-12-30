@@ -62,10 +62,13 @@ func (p *termPane) directory() string {
 }
 
 func (t *terminalPanel) save() *savedTerminals {
-	if t == nil || len(t.sections) == 0 {
+	if t == nil {
 		return nil
 	}
-	s := &savedTerminals{Visible: t.visible, Last: t.last, Current: slices.Index(t.sections, t.current)}
+	s := &savedTerminals{Visible: t.visible, Last: t.last}
+	if t.current != nil {
+		s.Current = slices.Index(t.sections, t.current)
+	}
 	for _, section := range t.sections {
 		st := savedTermSection{Active: slices.Index(section.tabs, section.active), First: section.first}
 		for _, p := range section.tabs {
@@ -147,10 +150,11 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 		section.active = section.tabs[clamp(st.Active, 0, len(section.tabs)-1)]
 		t.sections = append(t.sections, section)
 	}
-	if len(t.sections) == 0 {
+	if len(t.sections) > 0 {
+		t.current = t.sections[clamp(current, 0, len(t.sections)-1)]
+	} else if !t.visible || len(sections) > 0 {
 		return
 	}
-	t.current = t.sections[clamp(current, 0, len(t.sections)-1)]
 	a.term = t
 	if t.visible {
 		a.ProblemsPanel, a.logs.visible = false, false

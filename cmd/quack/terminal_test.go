@@ -135,8 +135,24 @@ func TestTerminalTabClose(t *testing.T) {
 		}
 	}
 	a.closeTerminal(active, r)
-	if a.term != nil {
+	select {
+	case <-panel.stop:
+	default:
 		t.Fatal("last tab did not stop helper")
+	}
+	if !a.termVisible() || a.term.current != nil || a.term.send != nil || a.terminalInput() != nil || a.problemsList().pos != nil {
+		t.Fatal("last tab should leave only the dock")
+	}
+	a.drawProblems()
+	bar := a.terminalBar()
+	click := func(x int) { a.mouse(event{kind: evDown, x: x, y: bar.y + 5, button: 1}) }
+	click(bar.x + bar.w - 2*bar.h + 5)
+	if a.term.current != nil || a.offers(command{id: splitTerm}) {
+		t.Fatal("split available in empty dock")
+	}
+	click(bar.x + bar.w - 5)
+	if a.terminalInput() == nil || len(a.term.sections) != 1 || !a.offers(command{id: splitTerm}) {
+		t.Fatal("plus did not reopen a terminal")
 	}
 }
 

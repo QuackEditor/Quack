@@ -687,13 +687,9 @@ func (a *app) drawProblems() {
 	rows := a.problemRows()
 	a.full()
 	a.fillBox(b, a.pane)
-	// Snap offsets from the panel top, so resizing translates the header
-	// and rows together. Keep the lower clip anchored to the status bar.
-	top := a.px(b.y)
-	a.shiftY = scrollShift{logical: -b.y, physical: -top}
 	header := a.problemsHeader()
-	divider := top + a.px(header.h)
-	a.clipBand(header, top, divider)
+	a.anchorPanel(header)
+	divider := a.drawY(header.y + header.h)
 	h := a.beginPanelHeader(b)
 	a.drawPanelTools()
 	h.finishWithClose()

@@ -740,3 +740,43 @@ func TestSplitCornerAligned(t *testing.T) {
 		t.Fatal("aligned dividers did not move together", a.Width-x, a.graphBar().y-y, a.problemsPanel().y-y)
 	}
 }
+
+func TestGraphPanelContentResize(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	a.prefs.GitAvatars = avatarOff
+	clickBranch(a)
+	waitGraph(t, a)
+	a.Width = 450
+	a.GitControls = true
+	a.syncUI.snap.Root = a.root
+	a.syncUI.snap.Push.Remote = "origin"
+	for i := range a.icons {
+		a.icons[i] = box{x: int(i), w: 16, h: 16}
+	}
+	a.sizedDisks = make(map[int]box)
+	for size := 1; size <= 26; size++ {
+		a.sizedDisks[size] = box{w: size, h: size}
+	}
+	a.small.glyphs['→'] = a.small.glyphs['-']
+	if a.syncHeight() == 0 {
+		t.Fatal("expected sync controls")
+	}
+	for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 1.75} {
+		a.scale = dpi
+		var want []quad
+		for height := 220; height < 260; height++ {
+			a.resizeGraphPanel(height)
+			a.list = a.list[:0]
+			a.drawGraphPanel()
+			top := uint16(a.px(a.graphBar().y))
+			for i := range a.list {
+				a.list[i].y -= top
+			}
+			if want == nil {
+				want = slices.Clone(a.list)
+			} else if !slices.Equal(a.list, want) {
+				t.Fatalf("scale %v, height %d: graph content moved relative to panel top", dpi, height)
+			}
+		}
+	}
+}

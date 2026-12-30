@@ -18,6 +18,14 @@ func panelClose(b box) box {
 	return box{b.x + b.w - panelHeaderHeight, b.y, panelHeaderHeight, b.h}
 }
 
+// Round a moving panel's origin once. Header controls and scrolled rows
+// then keep the same device-pixel offsets throughout a resize.
+func (p *painter) anchorPanel(header box) {
+	top := p.px(header.y)
+	p.shiftY = scrollShift{logical: -header.y, physical: -top}
+	p.clipBand(header, top, top+p.px(header.h))
+}
+
 func (a *app) beginPanelHeader(b box) panelHeader {
 	b.h = min(b.h, panelHeaderHeight)
 	h := panelHeader{b, a, a.clip, b.y + b.h/2}

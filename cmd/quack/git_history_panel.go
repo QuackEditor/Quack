@@ -246,8 +246,10 @@ func (a *app) gitHeaderIcon(b box, icon symbol, on bool) {
 func (a *app) drawGraphPanel() {
 	b := a.graphBar()
 	if b.h == 0 {
+		a.syncBar(0, 0, false) // Full-height history or Git Changes.
 		return
 	}
+	a.anchorPanel(b)
 	if p := a.graphPane(); p.pos != nil {
 		a.drawCommits(p.scrollList)
 	} else {
@@ -255,6 +257,9 @@ func (a *app) drawGraphPanel() {
 		a.gitHeaderIcon(a.graphSearchButton(), iconGraphSearch, false)
 		heading.finish()
 	}
+	a.full()
+	a.syncBar(0, 0, false)
+	a.shiftY = scrollShift{}
 	// Paint the one-device-pixel divider over the full-height hover fills.
 	a.topLine(b.x, b.y, b.w, a.border)
 }

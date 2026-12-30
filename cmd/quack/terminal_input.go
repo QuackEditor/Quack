@@ -272,6 +272,11 @@ func (a *app) terminalDividerMouse(e event) bool {
 	return true
 }
 
+func (a *app) termSelectionPoint(p *termPane, s scrollList, x, y int) termPoint {
+	y = clamp(y, s.top(), s.top()+s.height-1)
+	return termPoint{clamp((x-p.area.x-7+a.cw/2)/a.cw, 0, p.cols), s.index(y)}
+}
+
 func (a *app) terminalMouse(e event) bool {
 	if a.popupOrDialog() {
 		return false
@@ -417,7 +422,7 @@ func (a *app) terminalMouse(e event) bool {
 		a.termSend(p, q)
 		return true
 	}
-	at := termPoint{clamp((e.x-b.x-7+a.cw/2)/a.cw, 0, p.cols), y}
+	at := a.termSelectionPoint(p, s, e.x, e.y)
 	switch e.kind {
 	case evDown:
 		if e.button == 3 {

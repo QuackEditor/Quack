@@ -880,3 +880,36 @@ func TestTerminalFirstLayout(t *testing.T) {
 		t.Fatal(next)
 	}
 }
+
+func TestTerminalSelectionEdgeScroll(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{send: make(chan tb.Request, 16)}
+	a.newTerminal("", false, false)
+	a.drawProblems()
+	p := a.term.current.active
+	p.history, p.row = 500, 250
+	s := a.termScroll(p)
+	x := p.area.x + 20
+	a.mouse(event{kind: evDown, button: 1, x: x, y: s.top() + a.lh})
+	anchor := p.anchor
+	now := time.Now()
+	for _, dir := range []int{-1, 1} {
+		edge := s.top()
+		if dir > 0 {
+			edge += s.height - 1
+		}
+		y := edge + dir*100
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		start := s.offset()
+		a.animateScroll(now)
+		now = now.Add(50 * time.Millisecond)
+		a.animateScroll(now)
+		if !a.scrolling() || s.offset() != start+dir*selectionScrollCap/20 || p.anchor != anchor || p.head.y != s.index(edge) {
+			t.Fatalf("direction %d: offset %d -> %d, selection %v to %v, edge row %d", dir, start, s.offset(), p.anchor, p.head, s.index(edge))
+		}
+	}
+	a.mouse(event{kind: evUp, button: 1, x: x, y: a.my})
+	if a.scrolling() || p.head.y != s.index(s.top()+s.height-1) {
+		t.Fatal("release changed selection or kept scrolling")
+	}
+}

@@ -903,7 +903,7 @@ func (a *app) stopScroll() {
 	a.selectionFrame = time.Time{}
 }
 func (a *app) scrolling() bool {
-	return a.movingExcept(nil) || (a.drag == "select" || a.drag == "hoverSelect" || a.drag == messageDrag) && !a.selectionFrame.IsZero()
+	return a.movingExcept(nil) || (a.drag == "select" || a.drag == "hoverSelect" || a.drag == "termSelect" || a.drag == messageDrag) && !a.selectionFrame.IsZero()
 }
 
 func (a *app) movingExcept(pos *position) bool {
@@ -934,7 +934,14 @@ func (a *app) animateScroll(now time.Time) {
 	last := a.selectionFrame
 	a.selectionFrame = time.Time{}
 	var s scrollList
+	var pane *termPane
 	switch {
+	case a.drag == "termSelect":
+		pane = a.terminalInput()
+		if pane == nil {
+			return
+		}
+		s = a.termScroll(pane)
 	case a.drag == "hoverSelect":
 		s = a.hoverList(a.selectableCard())
 	case a.drag == messageDrag && a.inspection() != nil:
@@ -963,7 +970,9 @@ func (a *app) animateScroll(now time.Time) {
 		}
 	}
 	if wheel || !last.IsZero() {
-		if a.drag == "hoverSelect" {
+		if pane != nil {
+			pane.head = a.termSelectionPoint(pane, s, a.mx, a.my)
+		} else if a.drag == "hoverSelect" {
 			a.hoverPointer(a.selectableCard())
 		} else if a.drag == messageDrag {
 			a.extendMessage()
@@ -999,6 +1008,12 @@ func (a *app) scrollAt(e event, now time.Time) {
 		}
 	case a.web.width > 0 && a.web.panes[webSide] == nil && a.rightSidebarLayout().has(e.x, e.y):
 		s = a.sidebarCommandLayout(a.rightSidebarLayout()).scroll
+	case a.drag == "termSelect":
+		p := a.terminalInput()
+		if p == nil {
+			return
+		}
+		s = a.termScroll(p)
 	case a.drag != "select" && e.x < a.Width:
 		s = a.sidebarAt(e.y).scrollList
 		if s.height <= 0 {
@@ -1131,6 +1146,10 @@ func (a *app) scrollAt(e event, now time.Time) {
 	// With the filter disabled push can settle without another animation tick.
 	if a.drag == "select" && a.prefs.instantScroll() {
 		a.extendSelection(a.editorList())
+	} else if a.drag == "termSelect" && a.prefs.instantScroll() {
+		if p := a.terminalInput(); p != nil {
+			p.head = a.termSelectionPoint(p, a.termScroll(p), a.mx, a.my)
+		}
 	}
 	a.paint = true
 }

@@ -56,3 +56,16 @@ func TestCommandMenuIcons(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarCommand(t *testing.T) {
+	const base = `{"id":"pond.tools","name":"Tools","version":"1.0.0","api":14,"main":"main.ts","commands":{"chat":{"title":"Chat","sidebar":true}}`
+	const view = `,"webviews":{"panel":{"title":"Panel","entry":"panel.html"}}}`
+	if m, err := ParseManifest([]byte(base + view)); err != nil || !m.Commands["chat"].Sidebar {
+		t.Fatal(m, err)
+	}
+	for _, bad := range []string{base + "}", strings.Replace(base+view, "14", "13", 1), strings.Replace(base+view, "true", "1", 1)} {
+		if _, err := ParseManifest([]byte(bad)); err == nil {
+			t.Fatal("accepted invalid sidebar command", bad)
+		}
+	}
+}

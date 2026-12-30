@@ -60,6 +60,7 @@ type webViews struct {
 	client            *webClient
 	generation, focus int
 	width, requested  int
+	commandRow        position
 	state, detail     string
 
 	fadeAt      time.Time
@@ -445,7 +446,7 @@ func (a *app) drawWebSide() {
 	if a.web.width == 0 {
 		return
 	}
-	b, action := a.rightSidebarLayout()
+	b := a.rightSidebarLayout()
 	a.w += a.web.width
 	a.full()
 	if a.web.panes[webSide] == nil {
@@ -453,8 +454,7 @@ func (a *app) drawWebSide() {
 		h := a.beginPanelHeader(b)
 		a.note(b.x+12, h.mid+4, "Right sidebar", a.fg)
 		h.finishWithClose()
-		a.clip = b
-		a.actionButton(action, "Command palette", plainAction, a.overTool(action), false)
+		a.drawSidebarCommands(a.sidebarCommandLayout(b))
 	} else {
 		a.drawWeb(webSide)
 	}
@@ -537,8 +537,51 @@ func (a *app) drawWeb(slot int) {
 	a.full()
 }
 
-func (a *app) rightSidebarLayout() (box, box) {
-	b := box{a.w + 1, a.barHeight(), a.web.width - 1, a.contentBottom() - a.barHeight()}
-	w := min(170, max(0, b.w-24))
-	return b, box{b.x + (b.w-w)/2, b.y + webBar + 16, w, 32}
+func (a *app) rightSidebarLayout() box {
+	return box{a.w + 1, a.barHeight(), a.web.width - 1, a.contentBottom() - a.barHeight()}
+}
+
+func (a *app) sidebarCommandLayout(b box) commandLayout {
+	n := len(a.extensions.sidebarCommands)
+	if a.remote != nil {
+		n = 0
+	}
+	list := box{b.x + 6, b.y + webBar, b.w - 12, max(0, b.h-webBar)}
+	l := commandLayout{list: list, scroll: scrollList{
+		header: list.y, height: list.h, pad: 6, stride: commandHeight, count: n,
+		pos: &a.web.commandRow, motion: &a.sideMotion,
+	}}
+	l.layoutRows(0)
+	return l
+}
+
+func (a *app) drawSidebarCommands(l commandLayout) {
+	s := l.scroll
+	a.clip = l.list
+	if s.count == 0 {
+		msg := "No sidebar commands"
+		if a.remote != nil {
+			msg = "Extensions unavailable over SSH"
+		} else if a.extensions.scanning != nil {
+			msg = "Loading extensions…"
+		}
+		a.note(l.list.x+6, l.list.y+24, a.fitName(&a.small, msg, l.list.w-12), a.dim)
+		return
+	}
+	a.extensions.catalog.initImages()
+	a.shiftY = s.shift(a.scale)
+	for i := s.index(l.list.y); i < s.count; i++ {
+		r := box{l.list.x, s.origin() + i*s.stride, l.list.w, s.stride}
+		if r.y >= l.list.y+l.list.h {
+			break
+		}
+		c := a.extensions.sidebarCommands[i]
+		a.commandRow(r, r.x+40, c.name, "", a.overTool(r) && l.list.has(a.mx, a.my), false, false)
+		a.installedIcon(box{r.x + 10, r.y + (r.h-20)/2, 20, 20}, c.ext)
+	}
+	a.shiftY = scrollShift{}
+	if l.track.w > 0 {
+		a.clip = l.track
+		a.drawScrollbar(l.scrollbar(), l.track.x+l.track.w, a.drag == "sidebarCommands" || l.track.has(a.mx, a.my))
+	}
 }

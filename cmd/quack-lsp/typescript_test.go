@@ -16,6 +16,30 @@ import (
 	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
+func TestLegacyProjectCompiler(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("requires Node")
+	}
+	root, bridge := t.TempDir(), t.TempDir()
+	lib := filepath.Join(root, "node_modules", "typescript", "lib")
+	if err := os.MkdirAll(lib, 0755); err != nil {
+		t.Fatal(err)
+	}
+	// A separate bridge has no compiler of its own. Verify the checker
+	// actually asks the local module to parse the closed-file config.
+	module := `exports.getParsedCommandLineOfConfigFile = () => { process.stdout.write("local"); return null }`
+	if err := os.WriteFile(filepath.Join(lib, "typescript.js"), []byte(module), 0644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), node, "-e", legacyCompiler, bridge, "typescript-language-server")
+	cmd.Dir = root
+	cmd.Stdin = bytes.NewBufferString(`{"configs":["tsconfig.json"],"drafts":{}}`)
+	if got, err := cmd.CombinedOutput(); err != nil || string(got) != "local{}" {
+		t.Fatalf("compiler lookup: %s (%v)", got, err)
+	}
+}
+
 func TestTypeScriptConfigs(t *testing.T) {
 	root := t.TempDir()
 	path := func(name string) string { return filepath.Join(root, name) }

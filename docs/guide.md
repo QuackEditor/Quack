@@ -503,6 +503,8 @@ Choose **Settings → Project tools → LSP diagnostics** to control which files
 
 For TypeScript and JavaScript, **Whole project** uses the compiler's file list. Quack starts at the project's `tsconfig.json` or `jsconfig.json` and follows project references. If the folder has no root config, Quack uses the top-level configs in its subfolders. The compiler resolves `extends`, `files`, `include`, `exclude` and imports. An excluded file can still be part of the program through an import. Open tabs are always checked. With no config, only open tabs are checked. For older versions using `typescript-language-server`, install `typescript` in the project for closed-file checks.
 
+When you approve `typescript-language-server`, you also allow **Whole project** checks to load `node_modules/typescript/lib/typescript.js` from that project. Quack asks again for older bridge approvals. If the project has no compiler there, Quack looks for TypeScript alongside the server.
+
 Quack looks for files that changed on disk when its window regains focus or the Git status changes, then asks the server again.
 
 Pause over a symbol to see type information and documentation without moving the caret. Quack renders Markdown and highlights signatures and code examples using the editor's syntax colors. Long panels have a scrollbar and use the editor's scrolling settings.

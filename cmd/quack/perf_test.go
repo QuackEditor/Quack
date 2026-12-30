@@ -434,12 +434,13 @@ func TestGPUWebProgram(t *testing.T) {
 	c.in <- frame
 	a.pollWeb()
 	if p.texW != 48 || a.paint || !a.web.repaint || p.indicator.alpha != 0 {
-		t.Fatal("intermediate frame should reuse the scaled batch without stale scrollbars")
+		t.Fatal("intermediate frame should reuse the pane quad without stale scrollbars")
 	}
+	a.web.repaint = false
 	frame.line = "frame 2 64 32"
 	c.in <- frame
 	a.pollWeb()
-	if p.texW != 64 || !a.paint {
-		t.Fatal("exact frame should restore native pixel sampling")
+	if p.texW != 64 || a.paint || !a.web.repaint {
+		t.Fatal("exact frame should reuse the same pane quad")
 	}
 }

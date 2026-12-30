@@ -742,18 +742,16 @@ func TestWebViewResizeTexture(t *testing.T) {
 	p := &webPane{id: 2, area: box{201, 80, 359, 80}}
 	p.pixels = a.webPixels(p.area)
 	p.viewport = webSize(p.pixels, a.scale)
-	for _, tc := range []struct{ texW, texH, stretch int }{
-		{449, 100, 0},
-		{443, 105, 1},
-		{458, 93, 1},
-		{230, 100, 1},
-		{449, 100, 0},
+	// The same native-pixel quad must cover the whole pane, even when
+	// Ombrine is still painting a previous width or height.
+	for _, tc := range []struct{ texW, texH int }{
+		{449, 100}, {443, 105}, {458, 93}, {230, 100}, {700, 100},
 	} {
 		p.texW, p.texH = tc.texW, tc.texH
 		for _, slot := range []int{webTab, webSide} {
 			a.drawWebTexture(slot, p)
 			q := a.list[len(a.list)-1]
-			if q.x != 251 || q.y != 100 || q.w != 449 || q.h != 100 || int(q.u) != -4-slot || int(q.v) != tc.stretch {
+			if q.x != 251 || q.y != 100 || q.w != 449 || q.h != 100 || int(q.u) != -4-slot || q.v != 0 || q.color != 0 {
 				t.Fatalf("texture %dx%d drew %+v", p.texW, p.texH, q)
 			}
 		}
@@ -761,6 +759,9 @@ func TestWebViewResizeTexture(t *testing.T) {
 }
 
 func TestWebViewFrameLimit(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.w, a.h = 1, 7680, 4320
+	a.full()
 	for _, r := range []box{{w: 3840, h: 2160}, {w: 5120, h: 2880}, {w: 7680, h: 4320}} {
 		v := webSize(r, 2)
 		if v.w*v.h*4 > webCapacity || v.w != int(float64(r.w)*v.zoom/2) || v.h != int(float64(r.h)*v.zoom/2) {
@@ -768,6 +769,16 @@ func TestWebViewFrameLimit(t *testing.T) {
 		}
 		if r.w*r.h*4 <= webCapacity && v.zoom != 2 {
 			t.Fatal("unnecessarily downscaled", r)
+		}
+		p := &webPane{pixels: r, viewport: v, texW: v.w - 200, texH: v.h}
+		a.drawWebTexture(webSide, p)
+		q := a.list[len(a.list)-1]
+		var want ink
+		if r.w*r.h*4 > webCapacity {
+			want = ink(v.w)<<16 | ink(v.h)
+		}
+		if q.color != want {
+			t.Fatalf("frame for %v has sampling resolution %08x, want %08x", r, q.color, want)
 		}
 	}
 }

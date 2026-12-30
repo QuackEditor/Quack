@@ -300,10 +300,10 @@ func (a *app) pollWeb() {
 								return
 							}
 						}
-						// Intermediate frames reuse the scaled quad. Rebuild the
-						// batch when the native-size texture arrives.
+						// The quad depends on the pane, not the uploaded frame.
+						// Only the first texture replaces the loading screen.
 						exact := w == p.viewport.w && h == p.viewport.h
-						if exact && (w != p.texW || h != p.texH) {
+						if p.texture == 0 {
 							a.paint = true
 						} else {
 							v.repaint = true
@@ -535,12 +535,13 @@ func (p *webPane) controls() (titleBox, move, close, action box) {
 
 func (a *app) drawWebTexture(slot int, p *webPane) {
 	r := p.pixels
-	stretch := 0
-	// Fill the pane while layout catches up or the shared frame is capped.
-	if r.w != p.texW || r.h != p.texH {
-		stretch = 1
+	// Only the shared memory cap changes the pixel scale. Pass the
+	// requested resolution so a late frame keeps its native proportions.
+	var resolution ink
+	if r.w != p.viewport.w || r.h != p.viewport.h {
+		resolution = ink(p.viewport.w)<<16 | ink(p.viewport.h)
 	}
-	a.emit(r.x, r.y, r.w, r.h, -4-slot, stretch, 0)
+	a.emit(r.x, r.y, r.w, r.h, -4-slot, 0, resolution)
 }
 
 func (a *app) drawWeb(slot int) {

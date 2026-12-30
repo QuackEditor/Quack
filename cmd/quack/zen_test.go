@@ -28,3 +28,17 @@ func TestZenMode(t *testing.T) {
 		t.Fatal("lost editor state")
 	}
 }
+
+func TestZenScrollViewport(t *testing.T) {
+	for _, mode := range []wrapMode{wrapOff, wrapOn} {
+		a := scrollApp()
+		a.prefs.WordWrap = mode
+		a.bindEditor()
+		a.toggleZenMode()
+		s := a.editorList()
+		s.moveTo(25*s.stride + s.pad + 5)
+		if s.top() != 0 || s.top()+s.height != a.h || s.index(0) != 25 || s.index(s.stride-5) != 26 {
+			t.Fatalf("wrap %v: viewport %d..%d, rows %d and %d", mode, s.top(), s.top()+s.height, s.index(0), s.index(s.stride-5))
+		}
+	}
+}

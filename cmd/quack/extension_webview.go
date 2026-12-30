@@ -411,6 +411,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				root := a.root
 				if entry := w.owner.Permissions.BackgroundProcesses[q.Program]; entry != "" {
 					proc.address = a.workerAddress(w.owner, q.Program)
+					proc.record = backgroundRecord(w.owner, proc.address)
 					proc.worker = extbridge.Background{Directory: w.owner.dir, Entry: entry}
 					a.watchStatus(w.owner, q.Program, proc)
 				}

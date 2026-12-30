@@ -144,7 +144,7 @@ Closing a WebView normally stops its program. On Linux, API 9 adds an optional `
 
 Export a synchronous `handle: BackgroundHandler` from that file. A separate helper runs it without editor or storage APIs. The handler receives `attach`, `detach`, `input` from the extension and `output` from the program. Use `port.send` to write to the program and `port.post` to reply to the current view. Return true while work must continue without a view. When detached and idle, the helper exits after a short grace period.
 
-Calling `startProcess` again from the same project and extension with the same grant and process ID reconnects to the worker if it is still running. Only the latest connection receives messages. Keep enough state to restore the view on reconnect. Calling `stop()` or revoking the project grant ends the worker.
+Calling `startProcess` again from the same project and extension with the same grant and process ID reconnects to the worker if it is still running. Only the latest connection receives messages. Keep enough state to restore the view on reconnect. Calling `stop()` or revoking the project grant ends the worker. Uninstalling the extension, or an update that changes its permissions, ends its workers in all projects.
 
 ### Status bar counters
 

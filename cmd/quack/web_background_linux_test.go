@@ -153,3 +153,83 @@ finished:
 	stopBackground(address)
 	waitForExit()
 }
+
+// Revoking the approval of one project leaves the others alone. Uninstalling
+// ends the workers of all projects.
+func TestUninstallStopsBackground(t *testing.T) {
+	bin := t.TempDir()
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "quack-ext"), "../quack-ext")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building quack-ext: %v: %s", err, out)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	a := extensionApp(t)
+	repo, commit := packageRepo(t)
+	commit(map[string]string{
+		"quack.json": `{"id":"test.pond","name":"Pond","version":"1.0.0","api":9,"main":"main.ts","commands":{"swim":{"title":"Swim"}},"webviews":{"pond":{"title":"Pond","entry":"pond.html"}},"permissions":{"processes":{"echo":["cat"]},"backgroundProcesses":{"echo":"worker.ts"}}}`,
+		"main.ts":    "",
+		"pond.html":  "",
+		"worker.ts":  `export function handle(e, port) { if (e.type === "input") port.send(e.message); if (e.type === "output") port.post(e.message); return true }`,
+	})
+	a.installExtension(repo)
+	waitPackage(t, a)
+	pickMenu(t, a, "Install Pond")
+	waitExtensions(t, a, "the change", func() bool { return a.extensions.scanning == nil })
+	x := a.extensions.byID("test.pond")
+	if x == nil {
+		t.Fatal(a.notice)
+	}
+	a.allowExtension(x)
+	start := func(root, address string) string {
+		t.Helper()
+		p := newWebProcess(t.Context(), 1)
+		defer p.cancel()
+		p.address = address
+		p.tool = testTool(t, "cat")
+		p.record = backgroundRecord(x, p.address)
+		p.worker = extbridge.Background{Directory: x.dir, Entry: "worker.ts"}
+		t.Cleanup(func() { stopBackground(p.address) })
+		go p.run(root, []string{"cat"})
+		p.input <- json.RawMessage(`1`)
+		select {
+		case _, ok := <-p.output:
+			if !ok {
+				t.Fatal(p.exit)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("no reply from background process")
+		}
+		return p.address
+	}
+	running := func(address string) bool {
+		c, err := dialBackground(t.Context(), address)
+		if c != nil {
+			c.Close()
+		}
+		return !errors.Is(err, syscall.ECONNREFUSED)
+	}
+	waitForExit := func(address string) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); running(address); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("worker still running")
+			}
+		}
+	}
+	other := t.TempDir()
+	here := start(a.root, a.workerAddress(x, "echo"))
+	there := start(other, backgroundAddress(other, x, "echo"))
+	a.disallowExtension(x)
+	waitForExit(here)
+	if !running(there) {
+		t.Fatal("stopped the worker of another project")
+	}
+	a.askUninstall(x)
+	pickMenu(t, a, "Uninstall Pond")
+	waitForExit(there)
+	waitExtensions(t, a, "the change", func() bool { return a.extensions.scanning == nil })
+	a.extensions.webWorkers.Wait()
+	if len(recordedBackgrounds(x)) != 0 {
+		t.Fatal("kept the records")
+	}
+}

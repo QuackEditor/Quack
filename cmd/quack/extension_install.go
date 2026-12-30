@@ -534,7 +534,7 @@ func (a *app) finishInstall(p *extensionPackage) {
 	a.extensions.pending = nil
 	for _, x := range a.extensions.installed {
 		if x.ID == p.ID && (x.source.URL != p.URL || x.Digest() != p.Digest()) {
-			a.stopExtensionWorkers(x)
+			a.stopAllWorkers(x)
 		}
 	}
 	a.stopExtensions()
@@ -555,6 +555,7 @@ func (a *app) finishInstall(p *extensionPackage) {
 
 func (a *app) askUninstall(x *installedExtension) {
 	remove := choice(iconTrash, "Uninstall "+x.Name, func() {
+		a.stopAllWorkers(x)
 		a.disallowExtension(x)
 		a.changeExtensions("Could not uninstall "+x.Name, x.Name+" is uninstalled", x.ID, func() error { return uninstallPackage(x.ID) })
 	})

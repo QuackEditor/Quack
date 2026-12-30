@@ -393,13 +393,18 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 		a.emit(0, separatorPx, a.px(a.clip.w), 1, -1, 0, a.border)
 	}
 	a.clip = box{0, topBar, a.Width, s.height}
-	if s.count == 0 && p.first == 0 {
-		label := "Empty folder"
-		if searching {
+	if s.count == 0 && s.height > 0 {
+		label, font := "Empty folder", &a.files
+		if p.first > 0 {
+			label, font = "No unstaged files", &a.italic
+			if a.entries[p.first-1].staged {
+				label = "No staged files"
+			}
+		} else if searching {
 			label = "No matches"
 		}
 		mid := topBar + treePad + entryH/2
-		a.label(&a.files, 15, mid+a.fileBaseline, a.fitName(&a.files, label, a.Width-24), a.dim)
+		a.label(font, 15, mid+a.fileBaseline, a.fitName(font, label, a.Width-24), a.dim)
 	}
 	a.drawScrollbar(a.sidebarScrollbar(s), a.Width, a.drag == p.scrollMode() || onTrack)
 	if searching && view.searchInfo != "" {

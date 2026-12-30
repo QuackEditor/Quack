@@ -231,18 +231,24 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 		s.inset = min(gitHeaderHeight, height/2)
 		staged := s
 		staged.pos, staged.count = &v.stagedRow, len(a.entries)-v.split-1
-		if staged.count == 0 {
-			staged.pad = 0
-		}
 		s.pos, s.count = &v.row, v.split-1
-		if s.count == 0 {
-			s.pad = 0
+		// Reserve a label row for an expanded empty section without
+		// adding a selectable file or a scroll target.
+		rowsHeight := func(list *scrollList, staged bool) int {
+			if list.count != 0 {
+				return list.count*entryH + 2*list.pad
+			}
+			list.pad = 0
+			if v.collapsed[entry{dir: true, staged: staged}] {
+				return 0
+			}
+			return entryH + 2*treePad
 		}
 		// Keep short lists together. When both overflow, reserve half the
 		// available rows for each and let either use the other's spare room.
 		room := height - 2*s.inset
-		stagedRows := staged.count*entryH + 2*staged.pad
-		s.height = min(s.count*entryH+2*s.pad, room-min(room/2, stagedRows))
+		stagedRows := rowsHeight(&staged, true)
+		s.height = min(rowsHeight(&s, false), room-min(room/2, stagedRows))
 		staged.header = s.top() + s.height
 		staged.height = min(stagedRows, room-s.height)
 		return sidebarPane{s, 1}, sidebarPane{staged, v.split + 1}

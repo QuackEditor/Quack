@@ -382,13 +382,16 @@ func (a *app) commandLayout() commandLayout {
 		header: l.list.y, pos: &p.row, stride: stride, height: l.list.h,
 		count: len(p.matches), motion: &a.wheel,
 	}
+	l.layoutRows(scrollArrowOutset)
+	return l
+}
+
+func (l *commandLayout) layoutRows(outset int) {
 	l.scroll.bound()
 	if l.scroll.limit() > 0 {
-		const outset = scrollArrowOutset
 		l.track = box{l.list.x + l.list.w - scrollW, l.list.y - outset, scrollW, l.list.h + 2*outset}
 		l.list.w -= commandTrack
 	}
-	return l
 }
 
 func (l commandLayout) scrollbar() scrollList {
@@ -397,7 +400,7 @@ func (l commandLayout) scrollbar() scrollList {
 
 func (l commandLayout) hit(x, y int) int {
 	if l.list.has(x, y) && y >= l.scroll.origin() {
-		if i := l.scroll.index(y); i < l.scroll.count && !l.palette.heading(i) {
+		if i := l.scroll.index(y); i < l.scroll.count && (l.palette == nil || !l.palette.heading(i)) {
 			return i
 		}
 	}

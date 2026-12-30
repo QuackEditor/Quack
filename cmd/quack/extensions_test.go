@@ -624,3 +624,34 @@ func TestExtensionOpenSymbol(t *testing.T) {
 		t.Fatal(r.Error, a.fileLocation())
 	}
 }
+
+func TestRightSidebarCommands(t *testing.T) {
+	a := manifestApp(t, `{"id":"test.ext","name":"Test","version":"1.0.0","api":14,"main":"main.ts",
+ "commands":{"chat":{"title":"Open Chat","sidebar":true},"tab":{"title":"Open in Tab"}},
+ "webviews":{"chat":{"title":"Chat","entry":"chat.html"}}}`)
+	a.web.width = 300
+	rows := a.extensions.sidebarCommands
+	if len(rows) != 1 || rows[0].name != "Test: Open Chat" || len(a.extensions.commands) != 2 {
+		t.Fatal(rows)
+	}
+	b := a.rightSidebarLayout()
+	l := a.sidebarCommandLayout(b)
+	x, y := l.list.x+20, l.scroll.origin()+commandHeight/2
+	if l.hit(x, y) != 0 || l.hit(x, y+commandHeight) != -1 || l.hit(x, b.y) != -1 {
+		t.Fatal("wrong sidebar hit targets")
+	}
+	if !a.webMouse(event{kind: evDown, button: 1, x: x, y: y}) || a.picker == nil || a.picker.title.label != "Allow Test?" || a.extensions.client != nil {
+		t.Fatal("clicking logo should request approval")
+	}
+	a.finishCommands(false)
+	a.extensions.sidebarCommands = make([]extensionCommand, 50)
+	l = a.sidebarCommandLayout(b)
+	l.scroll.moveTo(l.scroll.limit())
+	if l.hit(x, l.list.y+l.list.h-10) != 49 {
+		t.Fatal("last command unreachable")
+	}
+	a.extensions.sidebarCommands = nil
+	if l = a.sidebarCommandLayout(b); l.hit(x, y) != -1 || l.scroll.offset() != 0 {
+		t.Fatal("stale command after reload")
+	}
+}

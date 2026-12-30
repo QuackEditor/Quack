@@ -120,6 +120,8 @@ Output accepts Unicode and ANSI SGR colors, bold, dim, italic and underline. Sty
 
 In local projects, API 7 extensions can open a packaged page in the right sidebar or an editor tab. [Ombrine](guide.md#extension-webviews) renders the page in a separate `quack-ext` process. Click the icon beside **×** in the heading to move the page to a tab or dock it on the right. You can keep several WebView tabs open at once, including different views from the same extension. Opening the same view again reveals or moves it. Switching tabs and docking preserve the page, its draft and any running program. The right sidebar holds one WebView. Move it to a tab or close it before docking another.
 
+With API 14, add `"sidebar": true` to a command that opens a WebView on the right, for example `"commands": { "chat": { "title": "Open Chat", "sidebar": true } }`. The empty right sidebar lists the command beside the extension’s `icon`. Selecting it runs the usual command with project approval. Its handler still calls `ctx.showWebView("chat")`. Leave the flag off commands that open tabs.
+
 A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
 
 For extension authors, declare `"webviews": { "chat": { "title": "Chat", "entry": "dist/chat.html" } }` in `quack.json`. Ship one self-contained UTF-8 HTML file up to 1 MiB with inline scripts and styles. Register the page and a command in `activate`.

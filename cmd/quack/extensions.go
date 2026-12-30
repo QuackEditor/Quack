@@ -81,15 +81,16 @@ type extensionCommand struct {
 }
 
 type extensionScan struct {
-	associations *fileAssociations
-	installed    []*installedExtension
-	commands     []extensionCommand
-	problems     []string
-	themes       map[string]savedTheme
-	removed      string                      // confirmed uninstall, even if an unrelated pack failed to load
-	incomplete   bool                        // missing entries cannot establish removal
-	servers      map[string]*extensionServer // by extension or name of the file
-	wraps        map[extensionWrap][]string
+	associations    *fileAssociations
+	installed       []*installedExtension
+	commands        []extensionCommand
+	sidebarCommands []extensionCommand
+	problems        []string
+	themes          map[string]savedTheme
+	removed         string                      // confirmed uninstall, even if an unrelated pack failed to load
+	incomplete      bool                        // missing entries cannot establish removal
+	servers         map[string]*extensionServer // by extension or name of the file
+	wraps           map[extensionWrap][]string
 }
 
 type extensionStatus struct {
@@ -1200,6 +1201,9 @@ func scanExtensions() (s extensionScan) {
 	}
 	for i := range s.commands {
 		s.commands[i].command.id = extensionCommands + commandID(i)
+		if c := s.commands[i]; !c.view && c.ext.Commands[c.id].Sidebar {
+			s.sidebarCommands = append(s.sidebarCommands, c)
+		}
 	}
 	return s
 }

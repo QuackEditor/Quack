@@ -110,7 +110,7 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 
 [Extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar on Windows, macOS, Linux, NetBSD, OpenBSD and FreeBSD. [Install Quack](install.md) and keep the matching `quack-ext` beside `quack`. Drag the sidebar's left edge to resize it.
 
-Quack uses [Ombrine](https://github.com/stagas/ombrine) for JavaScript, HTML and CSS. The renderer runs in a separate process and ships with Quack.
+Quack uses [Ombrine](https://github.com/QuackEditor/ombrine-webview) for JavaScript, HTML and CSS. The renderer runs in a separate process and ships with Quack.
 
 You can keep multiple WebView tabs open alongside one WebView in the right sidebar. When you reopen the project or restart Quack, it restores the tab order, pins, active tab and sidebar width. Each extension must still be installed and approved for the project. Close a view to keep it from reopening.
 

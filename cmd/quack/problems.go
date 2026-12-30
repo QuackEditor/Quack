@@ -706,11 +706,11 @@ func (a *app) drawProblems() {
 	a.clipBand(box{b.x, s.top(), right - b.x, s.height}, divider, a.px(b.y+b.h))
 	free := a.drag == "" && !a.popupOpen() && !a.confirming()
 	if s.count == 0 {
+		label := "No problems found"
 		if a.logs.visible {
-			a.note(b.x+12, s.top()+20, "No output", a.dim)
-		} else {
-			a.note(b.x+14, s.top()+20, "No problems found", a.dim)
+			label = "No output"
 		}
+		a.label(&a.italic, b.x+15, s.top()+treePad+a.sidebarStride()/2+a.fileBaseline, label, a.dim)
 	} else {
 		scroll := s.shift(a.scale)
 		a.shiftY.logical += scroll.logical

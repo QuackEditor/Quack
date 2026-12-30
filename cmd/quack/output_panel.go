@@ -39,7 +39,7 @@ func (a *app) panelTools() panelTools {
 	}
 	// Share the spare room evenly across all four sides. In a narrow
 	// header, shorten the longer label first, then show just the icons.
-	const minPad, maxPad = 4, 16
+	const minPad, maxPad = 4, 15
 	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
 	ow := toolIconSpace + a.width(&a.small, "Output")
 	if space < pw+ow+4*minPad {

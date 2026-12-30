@@ -155,7 +155,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		}
 		left := p.w - toolIconSpace - a.width(&a.small, "Problems 42")
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
-		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 32 {
+		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
 		}
 	}

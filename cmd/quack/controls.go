@@ -115,7 +115,7 @@ func (b box) toolSquare() box {
 
 func (p *painter) toolText(b box, label string, menu bool, c ink) {
 	end := 0
-	if menu && b.w >= 8+chevronWidth+p.width(&p.small, label) {
+	if menu && b.w >= 8+chevronWidth {
 		end = chevronWidth
 	}
 	label = p.fitName(&p.small, label, b.w-8-end)

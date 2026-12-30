@@ -611,6 +611,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 	case "stagedScroll":
 		_, staged := a.sidebarPanes()
 		return staged.scrollList
+	case "dropdown":
+		if a.treeMenu != nil && a.treeMenu.dropdown != nil {
+			return a.treeMenuLayout().scroll
+		}
 	case "commands":
 		if a.picker != nil {
 			return a.commandLayout().scrollbar()
@@ -980,6 +984,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 	var d *document
 	card, merge := a.activeHoverCard(), a.merging()
 	switch {
+	case a.treeMenu != nil && a.treeMenu.dropdown != nil:
+		s = a.treeMenuLayout().scroll
 	case card != nil:
 		s = a.hoverList(card)
 	case a.picker != nil:

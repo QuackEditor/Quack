@@ -67,10 +67,8 @@ func (a *app) drawPanelTools() {
 			a.note(x, mid+4, files, a.dim)
 		}
 	}
-	if t.pick.w >= 48 {
-		a.toolButton(t.pick, a.logs.current.label, true, a.overTool(t.pick))
-	} else if t.pick.w > 0 {
-		a.toolIcon(t.pick, iconDown, a.overTool(t.pick), false)
+	if t.pick.w > 0 {
+		a.dropdownButton(t.pick, a.logs.current.label)
 	}
 	if t.clear.w > 0 {
 		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
@@ -98,15 +96,15 @@ func (a *app) pressPanelTools(e event) {
 		}
 		a.copyProblems(p.current.text(outputPoint{}, outputPoint{line: len(p.current.lines)}), nil)
 	case t.pick.has(x, y):
-		var menu []menuAction
-		for _, ch := range p.channels {
-			icon := iconOutput
+		current := -1
+		var items []menuAction
+		for i, ch := range p.channels {
 			if ch == p.current {
-				icon = iconCheck
+				current = i
 			}
-			menu = append(menu, choice(icon, ch.label, func() { p.selectChannel(ch); a.paint = true }))
+			items = append(items, menuAction{label: ch.label, run: func() { p.selectChannel(ch) }})
 		}
-		a.showRevisionMenu(e, menu...)
+		a.showDropdown(func() box { return a.panelTools().pick }, current, items...)
 	}
 	a.paint = true
 }

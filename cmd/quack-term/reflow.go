@@ -37,6 +37,16 @@ func (t *emulator) reflow(snap te.Snapshot, width, height int) error {
 	for end > s.Cursor.Y+1 && blankRow(s.Lines[end-1].Spans) {
 		end--
 	}
+	// Readline and ZLE redraw on SIGWINCH by moving up from the cursor
+	// by the OLD number of prompt rows. Rewrapping those rows first
+	// duplicates the prompt on shrink and erases output on growth.
+	editing := snap.ViewFlags[te.VFBracketedPaste]
+	input := s.Cursor.Y
+	// ZLE emits an explicit CRLF when the prompt exactly fills a row.
+	if editing && input > 0 && s.Cursor.X == 0 && !s.Wrapped[input] &&
+		blankRow(s.Lines[input].Spans) && rowOverflows(s.Lines[input-1], s.Width-1) {
+		input--
+	}
 	used := end
 	lines := make([]te.Line, 0, height)
 	wrapped := make([]bool, 0, height)
@@ -56,13 +66,17 @@ func (t *emulator) reflow(snap te.Snapshot, width, height int) error {
 			}
 		}
 		rows := group
-		if len(group) > 1 || minLast > width || rowOverflows(group[0], width) {
+		fixed := editing && end > input && first <= s.Cursor.Y
+		if !fixed && (len(group) > 1 || minLast > width || rowOverflows(group[0], width)) {
 			rows = wrapRows(group, width, minLast)
 		}
 		if len(lines)+len(rows) > height && end <= s.Cursor.Y {
 			break
 		}
 		move := func(p te.Pos, pending bool) (te.Pos, bool) {
+			if fixed {
+				return te.Pos{X: min(p.X, width-1), Y: p.Y - end - len(lines)}, pending && p.X == width-1
+			}
 			x := p.X
 			if pending {
 				x++
@@ -122,6 +136,9 @@ func (t *emulator) reflow(snap te.Snapshot, width, height int) error {
 	gridHeight := max(height, len(lines))
 	for _, screen := range []*te.ScreenState{s, &snap.Alt} {
 		screen.Width, screen.Height, screen.BottomMargin = width, gridHeight, gridHeight-1
+	}
+	if editing {
+		t.rememberClipped(width, lines[max(0, len(lines)-height):])
 	}
 	b.deferSize = gridHeight > height
 	err := t.Restore(snap)

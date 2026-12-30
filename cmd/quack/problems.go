@@ -413,7 +413,13 @@ func (a *app) toggleProblems() {
 func (a *app) problemsLimits() (space, least, most int) {
 	space = a.contentBottom() - a.barHeight()
 	least = problemsBar + 2*treePad + 2*problemStep
-	return space, least, max(least, space-minEditorAbove)
+	most = max(least, space-minEditorAbove)
+	if a.termVisible() {
+		// Allow a wrapped prompt to redraw without scrolling its first
+		// rows into history when the dock is dragged to its minimum.
+		least = clamp(2*panelHeaderHeight+1+4*a.lh, least, most)
+	}
+	return space, least, most
 }
 
 func (a *app) problemsHeight() int {

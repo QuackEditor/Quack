@@ -746,3 +746,18 @@ func TestTerminalResizePaintsReadyGridsTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalMinimumDockHeight(t *testing.T) {
+	a := problemsApp(t)
+	a.lh = 20
+	_, original, _ := a.problemsLimits()
+	a.term = &terminalPanel{visible: true}
+	a.resizeProblems(1)
+	if rows := (a.problemsHeight() - 2*panelHeaderHeight - 1) / a.lh; rows != 4 {
+		t.Fatalf("short terminal has %d rows", rows)
+	}
+	a.term.visible = false
+	if _, least, _ := a.problemsLimits(); least != original {
+		t.Fatalf("other panels changed minimum from %d to %d", original, least)
+	}
+}

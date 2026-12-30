@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -94,5 +95,59 @@ func TestTerminalNarrowPromptSpaces(t *testing.T) {
 		if s.Cursor.Y != 7/width || s.Cursor.X != min(width-1, 8-(7/width)*width) || s.PendingWrap != (8%width == 0) {
 			t.Fatalf("width %d: cursor %v pending %v", width, s.Cursor, s.PendingWrap)
 		}
+	}
+}
+
+// Replay ZLE's SIGWINCH redraw, including its explicit newline when the
+// prompt ends at the right margin. Check scrollback as well as the grid.
+func TestTerminalShellRedraw(t *testing.T) {
+	r, w := io.Pipe()
+	defer r.Close()
+	defer w.Close()
+	e := newEngine(&memoryPTY{Reader: r}, 55, 8, 100, make(chan struct{}, 1), make(chan string, 1))
+	defer e.Close()
+	write := func(text string) {
+		t.Helper()
+		if _, err := io.WriteString(w, text); err != nil {
+			t.Fatal(err)
+		}
+		// Reading this NUL confirms parsing finished for the previous batch.
+		if _, err := io.WriteString(w, "\x00"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const prompt = "➜  quack:git:(feat/quack-term) "
+	const output = "before final line"
+	const colored = "\x1b[32m" + prompt + "\x1b[m"
+	write(output + "\r\n" + colored + "\x1b[?2004h")
+	old := 55
+	for _, width := range []int{31, 30, 18, 16, 15, 14, 11, 10, 9, 10, 11, 16, 31, 55} {
+		if err := e.Resize(width, max(4, width/5)); err != nil {
+			t.Fatal(err)
+		}
+		redraw := "\r\r" + strings.Repeat("\x1b[A", 31/old) + "\x1b[J" + colored
+		if width == 31 {
+			redraw += "\r\n\x1b[K"
+		}
+		write(redraw)
+		f := e.frame()
+		e.copySelection(tb.Request{EndY: f.History + f.Rows - 1, EndX: f.Cols})
+		got := <-e.clip
+		if strings.ReplaceAll(strings.TrimSpace(got), "\n", "") != output+strings.TrimSpace(prompt) {
+			t.Fatalf("width %d: %q", width, got)
+		}
+		old = width
+	}
+}
+
+func TestTerminalShellResizeWithoutRedraw(t *testing.T) {
+	e, _ := parse(t, 40, 6, 100, "\x1b[?2004h$ echo hello world")
+	for _, width := range []int{12, 7, 10, 40} {
+		if err := e.Resize(width, 6); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := strings.TrimSpace(e.Line(0)); got != "$ echo hello world" {
+		t.Fatal(got)
 	}
 }

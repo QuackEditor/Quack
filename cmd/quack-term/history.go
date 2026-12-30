@@ -135,7 +135,10 @@ func (h *historyIndex) spans(s te.LockedScrollback, row int) []te.Span {
 	l, i := h.locate(row)
 	if l.stored <= h.width {
 		r, _ := s.Row(l.id)
-		return r.Spans
+		// A widened viewport can fit several stored fragments in one row.
+		if r.Width == l.stored {
+			return r.Spans
+		}
 	}
 	group := s.LogicalLine(l.id)
 	if i >= len(group) {

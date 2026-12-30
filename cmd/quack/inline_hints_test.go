@@ -572,3 +572,84 @@ func TestInlineHintPartialDismiss(t *testing.T) {
 	press(a, "\\", ctrl)
 	checkText(t, a, "a.tabRow.draw\ntabRow")
 }
+
+// Dot must type what an extension added, also over a newline and after a cycle.
+func TestInlineHintVimRepeat(t *testing.T) {
+	start := func(t *testing.T, hints ...extbridge.InlineHint) (*app, *document) {
+		a := keyApp(t, vimMode, "\ntabRow")
+		enableTestHints(t, a)
+		typeKeys(a, "i")
+		typeKeys(a, "a.tab")
+		waitWordHint(t, a, "Row")
+		d := a.doc()
+		a.extensions.hint.choices = validateHints(d.root, 5, d.eol, hints, nil)
+		return a, d
+	}
+	tab := func(a *app, d *document) { press(a, "Tab", 0) }
+	twice := []extbridge.InlineHint{{Text: "One"}, {Text: "Two"}}
+	for _, tc := range []struct {
+		name   string
+		accept func(*app, *document)
+		hints  []extbridge.InlineHint
+		once   string
+		dot    string
+	}{
+		{"tab", tab, []extbridge.InlineHint{{Text: "Extra"}}, "a.tabExtra", "a.tabExtra"},
+		{"all", (*app).acceptAndComplete, []extbridge.InlineHint{{Text: "Extra"}}, "a.tabExtra", "a.tabExtra"},
+		{"word", (*app).acceptNextWord, []extbridge.InlineHint{{Text: "Extra more"}}, "a.tabExtra", "a.tabExtra"},
+		{"lines", tab, []extbridge.InlineHint{{Text: " {\n\tx\n}"}}, "a.tab {\n\tx\n}", "a.tab {\n\tx\n}"},
+		{"cycle", func(a *app, d *document) { tab(a, d); tab(a, d) }, twice, "a.tabTwo", "a.tabTwo"},
+		// End and a lost focus start a new insertion, but not a new cycle.
+		{"end", func(a *app, d *document) { tab(a, d); press(a, "End", 0); tab(a, d) }, twice, "a.tabTwo", "Two"},
+		{"focus", func(a *app, d *document) { a.keys.cancelPending(); tab(a, d) }, twice, "a.tabOne", "One"},
+		{"newline", tab, []extbridge.InlineHint{{Text: "\n"}}, "a.tab\n", "a.tab\n"},
+		{"tab character", tab, []extbridge.InlineHint{{Text: "\t"}}, "a.tab\t", "a.tab\t"},
+		// Dot cannot repeat a replacement, only what was typed before it.
+		{"replaced", tab, []extbridge.InlineHint{{Text: "b.tab", Range: hintRange(0, 0, 0, 5)}}, "b.tab", "a.tab"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, d := start(t, tc.hints...)
+			tc.accept(a, d)
+			checkText(t, a, tc.once+"\ntabRow")
+			press(a, "Escape", 0)
+			typeKeys(a, "gg")
+			typeKeys(a, "0")
+			d.indent = indentation{Size: 4} // dot must not expand a tab
+			typeKeys(a, ".")
+			checkText(t, a, tc.dot+tc.once+"\ntabRow")
+			typeKeys(a, "u")
+			checkText(t, a, tc.once+"\ntabRow")
+		})
+	}
+
+	// One undo removes the typed text together with the hint.
+	a, d := start(t, extbridge.InlineHint{Text: "Extra"})
+	tab(a, d)
+	press(a, "Escape", 0)
+	typeKeys(a, "u")
+	checkText(t, a, "\ntabRow")
+
+	// A new line comes back without the indentation of the current one.
+	a = keyApp(t, vimMode, "\ntabRow")
+	enableTestHints(t, a)
+	typeKeys(a, "i")
+	typeKeys(a, "  a.tab")
+	waitWordHint(t, a, "Row")
+	d = a.doc()
+	a.extensions.hint.choices = validateHints(d.root, 7, d.eol, []extbridge.InlineHint{{Text: "x\n"}}, nil)
+	a.acceptNextWord(d)
+	a.acceptNextWord(d)
+	checkText(t, a, "  a.tabx\n\ntabRow")
+	press(a, "Escape", 0)
+	typeKeys(a, "gg")
+	typeKeys(a, "0")
+	typeKeys(a, ".")
+	checkText(t, a, "  a.tabx\n  a.tabx\n\ntabRow")
+
+	// In a file with other line endings it uses those.
+	d.eol = "\r\n"
+	typeKeys(a, "gg")
+	typeKeys(a, "0")
+	typeKeys(a, ".")
+	checkText(t, a, "  a.tabx\r\n  a.tabx\n  a.tabx\n\ntabRow")
+}

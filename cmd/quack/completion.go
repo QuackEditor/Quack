@@ -17,6 +17,7 @@ type wordCompletion struct {
 	prefix   string
 	names    []string
 	index    int
+	dot      bool // Vim can repeat the chosen hint
 }
 
 func (c *wordCompletion) valid(d *document) bool {
@@ -115,7 +116,7 @@ func (a *app) acceptAndComplete(d *document) {
 	}
 	if v := a.providerChoices(); v != nil {
 		// Apply just the preview, without starting a Tab cycle.
-		d.apply([]change{v.preview.op}, false)
+		a.applyHint(d, v.preview.op, v.preview.op, nil)
 		a.editDone()
 	} else if hint, _ := a.inlineHint(d); hint != "" {
 		a.insertCompletion(a.completion, 0)

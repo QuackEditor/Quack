@@ -421,7 +421,7 @@ func (a *app) acceptNextWord(d *document) {
 		return
 	}
 	provider := a.extensions.hint.provider
-	d.apply([]change{step}, false)
+	a.applyHint(d, step, step, nil)
 	a.editDone()
 	if rest == nil {
 		return
@@ -472,6 +472,37 @@ func (v *hintChoices) takeWord() (change, *hintChoices) {
 	return step, rest
 }
 
+// The edit can cover more than the hint that the user chose. In Insert mode dot
+// repeats a hint that only adds text, and just the final one of a Tab cycle c.
+func (a *app) applyHint(d *document, edit, hint change, c *wordCompletion) {
+	at, again := d.main().Head, false
+	if c != nil {
+		at, again = c.at, c.index >= 0
+	}
+	vim := a.prefs.KeyboardMode == vimMode && a.keys.vim.mode == insert
+	ch := &a.keys.vim.inserting
+	d.joinUndo = again || vim && ch.changed && ch.version == d.version
+	d.apply([]change{edit}, false)
+	d.joinUndo = false
+	if !vim {
+		return
+	}
+	if ch.keys == "" {
+		ch.keys = "i"
+	}
+	if again && c.dot && len(ch.text) > 0 {
+		ch.text = ch.text[:len(ch.text)-1]
+	}
+	dot := hint.a == at && hint.b == at
+	if dot {
+		ch.text = append(ch.text, literalText+hint.text)
+	}
+	if c != nil {
+		c.dot = dot
+	}
+	ch.changed, ch.version = true, d.version
+}
+
 func (a *app) cycleHint(d *document, backward bool) bool {
 	c := a.completion
 	if !c.valid(d) || c.hints == nil {
@@ -494,9 +525,7 @@ func (a *app) cycleHint(d *document, backward bool) bool {
 	op := v.edits[i]
 	// Restore the original bytes outside this candidate's range in the same edit.
 	text := v.original[:op.a-v.left] + op.text + v.original[op.b-v.left:]
-	d.joinUndo = c.index >= 0
-	d.apply([]change{{v.left, v.right, text}}, false)
-	d.joinUndo = false
+	a.applyHint(d, change{v.left, v.right, text}, op, c)
 	v.right = v.left + len(text)
 	d.set(point(op.a + len(op.text)))
 	a.editDone()

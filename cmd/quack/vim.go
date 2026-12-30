@@ -179,6 +179,10 @@ func (a *app) vimNormal() {
 	v.selection = nil
 }
 
+// Dot repeats text with this prefix without indenting a new line or
+// expanding a tab. Hints cannot contain it.
+const literalText = "\x00"
+
 // A change followed by Insert is one undo step, independent of typing
 // speed. Only join consecutive edits on this exact document version.
 func (a *app) vimType(text string) {
@@ -190,10 +194,19 @@ func (a *app) vimType(text string) {
 	before := d.version
 	d.joinUndo = ch.changed && ch.version == before
 	d.lastType = time.Time{}
-	switch text {
-	case "\b", "\x7f":
+	literal, ok := strings.CutPrefix(text, literalText)
+	switch {
+	case ok:
+		// The hint can come from a file with other line endings.
+		literal = strings.ReplaceAll(strings.ReplaceAll(literal, "\r\n", "\n"), "\n", d.eol)
+		ops := make([]change, len(d.carets))
+		for i, c := range d.carets {
+			ops[i] = change{c.lo(), c.hi(), literal}
+		}
+		d.applyCarets(ops, false)
+	case text == "\b", text == "\x7f":
 		d.erase(text == "\b", false)
-	case "\t":
+	case text == "\t":
 		d.typeText(d.indent.unit(), false)
 	default:
 		d.typeText(text, false)

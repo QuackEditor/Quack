@@ -117,7 +117,10 @@ func (p *painter) toolText(b box, label string, menu bool, c ink) {
 	p.toolLabel(b, -1, label, menu, c)
 }
 
-const toolIconSpace = 20
+const (
+	toolIconSpace     = 20
+	minToolLabelWidth = toolIconSpace + 36
+)
 
 // Hover fills the hit target, but the active line follows the visible label.
 func (a *app) toolTab(b box, id symbol, label string, on bool) {
@@ -132,7 +135,7 @@ func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) bo
 		if b.w < 16 {
 			return box{}
 		}
-		if !menu && b.w < toolIconSpace+36 {
+		if !menu && b.w < minToolLabelWidth {
 			p.iconIn(b, id, c)
 			return box{b.x + b.w/2 - 7, b.y, 14, b.h}
 		}

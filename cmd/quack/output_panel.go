@@ -7,7 +7,10 @@ import (
 )
 
 // Both tabs share the split handle, scroll mechanics and bottom inset.
-type panelTools struct{ problems, output, pick, copy, clear, close box }
+type panelTools struct {
+	problems, output, pick, copy, clear, close box
+	problemsTitle                              string
+}
 
 func (a *app) panelTools() panelTools {
 	b := a.problemsHeader()
@@ -30,9 +33,27 @@ func (a *app) panelTools() panelTools {
 	if a.logs.visible && a.logs.current != nil {
 		space = max(0, space-problemsBar-4)
 	}
-	pw := min(118, space*56/100)
+	t.problemsTitle = "Problems"
+	if n, w := a.problemCounts(); n+w > 0 {
+		t.problemsTitle += " " + strconv.Itoa(n+w)
+	}
+	// Share the spare room evenly across all four sides. In a narrow
+	// header, shorten the longer label first, then show just the icons.
+	const minPad, maxPad = 4, 16
+	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
+	ow := toolIconSpace + a.width(&a.small, "Output")
+	if space < pw+ow+4*minPad {
+		t.problemsTitle = a.fitName(&a.small, t.problemsTitle, space-ow-4*minPad-toolIconSpace)
+		pw = toolIconSpace + a.width(&a.small, t.problemsTitle)
+	}
+	pad := min(maxPad, (space-pw-ow)/4)
+	pw, ow = pw+2*pad, ow+2*pad
+	if min(pw, ow) < minToolLabelWidth || pad < minPad {
+		pw = min(14+2*maxPad, space/2)
+		ow = pw
+	}
 	t.problems = box{b.x, b.y, pw, b.h}
-	t.output = box{b.x + pw, b.y, min(86, space-pw), b.h}
+	t.output = box{b.x + pw, b.y, ow, b.h}
 	if a.logs.visible && a.logs.current != nil {
 		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		if w > 0 {
@@ -49,11 +70,7 @@ func (a *app) drawPanelTools() {
 	t := a.panelTools()
 	a.clip = a.problemsHeader()
 	n, w := a.problemCounts()
-	title := "Problems"
-	if n+w > 0 {
-		title += " " + strconv.Itoa(n+w)
-	}
-	a.toolTab(t.problems, iconAlertTriangle, title, !a.logs.visible)
+	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible)
 	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
 	if !a.logs.visible && n+w > 0 {
 		x, mid := t.output.x+t.output.w+14, t.output.y+t.output.h/2

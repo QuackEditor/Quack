@@ -133,3 +133,30 @@ func TestPanelContentResize(t *testing.T) {
 		}
 	}
 }
+
+func TestPanelHeaderTabPadding(t *testing.T) {
+	a := problemsApp(t)
+	a.showProblemsPanel()
+	for _, width := range []int{600, 180, 90} {
+		a.w = a.Width + width + 2*problemsBar // Allow room for Copy and Close.
+		tools := a.panelTools()
+		p, o := tools.problems, tools.output
+		if p.x+p.w != o.x || o.x+o.w > tools.close.x || tools.copy.w > 0 && o.x+o.w > tools.copy.x {
+			t.Fatal("tabs overlap or leave a gap", tools)
+		}
+		if width == 90 {
+			if p.w != o.w || p.w >= minToolLabelWidth {
+				t.Fatal("expected equal icon tabs", tools)
+			}
+			continue
+		}
+		if tools.problemsTitle != "Problems 42" {
+			t.Fatal("missing problem count", tools)
+		}
+		left := p.w - toolIconSpace - a.width(&a.small, "Problems 42")
+		right := o.w - toolIconSpace - a.width(&a.small, "Output")
+		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 32 {
+			t.Fatal("unequal tab padding", left, right)
+		}
+	}
+}

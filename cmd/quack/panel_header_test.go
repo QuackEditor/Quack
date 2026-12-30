@@ -74,7 +74,9 @@ func TestPanelHeaderUnderlineResize(t *testing.T) {
 			if git := a.list[len(a.list)-1]; int(git.h) != thickness {
 				t.Fatalf("scale %v, panel height %d: Git underline height %d, want %d", dpi, height, git.h, thickness)
 			}
-			r := a.drawRect(a.panelTools().output)
+			tab := a.panelTools().output
+			width := toolIconSpace + a.width(&a.small, "Output")
+			r := a.drawRect(box{tab.x + (tab.w-width)/2, tab.y, width, tab.h})
 			// The full stroke must remain visible above the one-pixel divider.
 			want := quad{uint16(r.x), uint16(r.y + a.px(problemsBar) - 1 - thickness), uint16(r.w), uint16(thickness), -1, 0, a.blue}
 			if !slices.Contains(a.list, want) {

@@ -74,9 +74,7 @@ func (a *app) drawDiffViews() {
 	current := a.currentDiffView()
 	for i, v := range diffViews {
 		b := a.diffViewBox(diffView(i))
-		over, on := a.overTool(b), diffView(i) == current
-		a.toolFace(b, over, on)
-		a.toolText(b, v.label, false, a.toolInk(over, on))
+		a.toolTab(b, -1, v.label, diffView(i) == current)
 	}
 }
 

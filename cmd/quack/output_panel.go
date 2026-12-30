@@ -53,13 +53,8 @@ func (a *app) drawPanelTools() {
 	if n+w > 0 {
 		title += " " + strconv.Itoa(n+w)
 	}
-	tab := func(b box, id symbol, name string, on bool) {
-		over := a.overTool(b)
-		a.toolFace(b, over, on)
-		a.toolLabel(b, id, name, false, a.toolInk(over, on))
-	}
-	tab(t.problems, iconAlertTriangle, title, !a.logs.visible)
-	tab(t.output, iconOutput, "Output", a.logs.visible)
+	a.toolTab(t.problems, iconAlertTriangle, title, !a.logs.visible)
+	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
 	if !a.logs.visible && n+w > 0 {
 		x, mid := t.output.x+t.output.w+14, t.output.y+t.output.h/2
 		files := "in " + plural(len(a.problems.shown), "file")

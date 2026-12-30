@@ -119,14 +119,22 @@ func (p *painter) toolText(b box, label string, menu bool, c ink) {
 
 const toolIconSpace = 20
 
-func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) {
+// Hover fills the hit target, but the active line follows the visible label.
+func (a *app) toolTab(b box, id symbol, label string, on bool) {
+	over := a.overTool(b)
+	a.toolFace(b, over, false)
+	content := a.toolLabel(b, id, label, false, a.toolInk(over, on))
+	a.underline(content, on && content.w > 0)
+}
+
+func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) box {
 	if id >= 0 {
 		if b.w < 16 {
-			return
+			return box{}
 		}
 		if !menu && b.w < toolIconSpace+36 {
 			p.iconIn(b, id, c)
-			return
+			return box{b.x + b.w/2 - 7, b.y, 14, b.h}
 		}
 		b.x += toolIconSpace
 		b.w -= toolIconSpace
@@ -145,6 +153,11 @@ func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) {
 	if end > 0 {
 		p.icon(iconDown, x+w+end/2+2, b.y+b.h/2, c)
 	}
+	left := x
+	if id >= 0 {
+		left -= toolIconSpace
+	}
+	return box{left, b.y, x + w + end - left, b.h}
 }
 
 // A labeled control keeps a faint fill so it reads as a button. Those that

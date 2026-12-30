@@ -450,6 +450,13 @@ func TestRegistryCardTargets(t *testing.T) {
 				action = firstInstalled + updateControl
 			}
 			a.extensions.installed = []*installedExtension{v}
+			want := "v1.0.0"
+			if group == availableUpdate {
+				want = "v0.9.0 · v1.0.0 available"
+			}
+			if row := a.extensionRow(v, settingsColumn{w: 800, columns: 1}); row.about != want {
+				t.Fatalf("card version = %q, want %q", row.about, want)
+			}
 		}
 		a.settingsView()
 		var card box

@@ -120,9 +120,9 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 		}
 	}
 	e := a.extensions.catalog.byID[v.ID]
-	about := v.Version
+	about := "v" + v.Version
 	if e.update(v) {
-		about += " · " + e.Version + " available"
+		about += " · v" + e.Version + " available"
 	} else if v.source.URL != "" && !e.sameRepo(v) {
 		about += " · " + v.source.short()
 	}

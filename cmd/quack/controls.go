@@ -124,7 +124,8 @@ const (
 
 // Hover fills the hit target, but the active line follows the visible label.
 func (a *app) toolTab(b box, id symbol, label string, on bool) {
-	over := a.overTool(b)
+	// The sidebar divider and its resize corner take presses ahead of tabs.
+	over := a.overTool(b) && !a.onSplit(a.mx)
 	a.toolFace(b, over, false)
 	content := a.toolLabel(b, id, label, false, a.toolInk(over, on))
 	a.underline(content, on && content.w > 0)

@@ -468,7 +468,7 @@ func (a *app) problemCountsWidth(errors, warnings int) int {
 }
 
 func (a *app) overProblemsButton(x, y int) bool {
-	return a.problemsHeader().has(x, y) && a.panelTools().hit(x, y)
+	return a.problemsHeader().has(x, y) && !a.onSplit(x) && a.panelTools().hit(x, y)
 }
 
 // File headings stay in panel order even when their diagnostics are folded.

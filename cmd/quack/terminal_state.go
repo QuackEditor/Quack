@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"math"
 	"net/url"
 	"os"
@@ -78,12 +77,10 @@ func (t *terminalPanel) save() *savedTerminals {
 
 func (a *app) terminalPane(id int, dir string, local bool) *termPane {
 	q := tb.Request{Op: "open", Dir: dir}
-	label := "Local"
 	if a.remote != nil && !local {
 		q.SSH = append(slices.Clone(a.remote.shared), a.remote.args[1:]...)
-		label = "SSH"
 	}
-	return &termPane{id: id, start: q, label: fmt.Sprintf("%s %d", label, id)}
+	return &termPane{id: id, start: q}
 }
 
 func (a *app) restoreTerminals(s *savedTerminals) {

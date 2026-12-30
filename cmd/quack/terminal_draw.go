@@ -1,10 +1,11 @@
 package main
 
 import (
-	tb "github.com/QuackEditor/Quack/internal/termbridge"
 	"slices"
 	"time"
 	"unicode/utf8"
+
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
 func (a *app) termScroll(p *termPane) scrollList {
@@ -20,6 +21,68 @@ func (a *app) termTool(i int) box {
 	b := a.terminalBar()
 	return box{b.x + b.w - (i+1)*b.h, b.y, b.h, b.h}
 }
+func (p *termPane) tabLabel() (symbol, string) {
+	icon, fallback := iconMonitor, "Local"
+	if len(p.start.SSH) > 0 {
+		icon, fallback = iconRemote, "Remote"
+	}
+	if p.frame.Title != "" {
+		return icon, p.frame.Title
+	}
+	return icon, fallback
+}
+
+// Share the available width among long titles after shorter tabs have
+// taken only the space they need. The close squares never shrink.
+func (a *app) layoutTerminalTabs(bar box, pad int) {
+	t := a.term
+	space := max(0, bar.w-3*bar.h)
+	visible := min(len(t.tabs), max(1, space/(minToolLabelWidth+bar.h)))
+	current := slices.Index(t.tabs, t.current)
+	t.first = clamp(t.first, max(0, current-visible+1), min(current, len(t.tabs)-visible))
+	const minPad = 4
+	total := 0
+	for i, tab := range t.tabs {
+		tab.header, tab.close = box{}, box{}
+		if space < bar.h || i < t.first || i >= t.first+visible {
+			continue
+		}
+		_, label := tab.active.tabLabel()
+		tab.header.w = bar.h + max(minToolLabelWidth, toolIconSpace+a.width(&a.small, label)+2*minPad)
+		total += tab.header.w
+	}
+	tabs := t.tabs[t.first : t.first+visible]
+	extra := clamp((space-total)/visible, 0, 2*max(0, pad-minPad))
+	limit := space
+	if total > space {
+		limit = space / visible
+		for {
+			left, long := space, 0
+			for _, tab := range tabs {
+				if tab.header.w <= limit {
+					left -= tab.header.w
+				} else {
+					long++
+				}
+			}
+			if long == 0 || left/long <= limit {
+				break
+			}
+			limit = left / long
+		}
+	}
+	x := bar.x
+	for _, tab := range tabs {
+		if tab.header.w == 0 {
+			continue
+		}
+		w := min(tab.header.w+extra, limit)
+		tab.header = box{x, bar.y, w, bar.h}
+		tab.close = panelClose(tab.header)
+		x += w
+	}
+}
+
 func (a *app) drawTerminals(b box, pad int) {
 	a.shiftY = scrollShift{}
 	a.full()
@@ -27,32 +90,18 @@ func (a *app) drawTerminals(b box, pad int) {
 	a.clip = b
 	a.fillBox(bar, a.top)
 	t := a.term
-	x := bar.x
-	space := max(0, bar.w-3*bar.h)
-	visible := min(len(t.tabs), max(1, space/80))
-	current := slices.Index(t.tabs, t.current)
-	t.first = clamp(t.first, max(0, current-visible+1), min(current, len(t.tabs)-visible))
-	maxWidth := min(172, space/visible)
-	for i, tab := range t.tabs {
-		if maxWidth < bar.h || i < t.first || i >= t.first+visible {
-			tab.header, tab.close = box{}, box{}
+	a.layoutTerminalTabs(bar, pad)
+	for _, tab := range t.tabs {
+		if tab.header.w == 0 {
 			continue
 		}
-		label := tab.active.label
-		if title := tab.active.frame.Title; title != "" {
-			label += " · " + title
-		}
-		label = a.fitName(&a.small, label, maxWidth-2*pad-bar.h)
-		w := min(maxWidth, a.width(&a.small, label)+2*pad+bar.h)
-		tab.header = box{x, bar.y, w, bar.h}
-		tab.close = panelClose(tab.header)
+		icon, label := tab.active.tabLabel()
 		body := tab.header
 		body.w -= tab.close.w
 		a.clip = body
-		a.toolTab(body, -1, label, tab == t.current)
+		a.toolTab(body, icon, label, tab == t.current)
 		a.clip = tab.close
 		a.toolIcon(tab.close, iconTabClose, a.overTool(tab.close), false)
-		x += w
 	}
 	a.clip = b
 	for i, id := range []symbol{iconTrash, iconPanelRight, iconPlus} {

@@ -313,7 +313,7 @@ func TestTerminalWorld(t *testing.T) {
 		t.Fatal("hidden terminals started on load")
 	}
 	c.toggleTerminalPanel()
-	if c.term.current.active.label != "Local 1" {
+	if c.term.current.active.id != 1 {
 		t.Fatal("wrong restored pane")
 	}
 	c.newTerminal("", false, false)

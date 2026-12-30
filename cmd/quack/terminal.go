@@ -39,7 +39,6 @@ type termTab struct {
 }
 type termPane struct {
 	id                            int
-	label                         string
 	area                          box
 	start                         tb.Request
 	running, shown                bool

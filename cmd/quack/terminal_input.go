@@ -150,7 +150,21 @@ func (a *app) terminalMouse(e event) bool {
 		return false
 	}
 	t := a.term
-	if a.terminalBar().has(e.x, e.y) && a.drag == "" {
+	if bar := a.terminalBar(); bar.has(e.x, e.y) && a.drag == "" {
+		var hit *termTab
+		for _, tab := range t.tabs {
+			if tab.header.has(e.x, e.y) {
+				hit = tab
+				break
+			}
+		}
+		if e.kind == evMouse && a.win != nil {
+			cursor := cursorArrow
+			if hit != nil || e.x >= bar.x+bar.w-3*bar.h {
+				cursor = cursorHand
+			}
+			a.win.pointer(cursor)
+		}
 		if e.kind == evDown {
 			if e.button == 3 {
 				a.terminalMenu(e)
@@ -162,14 +176,11 @@ func (a *app) terminalMouse(e event) bool {
 					return true
 				}
 			}
-			for _, tab := range t.tabs {
-				if tab.header.has(e.x, e.y) {
-					if e.button == 2 || tab.close.has(e.x, e.y) {
-						a.closeTerminalTab(tab)
-					} else {
-						a.showTerminal(tab)
-					}
-					break
+			if hit != nil {
+				if e.button == 2 || hit.close.has(e.x, e.y) {
+					a.closeTerminalTab(hit)
+				} else {
+					a.showTerminal(hit)
 				}
 			}
 		}
@@ -224,6 +235,9 @@ func (a *app) terminalMouse(e event) bool {
 			q.Op = "release"
 			a.drag = ""
 		case evMouse:
+			if a.win != nil {
+				a.win.pointer(cursorArrow)
+			}
 			q.Op = "motion"
 			if a.drag == "termReport" {
 				q.Button = a.dragButton

@@ -154,3 +154,58 @@ func TestTerminalLeaveTabHover(t *testing.T) {
 		t.Fatal("hover remained after moving into terminal text")
 	}
 }
+
+func TestTerminalTabTitles(t *testing.T) {
+	a := problemsApp(t)
+	local := &termPane{}
+	remote := &termPane{start: tb.Request{SSH: []string{"host"}}}
+	if icon, label := local.tabLabel(); icon != iconMonitor || label != "Local" {
+		t.Fatal(icon, label)
+	}
+	if icon, label := remote.tabLabel(); icon != iconRemote || label != "Remote" {
+		t.Fatal(icon, label)
+	}
+	title := "/work/quackeditor/quack/cmd/quack-term"
+	remote.frame.Title = title
+	if icon, label := remote.tabLabel(); icon != iconRemote || label != title {
+		t.Fatal(icon, label)
+	}
+	first, second := &termTab{active: local}, &termTab{active: remote}
+	a.term = &terminalPanel{visible: true, tabs: []*termTab{first, second}, current: second}
+	bar := a.terminalBar()
+	need := func(s string) int { return max(minToolLabelWidth, toolIconSpace+a.width(&a.small, s)+8) + bar.h }
+	bar.w = need("Local") + need(title) + 3*bar.h
+	a.layoutTerminalTabs(bar, 15)
+	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+bar.w-3*bar.h {
+		t.Fatal("title clipped despite available space", first.header, second.header)
+	}
+	bar.w -= 75
+	a.layoutTerminalTabs(bar, 15)
+	if first.header.w < need("Local") || second.close.x+bar.h > bar.x+bar.w-3*bar.h {
+		t.Fatal("unbalanced tabs", first.header, second.header)
+	}
+}
+
+func TestTerminalTabPointer(t *testing.T) {
+	a := problemsApp(t)
+	a.win = &window{}
+	p := &termPane{cols: 70, rows: 6}
+	tab := &termTab{active: p, panes: []*termPane{p}}
+	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}}
+	bar := a.terminalBar()
+	p.area = box{bar.x, bar.y + bar.h + 1, bar.w, 120}
+	a.layoutTerminalTabs(bar, 15)
+	move := func(x, y, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != want {
+			t.Fatalf("pointer at %d,%d = %d, want %d", x, y, a.win.cursor, want)
+		}
+	}
+	move(bar.x+40, p.area.y+10, cursorText)
+	move(tab.header.x+20, bar.y+5, cursorHand)
+	move(tab.header.x+tab.header.w+5, bar.y+5, cursorArrow)
+	move(tab.close.x+5, bar.y+5, cursorHand)
+	move(bar.x+45, p.area.y+15, cursorText)
+	move(a.termTool(2).x+3, bar.y+3, cursorHand)
+}

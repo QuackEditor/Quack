@@ -107,6 +107,7 @@ const (
 	iconTextCursor
 	iconOutput
 	iconTerminal
+	iconMonitor
 	iconAlertTriangle
 	iconMore
 	iconCount
@@ -148,7 +149,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconFilePlay, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
+		iconCommit, iconStash, iconRemote, iconMonitor, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -322,6 +323,9 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(0, -5, 0, 5)
 		stroke(-4, 6, 0, 5, 4, 6)
 		stroke(-2, 0, 2, 0)
+	case iconMonitor:
+		stroke(-6, -5, 6, -5, 7, -4, 7, 3, 6, 4, -6, 4, -7, 3, -7, -4, -6, -5)
+		stroke(-3, 4, -3, 7, 3, 7, 3, 4)
 	case iconOutput:
 		stroke(-7, -6, 7, -6, 7, 3, -7, 3, -7, -6)
 		stroke(-4, -3, 4, -3)

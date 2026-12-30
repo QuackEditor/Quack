@@ -251,10 +251,11 @@ declare module "quack" {
     insertSnippet(template: string): Promise<void>
 
     /**
-     * Opens a file of the project in a tab.
+     * Opens a file of the project in a tab. API 13 accepts { symbol: "TestCart" }
+     * to jump to the first exact declaration in the current draft, like Quick Open.
      * @param path relative to the project, with forward slashes
      */
-    open(path: string, position?: Position): Promise<void>
+    open(path: string, position?: Position | { readonly symbol: string }): Promise<void>
 
     /**
      * Shows a read-only page. Without tab it covers the editor until the user
@@ -458,6 +459,8 @@ declare module "quack" {
     readonly color?: Color
     /** Whether the item has children. Quack asks `items` for them once the user expands it. */
     readonly expandable?: boolean
+    /** API 13. On expandable items, click the label or press Enter to open. The arrow still toggles children. */
+    readonly openOnClick?: boolean
     /** API 11. Suggest opening this branch. Quack follows one suggestion per list and respects manual collapse. */
     readonly expanded?: boolean
     /** Entries of the context menu. `action` runs them. At most 20. */
@@ -982,7 +985,7 @@ declare module "quack/test" {
     readonly notices: readonly { readonly text: string; readonly level: "info" | "warning" }[]
     /** Requested cues in order. Tests never open an audio device. */
     readonly sounds: readonly ("completion" | "notification" | "warning")[]
-    readonly opened: readonly { readonly path: string; readonly position?: Position }[]
+    readonly opened: readonly { readonly path: string; readonly position?: Position | { readonly symbol: string } }[]
     output(name: string): string
     readonly shownOutput?: string
     readonly pages: readonly ExtensionPage[]

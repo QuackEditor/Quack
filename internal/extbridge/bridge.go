@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	API        = 12
+	API        = 13
 	MaxMessage = 4 << 20
 	MaxText    = 1 << 20 // of a document, file or edit
 )
@@ -133,14 +133,15 @@ type ViewButton struct {
 
 // Item is a row of a view.
 type Item struct {
-	Expanded   bool         `json:"expanded,omitempty"`
-	ID         string       `json:"id"`
-	Label      string       `json:"label"`
-	Note       string       `json:"note,omitempty"`
-	Icon       string       `json:"icon,omitempty"`
-	Color      string       `json:"color,omitempty"`
-	Expandable bool         `json:"expandable,omitempty"`
-	Menu       []ItemAction `json:"menu,omitempty"`
+	Expanded    bool         `json:"expanded,omitempty"`
+	ID          string       `json:"id"`
+	Label       string       `json:"label"`
+	Note        string       `json:"note,omitempty"`
+	Icon        string       `json:"icon,omitempty"`
+	Color       string       `json:"color,omitempty"`
+	Expandable  bool         `json:"expandable,omitempty"`
+	OpenOnClick bool         `json:"openOnClick,omitempty"`
+	Menu        []ItemAction `json:"menu,omitempty"`
 }
 
 type ItemAction struct {

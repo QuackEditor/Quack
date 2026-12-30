@@ -114,8 +114,10 @@ test("services", async () => {
 test("view and events", async () => {
   assert.equal((await items("list")).map(v => v.id), ["a"])
   assert.equal((await items("list", "a")).map(v => v.id), ["a/b"])
+  assert.ok((await items("list"))[0]?.openOnClick)
+  await openItem("list", "a")
   await openItem("list", "a/b")
-  assert.equal(editor.opened.map(v => v.path), ["a/b"])
+  assert.equal(editor.opened, [{ path: "a", position: { symbol: "TestCart" } }, { path: "a/b" }])
   await runAction("list", "a/b", "tell")
   await editor.emit("change", { path: "c" })
   await editor.emit("save", { path: "s" })

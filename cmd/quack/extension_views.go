@@ -223,6 +223,7 @@ func (a *app) finishView(l viewLoad, items []extbridge.Item, err *extbridge.Erro
 			v.expanded[item.ID] = true
 			suggested = true
 		}
+		item.OpenOnClick = item.OpenOnClick && v.ext != nil && v.ext.API >= 13
 		c.Item = item
 		n.children[i] = c
 	}
@@ -439,7 +440,7 @@ func (a *app) openViewRow(v *extensionView, i int) {
 		if v.rows[i].bad {
 			a.refreshView(v)
 		}
-	case n.Expandable:
+	case n.Expandable && !n.OpenOnClick:
 		a.expandView(v, i, !v.expanded[n.ID])
 	default:
 		a.cancelOpening(v)
@@ -536,9 +537,11 @@ func (a *app) pressView(e event) bool {
 		if e.button == 3 {
 			a.viewMenu(v, i, e)
 		} else if e.button == 1 {
-			// Toggle on every press, but run a leaf action only once per click sequence.
-			n := v.rows[i].node
-			if e.clicks < 2 || (n != nil && n.Expandable) {
+			// Toggle on every press, but launch actions only once per click sequence.
+			r := v.rows[i]
+			if n := r.node; n != nil && n.Expandable && (!n.OpenOnClick || e.x < r.contentX()) {
+				a.expandView(v, i, !v.expanded[n.ID])
+			} else if e.clicks < 2 {
 				a.openViewRow(v, i)
 			}
 		}
@@ -660,6 +663,8 @@ func (a *app) drawView() {
 	a.full()
 }
 
+func (r viewRow) contentX() int { return 30 + 14*r.depth }
+
 func (a *app) drawViewRow(i, y, h int, over bool) {
 	v := a.extensions.view
 	r, mid := v.rows[i], y+h/2
@@ -671,7 +676,7 @@ func (a *app) drawViewRow(i, y, h int, over bool) {
 	} else if over && (r.node != nil || r.bad) {
 		a.fill(0, y, a.Width, h, a.hover)
 	}
-	x, right := 15+14*r.depth, a.clip.x+a.clip.w-10
+	x, right := r.contentX()-15, a.clip.x+a.clip.w-10
 	if r.node == nil {
 		tint := a.dim
 		if r.bad {

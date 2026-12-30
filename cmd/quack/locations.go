@@ -139,9 +139,22 @@ func (a *app) land(target jumpTarget) {
 	}
 }
 
-// Keep the same file results while entering :line:column. In particular,
+// A leading @ searches the current draft. Keep @ in directory names and
+// filenames such as icon@2x.png when there is no trailing symbol.
+func quickSymbol(text string) (string, string, bool) {
+	i := strings.LastIndexByte(text, '@')
+	if i <= 0 || text[0] == '@' || strings.ContainsAny(text[i+1:], "/\\.:") {
+		return "", "", false
+	}
+	return text[:i], strings.TrimSpace(text[i+1:]), true
+}
+
+// Keep the same file results while entering :line:column or @symbol. In particular,
 // do not restart a remote file listing on every digit.
 func quickPattern(text string) string {
+	if name, _, ok := quickSymbol(text); ok {
+		return name
+	}
 	s := strings.TrimSuffix(text, ":")
 	if name, p, ok := parseLocation(s); ok && p.line > 0 {
 		return name

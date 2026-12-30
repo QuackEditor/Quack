@@ -99,6 +99,8 @@ With API 11, set `views.results.icon` in `quack.json` to a built-in symbol such 
 
 A view provider can return up to 12 header buttons from `buttons()`. Each button names a declared command and a built-in icon. Quack uses the command title as the default tooltip and moves actions that don't fit into **…**. Call `views.refresh("results")` when the button state or rows change. Use stable IDs across refreshes and answer `items` with just the children of the requested parent. Set `expandable: true` on branches. Quack can open one `expanded: true` branch per list automatically and respects manual collapse.
 
+With API 13, set `openOnClick: true` on an expandable item to run its `open` handler when the user clicks the label or presses Enter. The arrow still expands and collapses children. Use `await ctx.open("cart_test.go", { symbol: "TestCart" })` to jump to a declaration in that file. Quack checks the project path and looks up the exact name in the current draft.
+
 Commands can write to named channels in **Output** beside **Problems**. This handler runs a declared program named `check` and keeps its log separate from the summary.
 
 ```ts

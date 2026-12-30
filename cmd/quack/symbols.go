@@ -108,6 +108,38 @@ func scanSymbolsLimit(ctx context.Context, t *tree, kind syntaxKind, limit int) 
 	return list, err
 }
 
+// Both Quick Open and extension links resolve against the active draft.
+// Keep the original location for Back even if opening replaces a preview.
+func (a *app) openFileSymbol(path, name string) {
+	from := a.location()
+	a.openMode(path, true)
+	d := a.doc()
+	if d == nil || a.activeName() != path {
+		return
+	}
+	if d.binary() {
+		a.remember(from)
+		a.message("Symbols require a text file")
+		return
+	}
+	a.withSymbols(func(list []declaration, err error) {
+		if err == nil {
+			for _, s := range list {
+				if s.name == name {
+					a.goTo(jumpTarget{at: s.pos}, from)
+					return
+				}
+			}
+		}
+		a.remember(from)
+		if err != nil {
+			a.message(err.Error())
+		} else {
+			a.message("No matching symbol in this file")
+		}
+	})
+}
+
 func (a *app) showSymbols() {
 	d := a.doc()
 	if d == nil || d.binary() {

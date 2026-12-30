@@ -956,6 +956,10 @@ func (a *app) jump(i int) {
 		return
 	}
 	if a.quick && v.path != a.search.text {
+		if _, symbol, ok := quickSymbol(a.search.text); ok && symbol != "" {
+			a.openFileSymbol(v.path, symbol)
+			return
+		}
 		if _, target, ok := parseLocation(a.search.text); ok && target.line > 0 {
 			from := a.location()
 			a.openMode(v.path, true)

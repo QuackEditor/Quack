@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func choose(t *testing.T, a *app, query string, id commandID) {
@@ -225,5 +226,43 @@ func TestOutputJumpFromRevision(t *testing.T) {
 	a.outputJump(&outputLocation{Path: "a.go"})
 	if a.doc() != d || a.revision != nil {
 		t.Fatal("output link stayed in the revision instead of opening the working file")
+	}
+}
+
+func TestQuickFileSymbol(t *testing.T) {
+	a := previewApp(t)
+	const path = "buffer_test.go"
+	const src = "package demo\nfunc TestFoobarLong() {}\nfunc TestFoobar() {}\n"
+	must(t, os.WriteFile(filepath.Join(a.root, path), []byte(src), 0600))
+	a.open("a.go")
+	press(a, "P", ctrl)
+	a.typed(path + "@Test")
+	a.runSearch()
+	deadline := time.Now().Add(5 * time.Second)
+	for a.output != nil && time.Now().Before(deadline) {
+		a.drain()
+		time.Sleep(time.Millisecond)
+	}
+	if len(a.results) != 1 || a.results[0].path != path {
+		t.Fatal(a.results, a.searchInfo)
+	}
+	for _, part := range []string{"Foo", "bar"} {
+		a.typed(part)
+		if len(a.results) != 1 {
+			t.Fatal("repeated path search", part)
+		}
+	}
+	press(a, "Return", 0)
+	if a.quick || a.activeName() != path || a.doc().main().Head != strings.LastIndex(src, "TestFoobar") {
+		t.Fatal(a.activeName(), a.fileLocation())
+	}
+	press(a, "Left", alt)
+	if a.activeName() != "a.go" {
+		t.Fatal("lost original location")
+	}
+	for _, name := range []string{"@Test", "icon@2x.png", "dir@work/file.go"} {
+		if quickPattern(name) != name {
+			t.Fatal(name)
+		}
 	}
 }

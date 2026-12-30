@@ -80,6 +80,48 @@ func TestTerminalFocus(t *testing.T) {
 	}
 }
 
+func TestTerminalSplitArrowAndDragCleanup(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{send: make(chan tb.Request, 16)}
+	a.newTerminal("", false, false)
+	a.newTerminal("", false, true)
+	a.drawProblems()
+	left := a.term.sections[0].active
+	left.history = 500
+	left.rows = 10
+	b := left.area
+	s := a.termScroll(left)
+	ax, ay := b.x+b.w-scrollW/2, s.top()+4
+	a.mouse(event{kind: evDown, button: 1, x: ax, y: ay})
+	a.mouse(event{kind: evMouse, x: ax + 1, y: ay})
+	if a.arrow.button != 1 {
+		t.Fatalf("split terminal arrow hold lost on motion: button=%d hit=%v", a.arrow.button, a.arrow.hit)
+	}
+	a.mouse(event{kind: evUp, button: 1, x: ax + 1, y: ay})
+
+	// Right-clicking mid-selection clears a.drag before opening the menu.
+	cx, cy := b.x+20, b.y+20
+	a.mouse(event{kind: evDown, button: 1, x: cx, y: cy})
+	if a.drag != "termSelect" {
+		t.Fatalf("expected termSelect drag, got %q", a.drag)
+	}
+	a.mouse(event{kind: evDown, button: 3, x: cx, y: cy})
+	if a.drag != "" {
+		t.Fatalf("right-click menu left drag active: %q", a.drag)
+	}
+	a.treeMenu = nil
+
+	// Hiding the terminal mid-drag clears a.drag.
+	a.mouse(event{kind: evDown, button: 1, x: cx, y: cy})
+	if a.drag != "termSelect" {
+		t.Fatalf("expected termSelect drag, got %q", a.drag)
+	}
+	a.hideTerminal()
+	if a.drag != "" {
+		t.Fatalf("hideTerminal left drag active: %q", a.drag)
+	}
+}
+
 func TestTerminalPalette(t *testing.T) {
 	a := problemsApp(t)
 	for i := range themes {

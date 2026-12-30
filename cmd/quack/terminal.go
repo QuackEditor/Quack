@@ -200,12 +200,20 @@ func (t *terminalPanel) detach() string {
 	}
 }
 
+func (a *app) clearTerminalDrag() {
+	switch a.drag {
+	case "termSelect", "termReport", "termSplit", "problemScroll":
+		a.drag = ""
+	}
+}
+
 func (a *app) stopTerminals() {
 	if t := a.term; t != nil {
 		if t.stop != nil {
 			close(t.stop)
 		}
 		a.term = nil
+		a.clearTerminalDrag()
 		if a.focus == "terminal" && !a.quit {
 			a.focus = "code"
 		}
@@ -286,6 +294,7 @@ func (a *app) hideTerminal() {
 	if !a.termVisible() {
 		return
 	}
+	a.clearTerminalDrag()
 	if a.term.current == nil {
 		a.stopTerminals()
 		a.paint = true
@@ -330,6 +339,7 @@ func (a *app) closeTerminal(section *termSection, p *termPane) {
 	if i < 0 {
 		return
 	}
+	a.clearTerminalDrag()
 	a.termSend(p, tb.Request{Op: "close"})
 	section.tabs = slices.Delete(section.tabs, i, i+1)
 	if len(section.tabs) == 0 {

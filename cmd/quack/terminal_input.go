@@ -465,6 +465,7 @@ func (a *app) terminalMouse(e event) bool {
 	return true
 }
 func (a *app) terminalMenu(e event) {
+	a.clearTerminalDrag()
 	add := choice(iconPlus, "New Terminal", func() { a.terminalCommand(newTerm) })
 	local := choice(iconTerminal, "New Local Terminal", func() { a.terminalCommand(localTerm) })
 	if a.term.current == nil {

@@ -452,7 +452,7 @@ func (a *app) drawWebSide() {
 	if a.web.panes[webSide] == nil {
 		a.fillBox(b, a.pane)
 		h := a.beginPanelHeader(b)
-		a.note(b.x+12, h.mid+4, "Right sidebar", a.fg)
+		a.note(b.x+12, h.mid+4, a.fitName(&a.small, "Choose command…", max(0, b.w-panelHeaderHeight-18)), a.fg)
 		h.finishWithClose()
 		a.drawSidebarCommands(a.sidebarCommandLayout(b))
 	} else {

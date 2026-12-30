@@ -636,7 +636,8 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		}
 		loaded <- a
 	}()
-	win, err := newWindow(s.title(), s.Window, prefs.Scale, maximized, fullscreen, s.root == "")
+	p := &painter{}
+	win, err := p.newWindow(s.title(), s.Window, prefs.Scale, maximized, fullscreen, s.root == "")
 	a := <-loaded
 	if err != nil {
 		return nil, err
@@ -645,7 +646,8 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 		win.close()
 		return nil, fontErr
 	}
-	a.painter = &painter{win: win, systemFonts: fonts, palette: a.prefs.selectedPalette()}
+	p.win, p.systemFonts, p.palette = win, fonts, a.prefs.selectedPalette()
+	a.painter = p
 	a.w, a.h = win.size()
 	a.fonts()
 	startup("ready")

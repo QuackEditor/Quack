@@ -278,6 +278,14 @@ func (a *app) pollWeb() {
 					}
 					// A resize can overtake a frame already in the pipe.
 					if w == p.viewport.w && h == p.viewport.h {
+						if !a.win.webProgram {
+							// The new program needs a full batch with fresh uniforms.
+							a.paint = true
+							if err := a.win.editorProgram(true); err != nil {
+								v.fail(err)
+								return
+							}
+						}
 						if w != p.texW || h != p.texH {
 							a.paint = true
 						} else {

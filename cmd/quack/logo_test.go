@@ -227,3 +227,27 @@ func TestDesktopExec(t *testing.T) {
 		}
 	}
 }
+
+func TestStartupIcons(t *testing.T) {
+	for _, welcome := range []bool{false, true} {
+		p := &painter{scale: 1.7}
+		icon := <-p.prepareIcons(p.scale, welcome)
+		if !bytes.Equal(icon.Pix, appIcon(128).Pix) {
+			t.Fatal("window icon changed")
+		}
+		if !welcome {
+			if p.welcomeDuck != nil {
+				t.Fatal("loaded welcome artwork for a project")
+			}
+			continue
+		}
+		want := &painter{scale: p.scale}
+		if p.welcomeDuck == nil || p.welcomeDuck != p.logoImage(iconStartDuck) ||
+			!bytes.Equal(p.welcomeDuck.Pix, want.logoImage(iconStartDuck).Pix) {
+			t.Fatal("startup changed the welcome logo")
+		}
+		if !bytes.Equal(p.logoImage(iconWelcomeDuck).Pix, want.logoImage(iconWelcomeDuck).Pix) {
+			t.Fatal("compact layout reused the larger logo")
+		}
+	}
+}

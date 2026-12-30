@@ -92,9 +92,26 @@ static unsigned long recordedOpaque[8];
 #define XShapeQueryExtension(d, e, err) 1
 #define XShapeCombineRectangles(d, w, kind, x, y, rows, n, op, order) (shape = kind, reset = 0)
 #define XShapeCombineMask(d, w, kind, x, y, mask, op) (shape = kind, reset = 1)
+#ifdef GLX_MESA_query_renderer
+static unsigned int accelerated;
+static Bool renderer(Display *d, int screen, int index, int attribute, unsigned int *value) {
+    assert(d == x11Display(NULL) && screen == 0 && index == 0);
+    assert(attribute == GLX_RENDERER_ACCELERATED_MESA);
+    *value = accelerated;
+    return True;
+}
+#define glXQueryExtensionsString(d, screen) "GLX_MESA_query_renderer"
+#define glXGetProcAddress(name) renderer
+#endif
 #include "../window_corners.h"
 
 static void testCorners(void) {
+#ifdef GLX_MESA_query_renderer
+    assert(!alphaSupported(NULL));
+    assert(!alphaSupported(x11Display(NULL)));
+    accelerated = 1;
+    assert(alphaSupported(x11Display(NULL)));
+#endif
     Corners c = {0};
     composited = 1;
     width = 2021; height = 1191;

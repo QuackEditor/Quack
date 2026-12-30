@@ -100,7 +100,7 @@ static SDL_Window *createDesktopWindow(const char *title, SDL_Rect b, SDL_Window
 #ifdef QUACK_X11
 #include <GL/glx.h>
 static bool alphaSupported(Display *d) {
-    if (!compositedX11(d)) return false;
+    if (!d) return false;
 #ifdef GLX_MESA_query_renderer
     int screen = DefaultScreen(d);
     // Mesa's software GLX path can upload a 24-bit SHM image to the
@@ -122,7 +122,7 @@ static SDL_Window *alphaWindow(const char *title, SDL_Rect b, SDL_WindowFlags fl
     if (x11) {
         Display *d = XOpenDisplay(NULL);
         if (!d) return NULL;
-        bool supported = alphaSupported(d);
+        bool supported = compositedX11(d);
         XCloseDisplay(d);
         if (!supported) return NULL;
     }
@@ -130,6 +130,15 @@ static SDL_Window *alphaWindow(const char *title, SDL_Rect b, SDL_WindowFlags fl
     // SDL selects the composited visual and EGL config for the active driver.
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
     SDL_Window *win = createDesktopWindow(title, b, flags | SDL_WINDOW_TRANSPARENT);
+#ifdef QUACK_X11
+    // SDL has initialized GLX on this connection. Probing on a throwaway
+    // display loads a second driver instance. Reject software GLX before
+    // creating a context or swapping any buffers on the alpha visual.
+    if (win && x11 && !alphaSupported(x11Display(win))) {
+        SDL_DestroyWindow(win);
+        win = NULL;
+    }
+#endif
     if (win) {
         int bits;
         *ctx = SDL_GL_CreateContext(win);

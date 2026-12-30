@@ -206,6 +206,35 @@ func TestToolProjectAndExtensionIsolation(t *testing.T) {
 	a.root = oldRoot
 }
 
+func TestRetryPreviouslyApprovedPath(t *testing.T) {
+	a := keyApp(t, regularMode, "package main")
+	a.prefs.EnableLSP, a.focused = true, true
+	defer a.stopLSP()
+	first, err := os.Executable()
+	must(t, err)
+	second := filepath.Join(t.TempDir(), "gopls")
+	must(t, os.WriteFile(second, nil, 0755))
+	wait := func() { waitExtensions(t, a, "review", func() bool { return a.extensions.chosen == nil }) }
+	a.setToolOverride(true, "lsp:go", "gopls", first)
+	a.reviewServer()
+	wait()
+	pickMenu(t, a, "Allow for this project")
+	a.setToolOverride(true, "lsp:go", "gopls", second)
+	a.reviewServer()
+	wait()
+	pickMenu(t, a, "Edit ")
+	a.picker.field.set(first)
+	press(a, "Return", 0)
+	wait()
+	if a.picker == nil || a.tool(nil, "gopls", "go").lookup.Override != second {
+		t.Fatal("expected confirmation before restoring the old path")
+	}
+	pickMenu(t, a, "Allow for this project")
+	if got, err := a.tool(nil, "gopls", "go").authorized(); err != nil || got != first {
+		t.Fatal(got, err)
+	}
+}
+
 func TestProjectTypeScriptApproval(t *testing.T) {
 	a := keyApp(t, regularMode, "let x = 1")
 	a.current().Name = "a.ts"

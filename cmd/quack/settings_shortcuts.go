@@ -26,8 +26,12 @@ const (
 type shortcutPage struct {
 	filter    input
 	filterBox box
-	filterTop int     // offset of the filter in the page
-	listTop   int     // rows above this are behind the filter
+	filterTop int // offset of the filter in the page
+	listTop   int // rows above this are behind the filter
+	shortcutRecorder
+}
+
+type shortcutRecorder struct {
 	recording setting // the row that waits for keys
 	strokes   []string
 	hint      string // why the last stroke doesn't work
@@ -98,12 +102,22 @@ func (a *app) matchingShortcuts() []int {
 	return list
 }
 
+func (a *app) shortcutRecorder() *shortcutRecorder {
+	if a.picker != nil {
+		return &a.picker.keys
+	}
+	if a.settings != nil {
+		return &a.settings.keys.shortcutRecorder
+	}
+	return nil
+}
+
 // Returns whether the stroke belongs to the shortcut being recorded.
 func (a *app) recordStroke(e event) bool {
-	if a.settings == nil || a.settings.keys.recording == 0 {
+	k := a.shortcutRecorder()
+	if k == nil || k.recording == 0 {
 		return false
 	}
-	k := &a.settings.keys
 	plain := !e.ctrl && !e.alt && !e.shift
 	a.paint = true
 	switch {
@@ -135,34 +149,39 @@ func (a *app) recordStroke(e event) bool {
 }
 
 func (a *app) stopRecording() {
-	k := &a.settings.keys
-	k.recording, k.strokes, k.hint = 0, nil, ""
+	*a.shortcutRecorder() = shortcutRecorder{}
+	if p := a.picker; p != nil {
+		p.buttons = nil
+		p.pressed = 0
+	}
 }
 
 func (a *app) shortcutSaved(err error) {
-	s := a.settings
-	s.problem = ""
+	problem := ""
 	if err != nil {
-		s.problem = "Could not save shortcuts · " + err.Error()
+		problem = "Could not save shortcuts · " + err.Error()
+	}
+	if a.picker == nil {
+		a.settings.problem = problem
+	} else if problem != "" {
+		a.message(problem)
 	}
 	a.paint = true
 }
 
 func (a *app) changeShortcut(id setting) {
 	i, part, _ := id.shortcut()
+	a.stopRecording()
+	if a.picker == nil {
+		a.settings.focus = shortcutSetting(i, editShortcut)
+	}
 	switch part {
 	case editShortcut:
-		a.stopRecording()
-		a.settings.focus, a.settings.keys.recording = id, id
-		a.settings.keys.strokes = nil
+		a.shortcutRecorder().recording = id
 		a.stopScroll()
 	case removeShortcut:
-		a.stopRecording()
-		a.settings.focus = shortcutSetting(i, editShortcut)
 		a.shortcutSaved(a.setShortcut(i, ""))
 	case restoreShortcut:
-		a.stopRecording()
-		a.settings.focus = shortcutSetting(i, editShortcut)
 		a.shortcutSaved(a.resetShortcut(i))
 	}
 }
@@ -358,7 +377,7 @@ func (a *app) shortcutRow(i int, c settingsColumn) {
 		if visible {
 			drawName()
 		}
-		a.recordingKeys(i, keys, mid, room, len(labels) > 0, custom, visible)
+		a.recordingKeys(&s.keys.shortcutRecorder, keys, mid, room, len(labels) > 0, custom, visible)
 		a.control(id, box{c.x, c.y, c.w, shortcutRow + recordingH})
 		return
 	}
@@ -400,9 +419,8 @@ func (a *app) shortcutRow(i int, c settingsColumn) {
 
 // Show the keys as they are pressed, with an empty one for the next. Buttons
 // to remove the shortcut or restore the preset's are only here.
-func (a *app) recordingKeys(i, x, mid, room int, removable, custom, visible bool) {
-	s := a.settings
-	k := &s.keys
+func (a *app) recordingKeys(k *shortcutRecorder, x, mid, room int, removable, custom, visible bool) {
+	i, _, _ := k.recording.shortcut()
 	label := strings.Join(k.strokes, " ")
 	note, tint := "Press the keys, then Enter. Esc cancels.", a.dim
 	if k.hint != "" {
@@ -449,8 +467,15 @@ func (a *app) recordingKeys(i, x, mid, room int, removable, custom, visible bool
 	button := func(id setting, icon symbol, kind actionKind) {
 		b := box{x, mid - rowButton/2, rowButton, rowButton}
 		x += rowButton + 6
-		if over := a.control(id, b); visible {
-			a.rowButtonFace(b, icon, kind, over, s.pressed == id)
+		var over, pressed bool
+		if p := a.picker; p != nil && k == &p.keys {
+			p.buttons = append(p.buttons, settingControl{b, id})
+			over, pressed = b.has(a.mx, a.my), int(p.pressed) == int(id)
+		} else {
+			over, pressed = a.control(id, b), a.settings.pressed == id
+		}
+		if visible {
+			a.rowButtonFace(b, icon, kind, over, pressed)
 		}
 	}
 	if removable {

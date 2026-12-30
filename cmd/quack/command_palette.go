@@ -31,6 +31,8 @@ type commandPalette struct {
 	selected     int
 	row          position
 	pressed      menuPress
+	keys         shortcutRecorder
+	buttons      []settingControl
 	keyboard     bool
 	compact      bool
 	tabAccept    bool // nearby word completions
@@ -189,7 +191,7 @@ func (a *app) filterCommands() {
 		if v := p.action(c); v != nil {
 			start = strings.ToLower(v.name())
 		}
-		if byKey && c.key != "" && c.id != pickerChoice {
+		if byKey && c.id != pickerChoice && c.id != pickGitFile {
 			shortcut := strings.ReplaceAll(strings.ToLower(a.commandShortcut(c)), " ", "")
 			if shortcut == keyQuery {
 				exact = append(exact, c)
@@ -358,6 +360,9 @@ func (a *app) commandLayout() commandLayout {
 	if p.title.label != "" {
 		stride, limit, top = menuHeight, 24, menuTitle
 	}
+	if p.keys.recording != 0 {
+		extra += recordingH
+	}
 	head := top + 46 + extra // everything above the list
 	if p.fieldHidden() {
 		head = top + 8
@@ -375,6 +380,9 @@ func (a *app) commandLayout() commandLayout {
 	}
 	if !p.fieldHidden() {
 		l.field = box{b.x + 36, b.y + top, w - 106, 32 + extra}
+		if p.keys.recording != 0 {
+			l.field = box{b.x + 10, b.y + top, w - 20, 32 + extra}
+		}
 		if p.title.label != "" {
 			// The field starts its text one pixel in.
 			l.field.x, l.field.w = b.x+menuText-1, w-70-menuText+1
@@ -466,6 +474,10 @@ func (a *app) revealChoice(s scrollList) {
 func (a *app) paletteMouse(e event) {
 	p := a.picker
 	l := a.commandLayout()
+	if p.keys.recording != 0 {
+		a.paletteRecordingMouse(e, l)
+		return
+	}
 	i := l.hit(e.x, e.y)
 	field := l.field.has(e.x, e.y)
 	switch e.kind {
@@ -490,7 +502,18 @@ func (a *app) paletteMouse(e event) {
 			a.finishCommands(false)
 			return
 		}
-		if p.pressed.clicked(e, i+1) {
+		if e.kind == evDown && e.button == 3 && i >= 0 {
+			c := p.matches[i]
+			if _, ok := a.shortcutIndex(c); ok {
+				a.stopScroll()
+				p.selected, p.keyboard, p.pressed = i, true, 0
+				a.showRevisionMenu(e, choice(iconKey, "Set Keyboard Shortcut", func() {
+					if j, ok := a.shortcutIndex(c); ok && a.picker == p {
+						a.changeShortcut(shortcutSetting(j, editShortcut))
+					}
+				}))
+			}
+		} else if p.pressed.clicked(e, i+1) {
 			p.selected = i
 			a.finishCommands(true)
 		} else if e.kind == evDown && e.button == 1 {
@@ -509,6 +532,29 @@ func (a *app) paletteMouse(e event) {
 		}
 	}
 	a.paint = true
+}
+
+func (a *app) paletteRecordingMouse(e event, l commandLayout) {
+	p := a.picker
+	a.paint = true
+	var hit setting
+	for _, b := range p.buttons {
+		if b.has(e.x, e.y) {
+			hit = b.id
+		}
+	}
+	if e.kind == evMouse && a.win != nil {
+		cursor := cursorArrow
+		if hit != 0 {
+			cursor = cursorHand
+		}
+		a.win.pointer(cursor)
+	}
+	if e.kind == evDown && hit == 0 && !l.field.has(e.x, e.y) {
+		a.stopRecording()
+	} else if p.pressed.clicked(e, int(hit)) {
+		a.changeShortcut(hit)
+	}
 }
 
 func (c command) shortcut() string {
@@ -621,6 +667,15 @@ func (a *app) drawCommands() {
 
 func (a *app) drawPaletteField(l commandLayout) {
 	p, b := a.picker, l.panel
+	if p.keys.recording != 0 {
+		i, _, _ := p.keys.recording.shortcut()
+		_, custom := a.keymap().custom[a.keymap().commands[i].name]
+		p.buttons = p.buttons[:0]
+		mid := l.field.y + (l.field.h-recordingH)/2
+		a.icon(iconKey, b.x+22, mid, a.blue)
+		a.recordingKeys(&p.keys, l.field.x+30, mid, l.field.w-36, len(a.shortcutsFor(i)) > 0, custom, true)
+		return
+	}
 	mid := l.field.y + l.field.h/2
 	a.well(box{b.x + 10, l.field.y - 1, b.w - 20, l.field.h + 2}, 7, a.blue, true)
 	icon, x, placeholder := iconRight, b.x+21, p.hint

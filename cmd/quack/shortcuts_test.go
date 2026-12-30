@@ -619,3 +619,88 @@ func TestHeldFirstStroke(t *testing.T) {
 		}
 	}
 }
+
+func TestPaletteShortcutRecording(t *testing.T) {
+	a := shortcutApp(t, regularMode, "one\ntwo")
+	a.h = 680
+	a.openCommands()
+	p := a.picker
+	p.field.set("join lines")
+	a.filterCommands()
+	click := func(button int, b box) {
+		t.Helper()
+		e := event{kind: evDown, button: button, x: b.x + 10, y: b.y + 10}
+		a.mouse(e)
+		e.kind = evUp
+		a.mouse(e)
+	}
+	edit := func() {
+		t.Helper()
+		click(3, a.commandLayout().list)
+		if a.treeMenu == nil {
+			t.Fatal("no shortcut menu")
+		}
+		click(1, a.treeMenuLayout().rows[0])
+		if a.treeMenu != nil || a.picker.keys.recording == 0 {
+			t.Fatal("recorder did not open")
+		}
+	}
+	edit()
+	pressKeys(a, "A")
+	a.typed("a")
+	if p.keys.hint == "" || p.field.text != "join lines" {
+		t.Fatal("invalid key reached filter")
+	}
+	pressKeys(a, "Ctrl+P Escape")
+	if p.keys.recording != 0 || a.picker != p || a.commandShortcut(p.matches[0]) == "Ctrl+P" {
+		t.Fatal("cancel")
+	}
+	edit()
+	pressKeys(a, "Ctrl+K J")
+	a.typed("j")
+	pressKeys(a, "Enter")
+	if a.picker != p || p.keys.recording != 0 || p.field.text != "join lines" || a.commandShortcut(p.matches[0]) != "Ctrl+K J" {
+		t.Fatal("shortcut not saved in palette")
+	}
+	checkText(t, a, "one\ntwo")
+	pressKeys(a, "Enter")
+	a.recentCommands()
+	edit()
+	pressKeys(a, "Delete")
+	if a.commandShortcut(a.picker.matches[0]) != "" {
+		t.Fatal("remove in recent commands")
+	}
+	a.finishCommands(false)
+	a.choices("Choose", []string{"Join Lines"}, func(int) { t.Fatal("ran choice") })
+	click(3, a.commandLayout().list)
+	if a.treeMenu != nil {
+		t.Fatal("non-command choice offered shortcut")
+	}
+}
+
+func TestPaletteExtensionShortcut(t *testing.T) {
+	a := shortcutApp(t, vimMode, "")
+	c := command{name: "Example: Sort", id: extensionCommands}
+	a.extensions.commands = []extensionCommand{{command: c}}
+	a.shortcuts = nil
+	a.openCommands()
+	p := a.picker
+	p.field.set(c.name)
+	a.filterCommands()
+	b := a.commandLayout().list
+	a.mouse(event{kind: evDown, button: 3, x: b.x + 8, y: b.y + 8})
+	pressKeys(a, "Down Enter Ctrl+Alt+J Enter")
+	if a.picker != p || a.commandShortcut(c) != "Ctrl+Alt+J" {
+		t.Fatal("failed to bind extension command")
+	}
+	p.field.set("ctrl+alt+j")
+	a.filterCommands()
+	if len(p.matches) == 0 || p.matches[0] != c {
+		t.Fatal("missing shortcut match", p.matches)
+	}
+	a.extensions.commands[0].name = "Example: Another"
+	a.shortcuts = nil
+	if _, ok := a.shortcutIndex(c); ok {
+		t.Fatal("stale extension command is editable")
+	}
+}

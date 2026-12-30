@@ -40,7 +40,10 @@ func (a *app) drawLogo() {
 		duck, divider = iconMacDuck, b.x
 	}
 	a.logo(duck, b.x+b.w/2, b.h/2)
-	a.leftLine(divider, 11, b.h-22, a.border)
+	// On macOS the divider separates the duck from the settings button.
+	if a.frameStyle() == macFrame || a.settings != nil || a.Width > 0 {
+		a.leftLine(divider, 11, b.h-22, a.border)
+	}
 }
 
 func (a *app) titleInset() int {

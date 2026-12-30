@@ -2,8 +2,28 @@ package main
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
+
+func TestLogoSearchDivider(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	check := func(want bool) {
+		t.Helper()
+		a.list = a.list[:0]
+		a.drawLogo()
+		line := quad{logoWidth - 1, 11, 1, uint16(a.barHeight() - 22), -1, 0, a.border}
+		if slices.Contains(a.list, line) != want {
+			t.Fatalf("sidebar width %d: expected logo divider visible=%t", a.Width, want)
+		}
+	}
+	check(true)
+	a.Width = 0
+	check(false)
+	a.settings = &settingsPage{}
+	check(true)
+}
 
 func TestMacTitleBar(t *testing.T) {
 	a := scrollApp()

@@ -16,3 +16,5 @@ func (*webProcess) background(string, extbridge.Background) error {
 
 func (*app) watchStatus(*installedExtension, string, *webProcess) {}
 func backgroundStatusPath(*installedExtension, string) string     { return "" }
+func backgroundRecord(*installedExtension, string) string         { return "" }
+func recordedBackgrounds(*installedExtension) []string            { return nil }

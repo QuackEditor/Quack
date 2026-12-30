@@ -381,15 +381,29 @@ func (a *app) allowExtension(x *installedExtension) {
 func (a *app) stopExtensionWorkers(x *installedExtension) {
 	a.removeFeeds(func(key statusSource) bool { return key.ext == x })
 	for id := range x.Permissions.BackgroundProcesses {
-		address := a.workerAddress(x, id)
-		path := backgroundStatusPath(x, address)
-		a.extensions.webWorkers.Go(func() {
-			stopBackground(address)
+		a.stopWorker(x, a.workerAddress(x, id))
+	}
+}
+
+// Other projects have their own approval, but none can keep an extension that
+// is removed or replaced.
+func (a *app) stopAllWorkers(x *installedExtension) {
+	a.stopExtensionWorkers(x)
+	for _, address := range recordedBackgrounds(x) {
+		a.stopWorker(x, address)
+	}
+}
+
+func (a *app) stopWorker(x *installedExtension, address string) {
+	paths := []string{backgroundStatusPath(x, address), backgroundRecord(x, address)}
+	a.extensions.webWorkers.Go(func() {
+		stopBackground(address)
+		for _, path := range paths {
 			if path != "" {
 				os.Remove(path)
 			}
-		})
-	}
+		}
+	})
 }
 
 func (a *app) disallowExtension(x *installedExtension) {
@@ -422,7 +436,7 @@ func (a *app) disallowExtension(x *installedExtension) {
 func (a *app) removeExtensionFolder(dir string) {
 	for _, x := range a.extensions.installed {
 		if x.dir == dir {
-			a.stopExtensionWorkers(x)
+			a.stopAllWorkers(x)
 		}
 	}
 	a.stopExtensions()

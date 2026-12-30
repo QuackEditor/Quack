@@ -19,6 +19,7 @@ import (
 type webProcess struct {
 	tool     toolRequest
 	address  string
+	record   string // of the background worker
 	attached chan struct{}
 	worker   extbridge.Background
 	id       int

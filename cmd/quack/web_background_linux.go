@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -56,6 +57,14 @@ func stopBackground(address string) {
 // Bind before launch. The listener is also the single-owner lock, including
 // while quack-ext is compiling the adapter and the editor is restarting.
 func (p *webProcess) background(root string, cfg extbridge.Background) error {
+	if p.record != "" {
+		if err := os.MkdirAll(filepath.Dir(p.record), 0700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p.record, nil, 0600); err != nil {
+			return err
+		}
+	}
 	c, err := dialBackground(p.ctx, p.address)
 	if errors.Is(err, syscall.ECONNREFUSED) {
 		l, e := net.ListenUnix("unix", &net.UnixAddr{Name: p.address, Net: "unix"})
@@ -177,6 +186,33 @@ func backgroundStatusPath(ext *installedExtension, address string) string {
 		return ""
 	}
 	return filepath.Join(base, "quack", "extensions", ext.ID, "status-"+sessionID(address)+".json")
+}
+
+const backgroundRecords = "worker-"
+
+// Every project can have its own worker. An empty file named after the address
+// lets a window of another project find it.
+func backgroundRecord(ext *installedExtension, address string) string {
+	base, err := localfile.StateHome()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(base, "quack", "extensions", ext.ID, backgroundRecords+strings.TrimPrefix(address, "@"))
+}
+
+// The workers of an extension in all projects.
+func recordedBackgrounds(ext *installedExtension) (list []string) {
+	path := backgroundRecord(ext, "")
+	if path == "" {
+		return nil
+	}
+	files, _ := os.ReadDir(filepath.Dir(path))
+	for _, f := range files {
+		if name, ok := strings.CutPrefix(f.Name(), backgroundRecords); ok {
+			list = append(list, "@"+name)
+		}
+	}
+	return list
 }
 
 func observeStatus(ctx context.Context, address, path string, items map[string]extbridge.StatusItem, post func(extbridge.StatusCounts)) {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 const execExtension = `{"id":"test.ext","name":"Test","version":"1.0.0","api":1,"main":"src/main.ts","commands":{"go":{"title":"Go"}},
@@ -27,9 +28,32 @@ func execApp(t *testing.T) (*app, *extensionClient) {
 	return a, connectExtension(a)
 }
 
+func testTool(t *testing.T, name string) toolRequest {
+	t.Helper()
+	r := toolRequest{name: name}
+	loc, err := r.resolve()
+	must(t, err)
+	r.approved = loc
+	return r
+}
+
+func approveFixture(t *testing.T, a *app, name, scope string) {
+	t.Helper()
+	req := a.tool(a.extensions.installed[0], name, scope)
+	loc, err := req.resolve()
+	must(t, err)
+	a.rememberTool(req, loc)
+}
+
 func script(t *testing.T, a *app, name, text string) {
 	t.Helper()
 	must(t, os.WriteFile(filepath.Join(a.root, name), []byte("#!/bin/sh\n"+text), 0o755))
+	if len(a.extensions.installed) > 0 {
+		x := a.extensions.installed[0]
+		a.setToolOverride(true, x.ID, "./"+name, filepath.Join(a.root, name))
+		approveFixture(t, a, "./"+name, "fixed")
+		approveFixture(t, a, "./"+name, "formatter")
+	}
 }
 
 func execResult(t *testing.T, m extbridge.Message) (r extbridge.ExecResult) {
@@ -53,6 +77,15 @@ func TestExtensionExec(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	for name, code := range map[string]string{"missing": extbridge.NotFound, "other": extbridge.PermissionDenied} {
+		if name == "missing" {
+			sendQuack(c, "quack.exec", extbridge.Exec{Run: 1, Program: name})
+			waitExtensions(t, a, "missing tool", func() bool { return a.picker != nil })
+			pickMenu(t, a, "Deny")
+			if m := quackReply(t, a, c); m.Error == nil || m.Error.Code != code {
+				t.Fatal(m.Error)
+			}
+			continue
+		}
 		if m := exec(name); m.Error == nil || m.Error.Code != code {
 			t.Fatal(name, m.Error)
 		}
@@ -270,7 +303,7 @@ func TestExtensionProblems(t *testing.T) {
 			t.Fatal(m.Error)
 		}
 	}
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	a.prefs.EnableLSP = true
 	p := &a.session.problems
 	server := lspbridge.Diagnostic{Severity: lspbridge.Error, Message: "Same"}
 	p.update(&lspbridge.ProjectReport{Group: "go", Files: map[string][]lspbridge.Diagnostic{"b.txt": {server}}})
@@ -281,7 +314,7 @@ func TestExtensionProblems(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	// They stay without a language server, whose own problems go.
-	a.TrustLSP = false
+	a.prefs.EnableLSP = false
 	rows := a.problemRows()
 	if a.problemsHeight() == 0 || p.errors != 2 || p.shown["b.txt"][0].Source != "Test" {
 		t.Fatalf("%+v", p.shown)
@@ -294,7 +327,7 @@ func TestExtensionProblems(t *testing.T) {
 	if a.activeName() != "b.txt" {
 		t.Fatal("did not go there")
 	}
-	a.TrustLSP = true
+	a.prefs.EnableLSP = true
 	publish()
 	if a.problemRows(); p.errors != 1 || !a.ProblemsPanel {
 		t.Fatal("changed what the server says", p.errors)
@@ -338,7 +371,7 @@ func TestExtensionBunPath(t *testing.T) {
 	for _, dir := range []string{fallback, bin} {
 		want := filepath.Join(dir, "bun")
 		must(t, os.WriteFile(want, []byte("#!/bin/sh\n"), 0755))
-		if got, err := extensionProgramPath("bun"); err != nil || got != want {
+		if got, err := (toolpath.Lookup{}).Resolve("", "bun"); err != nil || got.Path != want {
 			t.Fatalf("got %q, %v, want %q", got, err, want)
 		}
 	}

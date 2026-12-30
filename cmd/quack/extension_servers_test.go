@@ -20,10 +20,10 @@ func TestExtensionServerApproval(t *testing.T) {
 	prepareStatusPainter(a)
 	now := time.Now()
 	a.tickDiagnostics(now)
-	a.prefs.EnableLSP, a.TrustLSP = true, true
+	a.prefs.EnableLSP = true
 	defer a.stopLSP()
 	a.tickDiagnostics(now)
-	if a.lsp != nil || !a.needsTrust() {
+	if a.lsp != nil || !a.needsServerApproval() {
 		t.Fatal("the trust of a project must not cover the extension")
 	}
 	if l := a.serverLayout(); l.title != "Pond Server" || l.action != "Allow…" {
@@ -39,7 +39,12 @@ func TestExtensionServerApproval(t *testing.T) {
 	if a.lspAvailable() {
 		t.Fatal("allowed without an answer")
 	}
+	exe, err := os.Executable()
+	must(t, err)
+	a.setToolOverride(true, "lsp:test.pond/ls", "pondls", exe)
 	pickMenu(t, a, "Allow Pond in this project")
+	waitExtensions(t, a, "executable approval", func() bool { return a.picker != nil })
+	pickMenu(t, a, "Allow for this project")
 	a.tickDiagnostics(now)
 	c := a.lsp
 	if c == nil {

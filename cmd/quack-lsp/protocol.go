@@ -76,7 +76,7 @@ func (s *server) initialize(ctx context.Context) error {
 	}
 	// Negotiate once so changing the editor preference never needs a
 	// second language server, even when hover started this one.
-	if filepath.Base(s.cmd.Args[0]) == "gopls" {
+	if s.command == "gopls" {
 		params["initializationOptions"] = map[string]bool{"semanticTokens": true}
 	}
 	if s.config != nil {

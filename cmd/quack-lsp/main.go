@@ -12,15 +12,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
-func (p *project) languageFor(name string) (language, command string, args []string) {
+func (p *project) languageFor(name string, lookup toolpath.Lookup) (language, command string, args []string) {
 	language, group := lspbridge.Language(name)
 	switch group {
 	case "go":
@@ -34,67 +34,10 @@ func (p *project) languageFor(name string) (language, command string, args []str
 	case "":
 		return "", "", nil
 	}
-	// TypeScript 7 ships its own LSP server. Prefer the project's version
-	// over a global bridge that expects the old tsserver.js API.
-	if tsc := localTypeScript(p.root); tsc != "" {
-		return language, "node", []string{tsc, "--lsp", "--stdio"}
-	}
-	if _, err := exec.LookPath("typescript-language-server"); err != nil {
-		if _, err := exec.LookPath("tsc"); err == nil {
-			return language, "tsc", []string{"--lsp", "--stdio"}
-		}
+	if lspbridge.TypeScriptCommand(p.root, lookup) == "tsc" {
+		return language, "tsc", []string{"--lsp", "--stdio"}
 	}
 	return language, "typescript-language-server", []string{"--stdio"}
-}
-
-// Desktop launchers often see Go but omit the directory used by go install.
-// Ask Go only on a PATH miss at server startup, including settings from go env -w.
-func serverCommand(name string, args []string) *exec.Cmd {
-	cmd := exec.Command(name, args...)
-	if name != "gopls" || !errors.Is(cmd.Err, exec.ErrNotFound) {
-		return cmd
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	goEnv := exec.CommandContext(ctx, "go", "env", "-json", "GOBIN", "GOPATH")
-	goEnv.Env = append(os.Environ(), "GOTOOLCHAIN=local")
-	configure(goEnv)
-	data, err := goEnv.Output()
-	var env struct{ GOBIN, GOPATH string }
-	if err != nil || json.Unmarshal(data, &env) != nil {
-		return cmd
-	}
-	bin := env.GOBIN
-	if paths := filepath.SplitList(env.GOPATH); bin == "" && len(paths) > 0 {
-		bin = filepath.Join(paths[0], "bin")
-	}
-	if filepath.IsAbs(bin) {
-		if path, err := exec.LookPath(filepath.Join(bin, name)); err == nil {
-			// Keep Args[0] stable for session reuse and protocol options.
-			cmd.Path, cmd.Err = path, nil
-		}
-	}
-	return cmd
-}
-
-func localTypeScript(root string) string {
-	dir := filepath.Join(root, "node_modules", "typescript")
-	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
-	var pkg struct{ Name, Version string }
-	if err != nil || json.Unmarshal(data, &pkg) != nil || pkg.Name != "typescript" {
-		return ""
-	}
-	major, _, _ := strings.Cut(pkg.Version, ".")
-	if v, err := strconv.Atoi(major); err != nil || v < 7 {
-		return ""
-	}
-	// Use the package's launcher so it resolves the correct platform
-	// binary on every OS, including Windows without a shell shim.
-	launcher := filepath.Join(dir, "bin", "tsc")
-	if info, err := os.Stat(launcher); err != nil || !info.Mode().IsRegular() {
-		return ""
-	}
-	return launcher
 }
 
 type project struct {
@@ -156,7 +99,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	default:
 		return r, errors.New("unsupported action")
 	}
-	language, command, args := p.languageFor(q.Name)
+	language, command, args := p.languageFor(q.Name, q.Lookup)
 	_, group := q.Server.Language(q.Name)
 	if command == "" && group != "" {
 		language, _ = q.Server.Language(q.Name)
@@ -167,35 +110,37 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	if command == "" {
 		return r, errors.New("no language server configured for this file type")
 	}
-	starting := p.active == nil || p.active.cmd.Args[0] != command || !reflect.DeepEqual(p.active.config, q.Server)
+	loc, err := q.Lookup.Resolve(p.root, command)
+	if err == nil && loc != q.Approved {
+		err = errors.New("Executable changed. Choose Retry to review the new path")
+	}
+	if err != nil {
+		p.close()
+		p.status = lspbridge.ServerStatus{Group: group, Name: command}
+		p.report(lspbridge.Starting, "")
+		return r, p.failed(err)
+	}
+	starting := p.active == nil || p.active.location != loc || !reflect.DeepEqual(p.active.tools, q.Lookup) || p.active.command != command || !reflect.DeepEqual(p.active.config, q.Server)
 	if starting {
 		name := command
 		if q.Server != nil {
 			name = q.Server.Title
-		} else if command == "node" {
-			name = "tsc"
 		}
 		p.status = lspbridge.ServerStatus{Group: group, Name: name}
 		p.close()
 		folder := map[string]string{"uri": fileURI(p.root), "name": filepath.Base(p.root)}
-		p.active, err = startServer(command, args, folder)
+		cmd := exec.Command(loc.Path, args...)
+		cmd.Env = q.Lookup.Environment(p.root)
+		p.active, err = startCommand(cmd, folder)
 		if err == nil {
+			p.active.command = command
 			p.active.config = q.Server
+			p.active.tools, p.active.location = q.Lookup, loc
 			cmd := p.active.cmd
 			p.status.Path, p.status.Args, p.status.PID = cmd.Path, cmd.Args[1:], cmd.Process.Pid
 		}
 		p.report(lspbridge.Starting, "")
 		if err != nil {
-			if errors.Is(err, exec.ErrNotFound) {
-				switch command {
-				case "typescript-language-server":
-					err = errors.New("install TypeScript 7 in the project or add typescript-language-server to PATH")
-				case "gopls":
-					err = errors.New("gopls was not found on PATH or in Go’s bin directory")
-				default:
-					err = fmt.Errorf("%s was not found on PATH", command)
-				}
-			}
 			return r, p.failed(err)
 		}
 	}

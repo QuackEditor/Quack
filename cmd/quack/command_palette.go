@@ -9,6 +9,7 @@ import (
 type commandPalette struct {
 	auth         *authPrompt
 	submit       func(string)
+	allowEmpty   bool
 	choose       func(int)
 	alias        func(string) string // another name for an exact match
 	cancel       func()              // stops the read that fills the list
@@ -431,7 +432,7 @@ func (a *app) paletteKey(e event) {
 			a.finishCommands(true)
 		}
 	case "Return", "Keypad Enter":
-		if len(p.matches) > 0 || p.submit != nil && p.field.text != "" {
+		if len(p.matches) > 0 || p.submit != nil && (p.allowEmpty || p.field.text != "") {
 			a.finishCommands(true)
 		}
 	case "Up", "Down", "PageUp", "PageDown":

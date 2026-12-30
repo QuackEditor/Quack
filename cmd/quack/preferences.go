@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 type wrapMode string
@@ -40,6 +42,7 @@ func (m *wrapMode) UnmarshalJSON(data []byte) error {
 }
 
 type preferences struct {
+	ToolPaths                                     *toolpath.Settings `json:",omitempty"`
 	WordWrap                                      wrapMode
 	AutoFetch                                     bool
 	GitAvatars                                    string
@@ -346,9 +349,6 @@ func (a *app) applyPreferences(p preferences) {
 				c.diagnostics.due = time.Now()
 			}
 		}
-	}
-	if !old.EnableLSP && p.EnableLSP && a.welcome == nil {
-		a.trustProject()
 	}
 	if old.GitAvatars != p.GitAvatars {
 		a.avatars.stop()

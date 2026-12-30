@@ -9,6 +9,9 @@ import (
 // Run one of Quack's own commands for an extension, as the palette would. The
 // caller has checked that the user is still where the extension started.
 func (a *app) runForExtension(r *extensionRun, id string) error {
+	if a.privateToolFile() {
+		return extbridge.Errorf(extbridge.PermissionDenied, "Private Quack settings")
+	}
 	if err := r.ext.Permissions.CheckCommand(id); err != nil {
 		return err
 	}
@@ -107,7 +110,7 @@ func (c *extensionClient) insertFor(a *app, m extbridge.Message, run uint64, tex
 	}
 	if m.Method == "documents.insertSnippet" {
 		d := a.doc()
-		if d == nil || d.readOnly || d.binary() || a.gitPreviewOpen() || d.src.ready != nil || len(d.carets) != 1 || text == "" {
+		if d == nil || d.readOnly || a.privateToolFile() || d.binary() || a.gitPreviewOpen() || d.src.ready != nil || len(d.carets) != 1 || text == "" {
 			c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Use a nonempty snippet in an editable text tab with one cursor"))
 			return
 		}

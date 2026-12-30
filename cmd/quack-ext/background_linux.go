@@ -1,6 +1,7 @@
 package main
 
 import (
+	"browser/js"
 	"bufio"
 	"encoding/json"
 	"errors"
@@ -11,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"browser/js"
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // The worker owns one approved program and one isolated synchronous adapter.
@@ -120,7 +121,11 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 	// Linux sends Pdeathsig when the starting OS thread exits.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	cmd := exec.Command(cfg.Command[0], cfg.Command[1:]...)
+	loc, err := (toolpath.Lookup{Override: cfg.Command[0]}).Resolve("", "")
+	if err != nil || loc.Target != cfg.Target {
+		return errors.New("Background executable changed")
+	}
+	cmd := exec.Command(loc.Path, cfg.Command[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	in, err := cmd.StdinPipe()

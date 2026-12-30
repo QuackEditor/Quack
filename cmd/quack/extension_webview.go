@@ -395,17 +395,28 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				fail(extbridge.Busy, "The view is not ready or already has a running process")
 				return
 			}
-			w.sequence++
-			proc = newWebProcess(c.ctx, w.sequence)
-			w.process = proc
-			root := a.root
-			if entry := w.owner.Permissions.BackgroundProcesses[q.Program]; entry != "" {
-				proc.address = backgroundAddress(root, w.owner, q.Program)
-				proc.worker = extbridge.Background{Directory: w.owner.dir, Entry: entry}
-				a.watchStatus(w.owner, q.Program, proc)
-			}
-			a.extensions.webWorkers.Go(func() { proc.run(root, args) })
-			c.reply(m.ID, proc.id, nil)
+			c.authorize(a, m.ID, a.tool(w.owner, args[0], "process"), func(tool toolRequest, err error) {
+				if err != nil {
+					c.reply(m.ID, nil, err)
+					return
+				}
+				if a.web.live[q.Instance] != p || w.process != proc || !w.ready {
+					fail(extbridge.Cancelled, "The WebView changed")
+					return
+				}
+				w.sequence++
+				proc = newWebProcess(c.ctx, w.sequence)
+				proc.tool = tool
+				w.process = proc
+				root := a.root
+				if entry := w.owner.Permissions.BackgroundProcesses[q.Program]; entry != "" {
+					proc.address = a.workerAddress(w.owner, q.Program)
+					proc.worker = extbridge.Background{Directory: w.owner.dir, Entry: entry}
+					a.watchStatus(w.owner, q.Program, proc)
+				}
+				a.extensions.webWorkers.Go(func() { proc.run(root, args) })
+				c.reply(m.ID, proc.id, nil)
+			})
 			return
 		case "webviews.next", "webviews.send", "webviews.stop":
 			if proc == nil || proc.id != q.Process {

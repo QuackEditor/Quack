@@ -58,7 +58,7 @@ func TestSymbolLinkModifier(t *testing.T) {
 	a.mouse(move)
 	check(cursor{15, 20}, cursorHand)
 	move.kind, move.button = evDown, 1
-	a.TrustLSP = false
+	a.ToolGrants = nil
 	a.mouse(move)
 	if d.main() != point(5) || a.scanning != nil || a.lsp.input != nil {
 		t.Fatal("Command-click should use the local outline in an untrusted project", d.main())
@@ -126,7 +126,7 @@ func TestSymbolLinkPriority(t *testing.T) {
 				t.Fatal("jump", d.main(), a.nav.back, a.notice)
 			}
 			got := requests.String()
-			if !strings.HasPrefix(got, `{"Action":"definition"`) || strings.Contains(got, `"Action":"typeDefinition"`) != tc.typeQuery ||
+			if !strings.Contains(strings.SplitN(got, "\n", 2)[0], `"Action":"definition"`) || strings.Contains(got, `"Action":"typeDefinition"`) != tc.typeQuery ||
 				strings.Count(got, `"Offset":2`) != 2-len(c.replies) {
 				t.Fatal("requests", got)
 			}

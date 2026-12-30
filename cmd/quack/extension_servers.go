@@ -60,19 +60,40 @@ func (a *app) language(name string) (language, group string) {
 	return lspbridge.Language(name)
 }
 
-// The project's own trust covers what Quack starts itself. A server of an
-// extension also needs the extension's approval, which shows its command.
-func (a *app) serverTrusted() bool {
-	v := a.serverFor(a.activeName())
-	return a.TrustLSP && (v == nil || a.extensionAllowed(v.ext))
+func (a *app) serverRequest() toolRequest {
+	name := a.activeName()
+	if v := a.serverFor(name); v != nil {
+		return toolRequest{root: a.root, ext: v.ext, name: v.Command[0], scope: v.Group}
+	}
+	_, group := lspbridge.Language(name)
+	return toolRequest{root: a.root, name: builtinTools[group], scope: group}
 }
 
-func (a *app) trustServer() {
-	if v := a.serverFor(a.activeName()); v != nil && !a.extensionAllowed(v.ext) {
-		a.askExtension(v.ext, a.trustProject)
+func (a *app) serverApproved() bool {
+	r := a.serverRequest()
+	return r.name != "" && (r.ext == nil || a.extensionAllowed(r.ext)) && a.hasServerGrant(r)
+}
+
+func (a *app) reviewServer() {
+	r := a.serverRequest()
+	if r.name == "" {
 		return
 	}
-	a.trustProject()
+	if r.ext != nil && !a.extensionAllowed(r.ext) {
+		a.askExtension(r.ext, a.reviewServer)
+		return
+	}
+	if r.ext == nil {
+		if a.askedServers == nil {
+			a.askedServers = map[string]bool{}
+		}
+		a.askedServers[r.scope] = true
+	}
+	a.reviewTool(a.tool(r.ext, r.name, r.scope), func(ok bool) {
+		if ok {
+			a.stopLSP()
+		}
+	})
 }
 
 // serveWith remembers whose server runs next, to stop it with its approval.

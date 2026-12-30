@@ -32,6 +32,7 @@ const (
 var programLimit = 10 * time.Minute
 
 type extensionProgram struct {
+	tool      toolRequest
 	ext, name string
 	call      uint64
 	run       *extensionRun
@@ -157,15 +158,40 @@ func (o *programOutput) String() string {
 	return strings.ReplaceAll(terminalCodes.ReplaceAllString(s, ""), "\r\n", "\n")
 }
 
-func extensionProgramPath(name string) (string, error) {
-	path, err := exec.LookPath(name)
-	// Desktop launchers often miss the PATH entry Bun adds to shell startup files.
-	if name == "bun" && errors.Is(err, exec.ErrNotFound) {
-		if home, e := os.UserHomeDir(); e == nil && filepath.IsAbs(home) {
-			return exec.LookPath(filepath.Join(home, ".bun", "bin", name))
-		}
+// Register the job before waiting for a save, so failed saves cancel it
+// even when discovery or a permission question would take longer.
+func (p *extensionProgram) executable(c *extensionClient) (string, error) {
+	req := p.tool
+	loc, err := req.resolve()
+	if err == nil && loc == req.approved {
+		return loc.Path, nil
 	}
-	return path, err
+	answer := make(chan toolRequest, 1)
+	c.post(func(a *app) {
+		if p.run.cancelled || p.run.stopPrograms || c.ctx.Err() != nil {
+			answer <- toolRequest{}
+			return
+		}
+		a.askTool(req, loc, err, func(ok bool) {
+			if !ok {
+				answer <- toolRequest{}
+				return
+			}
+			answer <- a.tool(req.ext, req.name, req.scope)
+		})
+	})
+	select {
+	case <-p.halt:
+		return "", extbridge.Errorf(extbridge.Cancelled, "The program was stopped")
+	case approved := <-answer:
+		if approved.ext == nil {
+			if err != nil {
+				return "", extbridge.Errorf(extbridge.NotFound, err.Error())
+			}
+			return "", errToolDenied
+		}
+		return approved.authorized()
+	}
 }
 
 func (p *extensionProgram) work(c *extensionClient) (any, error) {
@@ -194,13 +220,9 @@ func (p *extensionProgram) work(c *extensionClient) (any, error) {
 			return nil, extbridge.Errorf(extbridge.InvalidArgument, "Missing or invalid project target: "+p.target.Path)
 		}
 	}
-	name := p.args[0]
-	if name = filepath.FromSlash(name); filepath.Base(name) != name && !filepath.IsAbs(name) {
-		name = filepath.Join(p.dir, name)
-	}
-	path, err := extensionProgramPath(name)
+	path, err := p.executable(c)
 	if err != nil {
-		return nil, extbridge.Errorf(extbridge.NotFound, "Could not run "+p.args[0]+". Check that it is installed and on PATH")
+		return nil, err
 	}
 	var output programOutput
 	cmd := backgroundCommand(context.Background(), path, p.args[1:]...)
@@ -302,10 +324,17 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 			return
 		}
 	}
-	args, err := r.ext.Permissions.Arguments(q.Program, q.Target)
+	args, err := r.ext.Permissions.ExecArguments(q)
 	if err != nil {
 		c.reply(m.ID, nil, err)
 		return
+	}
+	start := func(args []string) {
+		scope := "fixed"
+		if q.Args != nil {
+			scope = "arguments"
+		}
+		c.start(a, r, m.ID, q.Program, args, q.Target, channel, q.Stream, a.tool(r.ext, args[0], scope))
 	}
 	if args == nil {
 		line := a.Programs[programKey(r.ext.ID, q.Program)]
@@ -320,17 +349,17 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 				func(args []string) {
 					r.ask, r.picker = 0, nil
 					r.origin = a.extensionOrigin()
-					c.start(a, r, m.ID, q.Program, args, q.Target, channel, q.Stream)
+					start(args)
 				})
 			return
 		}
 	}
-	c.start(a, r, m.ID, q.Program, args, q.Target, channel, q.Stream)
+	start(args)
 }
 
-func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target, channel *outputChannel, stream bool) {
+func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target, channel *outputChannel, stream bool, tool toolRequest) {
 	set := &a.extensions.programs
-	p := &extensionProgram{
+	p := &extensionProgram{tool: tool,
 		ext: r.ext.ID, name: name, call: call, target: target, capture: channel != nil, run: r, args: args, dir: a.root,
 		ready: make(chan bool, 1), halt: make(chan struct{}), done: make(chan struct{}),
 	}

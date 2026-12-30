@@ -24,6 +24,7 @@ func formatApp(t *testing.T) (*app, *extensionClient) {
 	a := manifestApp(t, formatExtension)
 	prepareStatusPainter(a)
 	a.allowTestExtension()
+	approveFixture(t, a, "cat", "fixed")
 	script(t, a, "fmt.sh", `test "$1" = "$PWD/a.txt" || exit 1
 echo 'warning' >&2
 sed 's/one/one!/;s/two/two!/'`)
@@ -149,7 +150,7 @@ func TestFormatToggleOnSaveAsks(t *testing.T) {
 
 func TestFormatProvider(t *testing.T) {
 	a, _ := formatApp(t)
-	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+	j := a.newFormatJob(a.current(), a.extensions.installed[0], false)
 	must(t, os.Mkdir(filepath.Join(a.root, "pkg"), 0755))
 	j.name = "pkg/a.txt"
 	check := func(want string) {
@@ -169,6 +170,7 @@ func TestFormatProvider(t *testing.T) {
 	j.selection = &v
 	script(t, a, "other.sh", `test "$1" = '1-1' || exit 1
 sed 's/two/three/'`)
+	j.tools["./other.sh"] = a.tool(j.ext, "./other.sh", "formatter")
 	j.run(context.Background())
 	if j.err == nil || !strings.Contains(j.err.Error(), "outside") {
 		t.Fatal(j.err)
@@ -199,6 +201,9 @@ func TestFormatProviderStaysInProject(t *testing.T) {
 	// Neither a parent-directory config above the project nor a symlink
 	// escaping the project may be selected.
 	j := &formatJob{root: proj + string(filepath.Separator), name: filepath.Join("pkg", "a.txt"), ext: ext}
+	fallback := toolRequest{name: "./fallback.sh"}
+	fallback.lookup.Override = filepath.Join(proj, "fallback.sh")
+	j.tools = map[string]toolRequest{"./fallback.sh": fallback}
 	f, err := j.provider()
 	if err != nil || f.Name != "Fallback" {
 		t.Fatalf("got (%q, %v), want Fallback in %q", f.Name, err, pkg)
@@ -231,7 +236,7 @@ sed 's/one/one!/'`)
 sed 's/one/one!/'`)
 	check := func(want string) {
 		t.Helper()
-		j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+		j := a.newFormatJob(a.current(), a.extensions.installed[0], false)
 		j.name = "pkg/a.txt"
 		f, err := j.provider()
 		if err != nil || f.Name != want {
@@ -320,7 +325,7 @@ func TestFormatPreservesCRLF(t *testing.T) {
 	must(t, os.WriteFile(file, []byte("one\r\ntwo\r\n"), 0600))
 	a.open("windows.txt")
 	script(t, a, "fmt.sh", "printf 'one!\\ntwo!\\n'")
-	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+	j := a.newFormatJob(a.current(), a.extensions.installed[0], false)
 	j.run(context.Background())
 	if j.err != nil {
 		t.Fatal(j.err)
@@ -333,7 +338,7 @@ func TestFormatPreservesCRLF(t *testing.T) {
 
 func TestFormatTimeout(t *testing.T) {
 	a, _ := formatApp(t)
-	j := newFormatJob(a.root, a.current(), a.extensions.installed[0], false)
+	j := a.newFormatJob(a.current(), a.extensions.installed[0], false)
 	script(t, a, "fmt.sh", "sleep 10")
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()

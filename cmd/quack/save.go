@@ -86,8 +86,8 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			item.snapshot = *t.doc
 			if format && len(a.FormatOnSave) > 0 && a.remote == nil {
 				if id := a.FormatOnSave[formatSuffix(t.Name)]; id != "" {
-					if ext := a.extensions.byID(id); ext != nil && a.extensionAllowed(ext) && !t.doc.binary() && !t.doc.readOnly {
-						item.format = newFormatJob(a.root, t, ext, false)
+					if ext := a.extensions.byID(id); ext != nil && a.extensionAllowed(ext) && !t.doc.binary() && !t.doc.readOnly && !a.privateToolPath(t.Name) {
+						item.format = a.newFormatJob(t, ext, false)
 					}
 				}
 			}
@@ -175,6 +175,13 @@ func (a *app) finishSave(wait bool) bool {
 				t := item.tab
 				if _, newer := batch.pending[t]; newer {
 					continue
+				}
+				if job.pending != nil && a.undisturbed() && a.extensions.chosen == nil {
+					a.reviewTool(*job.pending, func(ok bool) {
+						if ok {
+							a.message("Formatter approved for future saves")
+						}
+					})
 				}
 				if job.err != nil {
 					batch.warnings = append(batch.warnings, t.Name+" · "+job.err.Error())

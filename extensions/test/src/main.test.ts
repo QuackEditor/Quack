@@ -74,11 +74,13 @@ test("editor without a document", async () => {
 
 test("programs", async () => {
   editor.setProgram("one", {})
+  editor.setProgram("java", {})
   editor.setProgram("check", { code: 2, output: "no" })
   editor.setProgram("build", { output: "hm" })
   await run("programs")
-  assert.equal(editor.executed, ["one", "check", "build"])
+  assert.equal(editor.executed, ["one", "java", "check", "build"])
   assert.equal(editor.targets[0], { path: "a.txt", names: ["test"] })
+  assert.equal(editor.argv[1], ["-jar", "app.jar"])
   assert.equal(editor.formats, ["document"])
   assert.equal(editor.problems, [
     { path: "a.c", position: { line: 2, character: 0 }, severity: "error", message: "no", code: "E1" },

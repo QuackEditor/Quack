@@ -5,7 +5,7 @@
 The downloads below point to the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
 You can [check the download](https://github.com/QuackEditor/Quack/releases/latest/download/SHA256SUMS) or [build from source](guide.md#build-and-run).
 
-**Upgrading from an earlier version?** Since [0.12.1](https://github.com/QuackEditor/Quack/releases/tag/v0.12.1), Quack asks for [project trust](guide.md#language-servers) before starting language servers. If you already use them, click the language name in the status bar and choose **Trust** once for each folder you trust.
+**Upgrading from an earlier version?** Quack asks you to [approve each language server executable](guide.md#language-servers) in each project, including previously trusted folders.
 
 Quack needs OpenGL 3.3 and a [system monospace font](guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
 

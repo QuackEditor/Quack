@@ -460,20 +460,22 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 | Files | Server |
 | --- | --- |
 | Go | `gopls` |
-| TypeScript and JavaScript, including JSX and TSX | TypeScript 7 or later in the project, or `typescript-language-server --stdio` for older versions |
+| TypeScript and JavaScript, including JSX and TSX | `typescript-language-server --stdio` or TypeScript 7+ `tsc --lsp --stdio` |
 | Rust | `rust-analyzer` |
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
 
 [Extensions](extensions.md#language-servers) can add servers for other languages. Click the language in the status bar to allow one in the project.
 
-For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can find `go` but misses `gopls`, Quack also checks Go’s installation directory (`GOBIN` or the first `GOPATH` entry’s `bin` directory).
+Use **Settings → Project tools** → [Executables and search paths](extensions.md#executables-and-search-paths) to select a server or toolchain per project. Only a server’s own extra folders are prepended to its PATH. Changing the settings restarts the server on demand.
 
-For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
+For Go, Quack also checks the inherited `GOBIN`, the first `GOPATH` entry’s `bin` folder or the default `~/go/bin` after PATH. Add any custom directory set only through `go env -w` yourself.
 
-Open a trusted local project folder, click the language name in the status bar and turn on **Enable LSP**. This preference applies to all supported languages. You can also change it in Settings or the command palette (`Ctrl+Shift+P`). Turning it on also trusts the open project. In any other project, click the language name and choose **Trust** once before a server can start. Quack remembers the choice for that folder. In trusted projects, Quack automatically starts the helper and the language server when you open a supported file. Allow time for the server to index the project.
+For TypeScript, Quack tries `typescript-language-server` and then `tsc`. To use TypeScript 7 from a project, explicitly select its executable named `tsc` or `tsc.exe` under the TypeScript server. Quack no longer searches the project’s `node_modules` for a launcher.
 
-The language name turns amber while the server starts or the project isn't trusted yet, blue with an underline when it’s running, and red if it fails. Hover over it for a short status. Click it to see the server name, executable path, launch arguments and process ID when available. If startup fails, the panel shows the reason and a **Retry** button. After five minutes without a request the server goes **Idle**. Click **Start** in the panel or keep editing to start it again.
+Open a trusted local project folder, click the language name in the status bar and turn on **Enable LSP**. This preference applies to all supported languages. You can also change it in Settings or the command palette (`Ctrl+Shift+P`). Quack asks you to approve each server executable for that folder, including built-in servers such as `gopls`. Review the path and choose **Allow for this project**. If you deny the request, click the language name and choose **Allow…** to review it again. Quack remembers each approval and checks the path and symlink target before launch. If either changes, use **Retry** in the language menu to review the new executable. Allow time for the server to index the project.
+
+The language name turns amber while the server starts or the executable needs approval, blue with an underline when it’s running, and red if it fails. Hover over it for a short status. Click it to see the server name, executable path, launch arguments and process ID when available. If startup fails, the panel shows the reason and a **Retry** button. After five minutes without a request the server goes **Idle**. Click **Start** in the panel or keep editing to start it again.
 
 **Semantic Highlighting** is on by default when LSP is enabled. Quack draws built-in colors immediately, then uses the server to refine the colors of types and function or method calls. In JavaScript and TypeScript, `light` keeps its variable color in both `const light = x => x` and `array.map(light)`. It gets the function color in `light(color)` and `function light(color) {}`. Constructors such as `Map` in `new Map()` use the type color.
 
@@ -921,7 +923,7 @@ Double-click a slider or the value between the minus and plus buttons to restore
 | **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret, minimap and whether Find closes on blur |
 | **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
 | **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
-| **Project tools** | Language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
+| **Project tools** | Executables and search paths, language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
 | **Extensions** | [Find, install and update extensions](extensions.md#use-an-extension) and manage project permissions |
 
 In **Appearance → Tabs**, drag **Slant angle** or **Curve radius** to preview the shape in the Settings tab bar. Set both to zero for square tabs. The sides can tilt up to 45°. At 100% radius, the top and bottom curves meet halfway down each side.

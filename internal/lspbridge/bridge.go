@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/QuackEditor/Quack/internal/markup"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 const (
@@ -21,7 +22,26 @@ const (
 	MaxDocument    = 8 << 20
 )
 
+// TypeScriptCommand keeps approval and startup in sync for the native compiler.
+func TypeScriptCommand(root string, lookup toolpath.Lookup) string {
+	// A selected tsc speaks the native protocol. Never probe node_modules.
+	base := strings.ToLower(filepath.Base(lookup.Override))
+	if base == "tsc" || base == "tsc.exe" {
+		return "tsc"
+	}
+	if lookup.Override == "" {
+		if _, e := lookup.Resolve(root, "typescript-language-server"); e != nil {
+			if _, e = lookup.Resolve(root, "tsc"); e == nil {
+				return "tsc"
+			}
+		}
+	}
+	return "typescript-language-server"
+}
+
 type Request struct {
+	Lookup             toolpath.Lookup   `json:",omitzero"`
+	Approved           toolpath.Location `json:",omitzero"`
 	Action, Name, Text string
 	Offset             int               // byte offset in the current draft
 	NewName            string            `json:",omitempty"`

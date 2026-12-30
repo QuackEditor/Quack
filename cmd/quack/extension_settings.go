@@ -381,7 +381,7 @@ func (a *app) allowExtension(x *installedExtension) {
 func (a *app) stopExtensionWorkers(x *installedExtension) {
 	a.removeFeeds(func(key statusSource) bool { return key.ext == x })
 	for id := range x.Permissions.BackgroundProcesses {
-		address := backgroundAddress(a.root, x, id)
+		address := a.workerAddress(x, id)
 		path := backgroundStatusPath(x, address)
 		a.extensions.webWorkers.Go(func() {
 			stopBackground(address)
@@ -394,6 +394,7 @@ func (a *app) stopExtensionWorkers(x *installedExtension) {
 
 func (a *app) disallowExtension(x *installedExtension) {
 	a.stopExtensionWorkers(x)
+	a.clearToolGrants(x.ID)
 	delete(a.Extensions, x.ID)
 	delete(a.RunSaves, x.ID)
 	if a.HintProvider == x.ID {

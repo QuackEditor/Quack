@@ -192,6 +192,18 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 [Build your first extension](https://quackeditor.com/extensions/docs/getting-started/) with the bundled `quack-ext` helper. The [developer documentation](https://quackeditor.com/extensions/docs/) covers the editor API, testing and distribution. The [Markdown sources](https://github.com/QuackEditor/extensions/tree/main/docs) live with the registry.
 
+### Executables and search paths
+
+Open **Settings > Project tools > Executables and search paths** in a local project. Choose **Search paths for extensions** and enter `~/.orz/bin` or a list such as `~/.local/bin:~/.orz/bin`. Use `;` between paths on Windows. The desktop launcher can keep its usual environment.
+
+Choose an extension or a language server to set its own folders. Choose an executable to inspect the current path, browse, type an absolute path or reset the override. Use **Edit · This project** to keep a choice in Quack’s private session for that folder. Global settings live in `settings.json` under `ToolPaths`. Never put credentials in these settings.
+
+For example, set the build extension’s `java` to `/opt/jdk-17/bin/java`. For JDTLS, add `/opt/jdk-21/bin` to its search paths and set **Environment** to `JAVA_HOME=/opt/jdk-21`. Only JDTLS inherits those additions. You can enter several variables separated by semicolons.
+
+Quack checks overrides first, from server to extension to global. An invalid override stops the launch. Otherwise it searches server folders, extension folders, global folders and then inherited PATH. Project settings take precedence at the same level. Select project tools such as `.venv/bin/python`, `./gradlew` and local formatters explicitly. On Windows choose a native executable, not a batch file.
+
+**Approval is separate.** Built-in language servers also need individual executable approval in each project. On first use, including after upgrading, review the path and choose **Deny** or **Allow for this project**. A changed path or symlink target needs fresh approval. Revoke a grant under **Project approvals** in the same menu. Replacing the contents of a file at the same path does not trigger a check. Only approve trusted tools and projects. An interpreter can run arbitrary code with your privileges.
+
 ### Run a program
 
 See [Programs, tests and formatters](https://quackeditor.com/extensions/docs/tools/). Review each command before allowing it in a project. Programs run with your access to the computer.

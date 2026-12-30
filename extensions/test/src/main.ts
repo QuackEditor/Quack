@@ -40,6 +40,7 @@ async function runPrograms(ctx: CommandContext): Promise<void> {
   await ctx.prepareRun()
   await ctx.format("document")
   await ctx.exec("one", { path: "a.txt", names: ["test"] })
+  await ctx.exec("java", ["-jar", "app.jar"])
   const check = await ctx.exec("check")
   const build = await ctx.exec("build")
   await ui.setProblems([
@@ -75,7 +76,6 @@ async function useWrongly(ctx: CommandContext): Promise<void> {
   const codes = [
     // @ts-expect-error unknown command
     await code(() => ctx.run("quit")),
-    // @ts-expect-error no arguments
     await code(() => ctx.exec("other", ["x"])),
     // @ts-expect-error no position
     await code(() => ui.setProblems([{ path: "a", message: "b" }])),

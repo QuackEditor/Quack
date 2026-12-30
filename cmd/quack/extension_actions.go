@@ -109,7 +109,7 @@ func (a *app) pageAction(p *extensionPage, i int) {
 			return
 		}
 		d := a.doc()
-		if d == nil || d != proposal.doc || d.version != proposal.version || d.readOnly || d.src.ready != nil || a.gitPreviewOpen() {
+		if d == nil || d != proposal.doc || a.privateToolFile() || d.version != proposal.version || d.readOnly || d.src.ready != nil || a.gitPreviewOpen() {
 			a.message("The document changed. Preview the edits again.")
 			return
 		}

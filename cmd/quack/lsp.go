@@ -172,18 +172,11 @@ var symbolActions = [...]editorAction{
 // Language servers can run code from the project, so the shared preference
 // is not enough to start one. The answer is stored outside the project.
 func (a *app) lspAvailable() bool {
-	return a.lspSupported() && a.serverTrusted()
+	return a.lspSupported() && a.serverApproved()
 }
 
-func (a *app) needsTrust() bool {
-	return a.lspSupported() && !a.serverTrusted() && a.doc().root.len() <= lspbridge.MaxDocument
-}
-
-func (a *app) trustProject() {
-	if a.remote == nil && !a.TrustLSP {
-		a.TrustLSP = true
-		a.checkpoint = time.Now()
-	}
+func (a *app) needsServerApproval() bool {
+	return a.lspSupported() && !a.serverApproved() && a.doc().root.len() <= lspbridge.MaxDocument
 }
 
 func (a *app) lspSupported() bool {
@@ -217,6 +210,14 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 	_, group := a.language(name)
 	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
 	s.query.Server = a.serveWith(name)
+	if v := a.extensions.serving; v != nil {
+		req := a.tool(v.ext, v.Command[0], v.Group)
+		s.query.Lookup = req.lookup
+		s.query.Approved = req.approved
+	} else {
+		req := a.tool(nil, builtinTools[group], group)
+		s.query.Lookup, s.query.Approved = req.lookup, req.approved
+	}
 	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
 	total := 0
 	for _, t := range a.Tabs {

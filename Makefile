@@ -31,7 +31,7 @@ endif
 endif
 endif
 
-shared_go := $(wildcard internal/localfile/*.go internal/lspbridge/*.go internal/markup/*.go internal/extbridge/*.go internal/webframe/*.go internal/registry/*.go)
+shared_go := $(wildcard internal/toolpath/*.go internal/localfile/*.go internal/lspbridge/*.go internal/markup/*.go internal/extbridge/*.go internal/webframe/*.go internal/registry/*.go)
 
 quack-lsp: $(shared_go) $(wildcard cmd/quack-lsp/*.go cmd/quack-lsp/*.js internal/markdown/*.go) go.mod Makefile
 	go build -trimpath -ldflags="-s -w" -o quack-lsp ./cmd/quack-lsp

@@ -21,22 +21,23 @@ func (a *app) control(id setting, b box) bool {
 }
 
 const (
-	settingsTop  = 28
-	warningH     = 34
-	settingsEnd  = 24
-	previewGap   = 55 // label above and spacing below the code sample
-	themeTilesH  = 162
-	logoColorsH  = 76
-	toggleH      = 44
-	minimapGap   = 10 // keeps the hint clear of the stepper
-	hintH        = 16 // below the label of a toggle
-	sliderH      = 68
-	tabsHeadingH = 36
-	fontsH       = 76
-	wordWrapH    = 108
-	diagnosticsH = 88
-	avatarsH     = 140
-	cachesH      = 60
+	settingsTop       = 28
+	warningH          = 34
+	settingsEnd       = 24
+	previewGap        = 55 // label above and spacing below the code sample
+	themeTilesH       = 162
+	logoColorsH       = 76
+	toggleH           = 44
+	minimapGap        = 10 // keeps the hint clear of the stepper
+	hintH             = 16 // below the label of a toggle
+	sliderH           = 68
+	tabsHeadingH      = 36
+	fontsH            = 76
+	wordWrapH         = 108
+	diagnosticsH      = 88
+	executableButtonH = 54
+	avatarsH          = 140
+	cachesH           = 60
 )
 
 type settingToggle struct {
@@ -155,6 +156,9 @@ func (a *app) settingsHeight(c settingsColumn) int {
 			h += 22
 		}
 		return h
+	}
+	if a.session != nil && a.remote == nil && a.welcome == nil {
+		h += executableButtonH
 	}
 	return h + c.togglesH(a.projectToggles()) + 2*diagnosticsH + c.pairH(a.fetchToggle()) + avatarsH + cachesH
 }
@@ -368,6 +372,11 @@ func (a *app) scrollingSettings(c settingsColumn) {
 func (a *app) projectSettings(c settingsColumn) {
 	gap := c.gap()
 	a.settingToggles(&c, a.projectToggles())
+	if a.session != nil && a.remote == nil && a.welcome == nil {
+		b := box{c.x, c.y, min(350, c.w), 38}
+		a.extensionActionButton(b, toolSetting, iconFolderOpen, "Executables and search paths", plainAction)
+		c.y += executableButtonH
+	}
 	a.text(c.x, c.y+21, "Inline hint provider", a.fg)
 	name := "Local words only"
 	if a.session != nil {

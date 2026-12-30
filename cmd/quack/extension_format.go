@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -22,6 +21,8 @@ import (
 // A format job only reads the captured revision. The editor owns applying
 // the result, including when a Save All has moved on to a background tab.
 type formatJob struct {
+	tools           map[string]toolRequest
+	pending         *toolRequest
 	root, name, eol string
 	ext             *installedExtension
 	text            *tree
@@ -33,9 +34,16 @@ type formatJob struct {
 
 func formatSuffix(name string) string { return strings.ToLower(filepath.Ext(name)) }
 
-func newFormatJob(root string, t *tab, ext *installedExtension, selection bool) *formatJob {
+func (a *app) newFormatJob(t *tab, ext *installedExtension, selection bool) *formatJob {
 	d := t.doc
-	j := &formatJob{root: root, name: t.Name, eol: d.eol, ext: ext, text: d.root, version: d.version}
+	j := &formatJob{root: a.root, name: t.Name, eol: d.eol, ext: ext, text: d.root, version: d.version}
+	j.tools = map[string]toolRequest{}
+	for _, f := range ext.Permissions.Formatters {
+		if slices.Contains(f.Files, formatSuffix(t.Name)) {
+			name := f.Command[0]
+			j.tools[name] = a.tool(ext, name, "formatter")
+		}
+	}
 	if selection {
 		v := d.main()
 		j.selection = &v
@@ -67,7 +75,7 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 		c.reply(id, nil, extbridge.Errorf(extbridge.PermissionDenied, "No declared formatters"))
 		return
 	}
-	if t == nil || t.Untitled || t.doc == nil || a.doc() != t.doc || t.doc.readOnly || t.doc.binary() || t.diff != nil || a.remote != nil {
+	if t == nil || t.Untitled || t.doc == nil || a.doc() != t.doc || t.doc.readOnly || a.privateToolFile() || t.doc.binary() || t.diff != nil || a.remote != nil {
 		reject("Open an editable local file")
 		return
 	}
@@ -104,7 +112,7 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 		c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "A formatter is busy"))
 		return
 	}
-	job := newFormatJob(a.root, t, r.ext, action == "selection")
+	job := a.newFormatJob(t, r.ext, action == "selection")
 	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
 	if r.stopFormat != nil {
 		r.stopFormat()
@@ -115,6 +123,21 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 		job.run(ctx)
 		c.post(func(a *app) {
 			if a.extensions.client != c || a.extensions.runs[run] != r {
+				return
+			}
+			if job.pending != nil {
+				a.reviewTool(*job.pending, func(ok bool) {
+					if !ok {
+						c.reply(id, nil, errToolDenied)
+						return
+					}
+					if a.extensions.runs[run] != r || a.current() != t || !job.current(a, t) {
+						c.reply(id, nil, extbridge.Errorf(extbridge.StaleDocument, "The file changed"))
+						return
+					}
+					r.origin = a.extensionOrigin()
+					c.formatFor(a, r, run, id, action)
+				})
 				return
 			}
 			if job.err != nil {
@@ -184,7 +207,7 @@ func (c *extensionClient) askFormatOnSave(a *app, r *extensionRun, run, id uint6
 	for _, f := range matching {
 		line := f.Name + " · " + extbridge.CommandLine(f.Command)
 		if f.Local {
-			line += " (prefer project node_modules/.bin)"
+			line += " (select project tools in Settings)"
 		}
 		info(heading, line)
 	}
@@ -254,33 +277,19 @@ func (j *formatJob) provider() (extbridge.Formatter, error) {
 		}
 	}
 	for _, f := range choices {
-		if _, err := j.executable(f); err == nil {
+		if _, err := j.executable(f); err == nil || j.tools[f.Command[0]].lookup.Override != "" {
 			return f, nil
 		}
+	}
+	if len(choices) > 0 {
+		return choices[0], nil
 	}
 	return extbridge.Formatter{}, errors.New("No formatter installed for " + formatSuffix(j.name))
 }
 
 func (j *formatJob) executable(f extbridge.Formatter) (string, error) {
-	exe := f.Command[0]
-	base := filepath.Clean(j.root)
-	if f.Local {
-		for dir := filepath.Dir(filepath.Join(base, j.name)); ; dir = filepath.Dir(dir) {
-			if rel, err := filepath.Rel(base, dir); err != nil || !filepath.IsLocal(rel) {
-				break
-			}
-			if path, err := exec.LookPath(filepath.Join(dir, "node_modules", ".bin", exe)); err == nil {
-				return path, nil
-			}
-			if dir == base || dir == filepath.Dir(dir) {
-				break
-			}
-		}
-	}
-	if strings.HasPrefix(exe, "./") {
-		exe = filepath.Join(base, exe)
-	}
-	return exec.LookPath(exe)
+	loc, err := j.tools[f.Command[0]].resolve()
+	return loc.Path, err
 }
 
 func (j *formatJob) run(ctx context.Context) {
@@ -303,9 +312,11 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 		return nil, err
 	}
 	path := filepath.Join(j.root, j.name)
-	exe, err := j.executable(f)
+	tool := j.tools[f.Command[0]]
+	exe, err := tool.authorized()
 	if err != nil {
-		return nil, fmt.Errorf("Install %s to format this file", f.Name)
+		j.pending = &tool
+		return nil, err
 	}
 	args := slices.Clone(f.Command[1:])
 	start, end := 0, len(text)

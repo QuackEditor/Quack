@@ -38,6 +38,7 @@ func TestBackgroundRestart(t *testing.T) {
 		}
 		p.address = address
 		p.worker = extbridge.Background{Directory: root, Entry: "worker.ts", StatusFile: path, StatusBar: items}
+		p.tool = testTool(t, "cat")
 		go p.run(root, []string{"cat"})
 		return p
 	}

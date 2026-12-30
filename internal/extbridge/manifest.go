@@ -90,6 +90,7 @@ type Permissions struct {
 
 	Targets        map[string][]string `json:"targets,omitempty"`
 	Formatters     []Formatter         `json:"formatters,omitempty"`
+	Executables    []string            `json:"executables,omitempty"`
 	Programs       map[string][]string `json:"programs,omitempty"`       // with their arguments
 	CustomPrograms map[string]string   `json:"customPrograms,omitempty"` // titles, the user types the command
 	Accounts       map[string]Account  `json:"accounts,omitempty"`
@@ -218,6 +219,8 @@ func (m *Manifest) validate(installed bool) error {
 		return fmt.Errorf("version: %q must look like \"1.0.0\"", m.Version)
 	case !Supports(m.API):
 		return fmt.Errorf("api: this version of Quack supports API 1 through %d, not %d", API, m.API)
+	case len(m.Permissions.Executables) > 0 && m.API < 15:
+		return errors.New("permissions.executables requires API 15")
 	case (len(m.WebViews) > 0 || len(m.Permissions.Processes) > 0) && (m.API < 7 || m.Main == "" || len(m.WebViews) == 0):
 		return errors.New("webviews and interactive processes require API 7, a main file and a WebView")
 	case len(m.WebViews) > 20 || len(m.Permissions.Processes) > maxPrograms:
@@ -400,6 +403,7 @@ func (v Account) validate() error {
 // Digest changes when the extension asks for something else, so that an
 // earlier approval no longer counts.
 func (p Permissions) Digest() string {
+	p.Executables = slices.Sorted(slices.Values(p.Executables))
 	p.Hosts = slices.Clone(p.Hosts)
 	slices.Sort(p.Hosts)
 	p.Commands = slices.Clone(p.Commands)

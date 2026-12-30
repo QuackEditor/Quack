@@ -4,12 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 
@@ -19,6 +17,7 @@ import (
 // A WebView owns either a child or a connection to a background worker.
 // Only worker goroutines may wait on the process or pipes.
 type webProcess struct {
+	tool     toolRequest
 	address  string
 	attached chan struct{}
 	worker   extbridge.Background
@@ -46,21 +45,12 @@ func (p *webProcess) run(root string, args []string) {
 }
 
 func (p *webProcess) work(root string, args []string) error {
-	name := filepath.FromSlash(args[0])
-	if filepath.Base(name) != name {
-		name = filepath.Join(root, name)
-	}
-	path, err := extensionProgramPath(name)
-	if errors.Is(err, exec.ErrNotFound) && filepath.Base(name) == name {
-		// Desktop launchers often omit the per-user executable directory.
-		if home, e := os.UserHomeDir(); e == nil && filepath.IsAbs(home) {
-			path, err = exec.LookPath(filepath.Join(home, ".local", "bin", name))
-		}
-	}
+	path, err := p.tool.authorized()
 	if err != nil {
-		return fmt.Errorf("Could not find %s on PATH", args[0])
+		return err
 	}
 	if p.address != "" {
+		p.worker.Target = p.tool.approved.Target
 		p.worker.Command = append([]string{path}, args[1:]...)
 		return p.background(root, p.worker)
 	}

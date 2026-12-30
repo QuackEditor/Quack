@@ -66,7 +66,7 @@ func TestSettingsGroups(t *testing.T) {
 			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, firstWordWrap: editorSettings,
 			indentGuides: editorSettings, inlineHints: editorSettings, smoothCaretBlink: editorSettings, hideFindOnBlur: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
-			openedFilesSetting: projectSettings, wholeProjectSetting: projectSettings,
+			toolSetting: projectSettings, openedFilesSetting: projectSettings, wholeProjectSetting: projectSettings,
 			loadFolderSetting: extensionsSettings, enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
 		} {
 			if got, ok := seen[id]; !ok || got != want {

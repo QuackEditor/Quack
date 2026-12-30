@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 func TestStatusServerProcess(t *testing.T) {
@@ -40,7 +41,7 @@ func TestServerLifecycle(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a shell launcher")
 	}
-	dir := t.TempDir()
+	dir, root := t.TempDir(), t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("QUACK_STATUS_EXE", os.Args[0])
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
@@ -51,13 +52,14 @@ func TestServerLifecycle(t *testing.T) {
 	go func() {
 		defer reply.Close()
 		defer input.Close()
-		p := project{root: dir}
+		p := project{root: root}
 		p.serve(input, reply, 500*time.Millisecond)
 	}()
 	enc, dec := json.NewEncoder(send), json.NewDecoder(output)
 	request := func() {
 		t.Helper()
-		if err := enc.Encode(lspbridge.Request{Action: lspbridge.Diagnostics, Name: "demo.py", WatchServer: true}); err != nil {
+		approved, _ := (toolpath.Lookup{}).Resolve(root, "pyright-langserver")
+		if err := enc.Encode(lspbridge.Request{Approved: approved, Action: lspbridge.Diagnostics, Name: "demo.py", WatchServer: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

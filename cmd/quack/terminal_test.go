@@ -880,3 +880,204 @@ func TestTerminalFirstLayout(t *testing.T) {
 		t.Fatal(next)
 	}
 }
+
+func TestTerminalSelectionEdgeScroll(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{send: make(chan tb.Request, 16)}
+	a.newTerminal("", false, false)
+	a.drawProblems()
+	p := a.term.current.active
+	p.history, p.row = 500, 250
+	s := a.termScroll(p)
+	x := p.area.x + 20
+	a.mouse(event{kind: evDown, button: 1, x: x, y: s.top() + a.lh})
+	anchor := p.anchor
+	now := time.Now()
+	for _, dir := range []int{-1, 1} {
+		edge := s.top()
+		if dir > 0 {
+			edge += s.height - 1
+		}
+		y := edge + dir*100
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		start := s.offset()
+		a.animateScroll(now)
+		now = now.Add(50 * time.Millisecond)
+		a.animateScroll(now)
+		if !a.scrolling() || s.offset() != start+dir*selectionScrollCap/20 || p.anchor != anchor || p.head.y != (edge-p.gridOrigin(s))/a.lh {
+			t.Fatalf("direction %d: offset %d -> %d, selection %v to %v, edge row %d", dir, start, s.offset(), p.anchor, p.head, (edge-p.gridOrigin(s))/a.lh)
+		}
+	}
+	a.mouse(event{kind: evUp, button: 1, x: x, y: a.my})
+	if a.scrolling() || p.head.y != (s.top()+s.height-1-p.gridOrigin(s))/a.lh {
+		t.Fatal("release changed selection or kept scrolling")
+	}
+}
+
+func TestTerminalSelectionAfterWidening(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	a.palette = &palette{selection: 0x484d53}
+	p := &termPane{area: box{200, 200, 800, 200}, rows: 4, cols: 40, lines: make([][]tb.Run, tb.Overscan+4)}
+	p.anchor, p.head = termPoint{2, 0}, termPoint{9, 3}
+	p.lines[tb.Overscan] = []tb.Run{{Width: 18, BG: 0x123457}}
+	p.lines[tb.Overscan+1] = []tb.Run{{Width: 23}}
+	// The third row is blank and the last row ends inside a colored run.
+	p.lines[tb.Overscan+3] = []tb.Run{{Width: 40, BG: 0x123457}}
+	a.list = nil
+	a.drawTerminalPane(p)
+	for row, span := range [][2]int{{2, 40}, {0, 40}, {0, 40}, {0, 9}} {
+		for col := range p.cols {
+			x, y := a.px(p.area.x+7+col*a.cw+a.cw/2), a.px(p.area.y+row*a.lh+a.lh/2)
+			var color ink
+			for _, q := range a.list {
+				if x >= int(q.x) && x < int(q.x+q.w) && y >= int(q.y) && y < int(q.y+q.h) {
+					color = q.color
+				}
+			}
+			if (color == a.selection) != (col >= span[0] && col < span[1]) {
+				t.Fatalf("row %d col %d: unexpected fill %x", row, col, color)
+			}
+		}
+	}
+}
+
+func TestTerminalPartialRowAtBottom(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	p := &termPane{area: box{200, 200, 500, 0}, rows: 4, cols: 40, history: 20, row: 5.75,
+		frame: tb.Frame{History: 20, Offset: 15}, lines: make([][]tb.Run, tb.Overscan+6)}
+	for i := range p.lines {
+		p.lines[i] = []tb.Run{{Width: 1, BG: 0x123457}}
+	}
+	for spare := range a.lh {
+		p.area.h = p.rows*a.lh + spare
+		s := a.termScroll(p)
+		if s.limit() != p.history*a.lh {
+			t.Fatalf("spare %d: live grid moved", spare)
+		}
+		a.list = nil
+		a.drawTerminalPane(p)
+		bottom := 0
+		for _, q := range a.list {
+			if q.color == 0x123456 {
+				bottom = max(bottom, int(q.y+q.h))
+			}
+		}
+		if bottom != p.area.y+p.area.h {
+			t.Fatalf("spare %d: painted to %d, want %d", spare, bottom, p.area.y+p.area.h)
+		}
+		if got := a.termSelectionPoint(p, s, p.area.x, bottom).y; got != (bottom-1-p.gridOrigin(s))/a.lh {
+			t.Fatalf("bottom hit row %d", got)
+		}
+	}
+}
+
+func TestTerminalResizeRevealsHistoryPixelByPixel(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.75} {
+		a.scale = dpi
+		for _, back := range []int{0, 10} {
+			p := &termPane{cols: 40, rows: 4, history: 30, row: position(30 - back), requested: back}
+			const bottom = 500
+			marker := 30 - back + 3
+			frame := func(rows int) {
+				f := tb.Frame{Rows: rows, History: 34 - rows, Offset: max(0, back+4-rows), Hidden: true}
+				for i := range rows + 2*tb.Overscan {
+					color := uint32(0x123457)
+					if f.History-f.Offset+i-tb.Overscan == marker {
+						color = 0x456789
+					}
+					f.Lines = append(f.Lines, tb.Line{Y: i, Runs: []tb.Run{{Width: 1, BG: color}}})
+				}
+				p.update(f)
+			}
+			frame(4)
+			// At fractional scale adjacent snapped rows can differ by one
+			// pixel in height. Preserve each boundary throughout the drag.
+			wantY := a.px(bottom) + a.px(back*a.lh) - a.px((back+1)*a.lh)
+			check := func() {
+				a.list = nil
+				a.anchorPanel(box{200, p.area.y - 57, 500, 28})
+				clipTop := a.drawY(p.area.y)
+				a.drawTerminalPane(p)
+				top, base := a.px(bottom), 0
+				for _, q := range a.list {
+					if q.color == 0x123456 {
+						top = min(top, int(q.y))
+					}
+					if q.color == 0x456788 {
+						base = int(q.y + q.h)
+						if int(q.y) != wantY {
+							t.Fatalf("scale %v height %d: row moved to %d, want %d", dpi, p.area.h, q.y, wantY)
+						}
+					}
+				}
+				if top != clipTop || base != a.px(bottom) {
+					t.Fatalf("back %d height %d frame %d: painted %d..%d, want %d..%d", back, p.area.h, p.frame.Rows, top, base, clipTop, a.px(bottom))
+				}
+				if got := a.termSelectionPoint(p, a.termScroll(p), 207, bottom-1); got.y != marker {
+					t.Fatalf("bottom hit %v want row %d", got, marker)
+				}
+			}
+			for i := 0; i <= 2*a.lh; i++ {
+				h := 4*a.lh + min(i, 2*a.lh-i)
+				p.area = box{200, bottom - h, 500, h}
+				p.rows = h / a.lh
+				check()
+				if p.rows != p.frame.Rows {
+					frame(p.rows)
+					check()
+				}
+			}
+		}
+	}
+}
+
+func TestTerminalResizeAtHistoryTop(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	for _, dpi := range []scale{1, 1.25, 1.5, 1.75} {
+		a.scale = dpi
+		p := &termPane{cols: 40, rows: 4, history: 30, requested: 30}
+		frame := func() {
+			f := tb.Frame{Rows: p.rows, History: 34 - p.rows, Offset: 34 - p.rows, Hidden: true}
+			for row := range 4 {
+				f.Lines = append(f.Lines, tb.Line{Y: tb.Overscan + row, Runs: []tb.Run{{Width: 1, BG: uint32(0x123457 + row)}}})
+			}
+			p.update(f)
+		}
+		frame()
+		check := func() {
+			a.list = nil
+			a.anchorPanel(box{200, p.area.y - 57, 500, 28})
+			header := a.drawY(p.area.y - 57)
+			a.drawTerminalPane(p)
+			seen := 0
+			for _, q := range a.list {
+				row := int(q.color) - 0x123456
+				if row < 0 || row >= 4 {
+					continue
+				}
+				if got, want := int(q.y)-header, a.px(57+row*a.lh); got != want {
+					t.Fatalf("scale %v height %d row %d: offset %d want %d", dpi, p.area.h, row, got, want)
+				}
+				seen++
+			}
+			if seen != 4 || p.row != 0 {
+				t.Fatalf("lost history top: %d rows at %v", seen, p.row)
+			}
+		}
+		for i := 0; i <= 4*a.lh; i++ {
+			h := 4*a.lh + min(i, 4*a.lh-i)
+			p.area = box{200, 500 - h, 500, h}
+			p.rows = h / a.lh
+			check()
+			if p.rows != p.frame.Rows {
+				frame()
+				check()
+			}
+		}
+	}
+}

@@ -51,7 +51,7 @@ type termPane struct {
 	running, shown                bool
 	cols, rows, serial, requested int
 	row                           position
-	history                       int
+	history, historyRows          int
 	frame                         tb.Frame
 	lines                         [][]tb.Run
 	failure                       string
@@ -487,6 +487,12 @@ func (p *termPane) update(f tb.Frame) {
 		// have continued scrolling since the helper received the request.
 		oldBase := p.history - p.requested
 		p.row += position(f.History - f.Offset - oldBase)
+		// Scrollback frames preserve the top line. Keep the bottom line
+		// fixed on height changes, just as the live grid does automatically.
+		if p.requested > 0 && p.historyRows > 0 && p.row > 0 {
+			p.row += position(p.historyRows - f.Rows)
+		}
+		p.historyRows = f.Rows
 		p.row = max(0, min(p.row, position(f.History)))
 		p.history = f.History
 		p.requested = f.Offset

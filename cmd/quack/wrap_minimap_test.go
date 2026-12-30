@@ -47,6 +47,46 @@ func TestWrappedMinimapSpacing(t *testing.T) {
 	}
 }
 
+func TestWrappedMinimapSidebarDrag(t *testing.T) {
+	a := wrappedMapApp("notes.md", strings.Repeat(strings.Repeat("word ", 80)+"\n", 200))
+	a.w = 1300
+	d := a.doc()
+	a.changes.name, a.changes.snapshot = a.activeName(), d.root
+	a.changes.hunks = []gitHunk{{line: 50, added: 1}}
+	waitWrappedMap(t, a)
+	m := &a.minimap
+	original, rows := m.have, m.rows
+	s := a.editorList()
+	*s.pos = position(rows.view(50)) + 2.25
+	a.editorList()
+	y := a.h / 2
+	a.mouse(event{kind: evDown, x: a.Width, y: y, button: 1})
+	// Drag past the minimap collapse threshold and back, then reverse again.
+	for _, width := range []int{380, a.maxSidebarWidth(), 260, 600, 350} {
+		old := d.wrap
+		anchor := old.segment(int(old.pos), 0).from
+		a.mouse(event{kind: evMouse, x: (width + a.Width) / 2, y: y})
+		a.mouse(event{kind: evMouse, x: width, y: y})
+		if a.Width != width || d.wrap != old {
+			t.Fatal("motion missed the divider or reflowed an intermediate width", width)
+		}
+		a.pollMinimap(time.Now())
+		s = a.editorList()
+		top := d.wrap.segment(int(*s.pos), 0)
+		if d.wrap.rules[0].cols == old.rules[0].cols || !top.contains(anchor, false) || *s.pos-position(int(*s.pos)) != .25 {
+			t.Fatal("lost live reflow or scroll anchor", width, top)
+		}
+		if !a.mapReady() || m.want != original || m.rows != rows || m.result != nil || !m.due.IsZero() {
+			t.Fatal("rebuilt or discarded the minimap while dragging", width)
+		}
+	}
+	a.mouse(event{kind: evUp, x: a.Width, y: y, button: 1})
+	waitWrappedMap(t, a)
+	if m.have.wrap != d.wrap || m.rows == rows || m.rows != d.wrap.index.rows {
+		t.Fatal("final minimap and editor widths differ")
+	}
+}
+
 func TestWrappedMinimapStableTrack(t *testing.T) {
 	// The long paragraph sits beyond the editor's initial measured range.
 	a := wrappedMapApp("example.txt", strings.Repeat("short\n", 70)+strings.Repeat("word ", 960)+"\n"+strings.Repeat("short\n", 54))

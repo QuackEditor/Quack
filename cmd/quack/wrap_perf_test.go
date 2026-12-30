@@ -8,6 +8,27 @@ import (
 	"time"
 )
 
+func BenchmarkWrapSidebarResize(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		words int
+	}{
+		{"short", 8}, {"paragraph", 130}, {"long", 1080},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			line := strings.Repeat("word ", tc.words) + "\n"
+			a := wrappedMapApp("notes.md", strings.Repeat(line, 500))
+			a.w, a.h, a.doc().row = 1580, 1000, 220
+			a.editorList()
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				a.resizeSidebar(200 + abs(24-i%48)*a.cw)
+				a.editorList()
+			}
+		})
+	}
+}
+
 // Run against the same disposable project as TestGPU. Its horizontal
 // scrolling assertion deliberately stays in the unwrapped test.
 func TestWrapPerformance(t *testing.T) {
@@ -31,7 +52,7 @@ func TestWrapPerformance(t *testing.T) {
 	defer a.git.stop()
 	a.render()
 	a.prefs.WordWrap = wrapOn
-	a.Width = a.w - 520
+	a.resizeSidebar(a.w - 520)
 	a.bindEditor()
 	pump := func() {
 		for {
@@ -44,6 +65,9 @@ func TestWrapPerformance(t *testing.T) {
 		pump()
 		start := time.Now()
 		a.openMode(name, false)
+		// Measure the first layout even if the minimap is still pending.
+		// Replaying the previous tab would skip drawing this document.
+		a.hold.end = 0
 		a.render()
 		first := time.Since(start)
 		d := a.doc()
@@ -147,9 +171,13 @@ func TestWrapPerformance(t *testing.T) {
 	if c.field.at == 0 || c.field.at > len(text)-4 || c.problem != "" {
 		t.Fatal("merge movement", c.field.at, c.problem)
 	}
+	// Moving the caret alone doesn't schedule a draft write.
+	if !c.save() {
+		t.Fatal(c.problem)
+	}
 	saved, err := loadSyncRecord(c.record.Root)
 	must(t, err)
-	if saved.Conflict.Cursor != c.field.at || string(saved.Conflict.Result.Data) != text {
+	if saved == nil || saved.Conflict == nil || saved.Conflict.Cursor != c.field.at || string(saved.Conflict.Result.Data) != text {
 		t.Fatal("merge recovery")
 	}
 	a.mergeEvent(event{kind: evKey, key: "Z", alt: true})

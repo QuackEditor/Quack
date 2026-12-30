@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"sort"
 	"unicode"
 	"unicode/utf8"
@@ -94,9 +95,9 @@ func (r wrapRules) cut(b []byte, indent int) int {
 	return i
 }
 
-// Indexed ASCII without tabs has a byte per cell. On a giant line, looking
-// back from each candidate edge avoids decoding every character between
-// checkpoints. An indented row still needs cut's leading whitespace rule.
+// ASCII without tabs has a byte per cell. Look back from the candidate
+// edge instead of decoding every character on the way there. An indented
+// row still needs cut's leading whitespace rule.
 func (r wrapRules) asciiCut(b []byte, indent int) int {
 	n := max(1, r.cols-indent)
 	if n >= len(b) {
@@ -141,13 +142,17 @@ func (l *wrapBreaks) advance(t *tree, left int) {
 		return
 	}
 	stop := min(l.length, l.through+wrapChunk)
-	ascii := l.stride > 1 && !t.widths.mayHaveUnicode && t.stats().tabs == 0
+	ascii := !t.widths.mayHaveUnicode && t.stats().tabs == 0
 	lookahead := (l.rules.cols + 1) * maxEmojiBytes
 	if ascii {
 		lookahead = l.rules.cols + 1
 	}
 	end := min(l.length, stop+lookahead)
 	b := t.read(left+l.through, left+end)
+	if !ascii && l.stride == 1 {
+		// An ordinary line can use byte columns even in a mixed file.
+		ascii = asciiOnly(b) && bytes.IndexByte(b, '\t') < 0
+	}
 	for l.through < stop {
 		if len(b) == 0 {
 			// The start of the line moved down on disk, past what is left.
@@ -170,7 +175,11 @@ func (l *wrapBreaks) advance(t *tree, left int) {
 	l.block = -1
 }
 func measureWrap(t *tree, left, end int, r wrapRules) *wrapBreaks {
-	if left >= end || t.prefix(end).cells(r.tab)-t.prefix(left).cells(r.tab) <= r.cols {
+	width := end - left
+	if width > 0 && !t.byteColumns(r.tab) {
+		width = t.prefix(end).cells(r.tab) - t.prefix(left).cells(r.tab)
+	}
+	if width <= r.cols {
 		return nil
 	}
 	l := &wrapBreaks{rules: r, length: end - left, stride: 1, block: -1}

@@ -96,6 +96,31 @@ func TestWrapCodeAndResize(t *testing.T) {
 		t.Fatal("reset")
 	}
 }
+
+func TestWrapViewportMeasuresVisualRows(t *testing.T) {
+	line := strings.Repeat("word ", 1000) + "\n"
+	a := wrapApp("notes.md", strings.Repeat(line, 100), 80)
+	d := a.doc()
+	d.row = 50
+	a.editorList()
+	for _, width := range []int{380, 200, 320} {
+		a.resizeSidebar(width)
+		s := a.editorList()
+		w := d.wrap
+		// Each paragraph is taller than two pages, so the current and
+		// previous ones suffice even with a page of overscan on both sides.
+		if len(w.measured) != 1 || w.measured[0] != (wrapRange{49, 51}) {
+			t.Fatal("measured offscreen paragraphs", w.measured)
+		}
+		for row := int(*s.pos) - s.pageRows(); row < int(*s.pos)+2*s.pageRows(); row++ {
+			seg := w.segment(row, 0)
+			if !seg.valid || seg.to-seg.from > w.rules[0].cols+1 {
+				t.Fatal("incomplete viewport", row, seg)
+			}
+		}
+	}
+}
+
 func TestWrapWaitAndCancel(t *testing.T) {
 	a := wrapApp("a.txt", strings.Repeat("x ", 300000), 29)
 	d := a.doc()

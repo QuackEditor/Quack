@@ -12,15 +12,21 @@ func (t *emulator) Resize(w, h int) error {
 		defer func() { b.idle <- struct{}{} }()
 	case <-t.Done():
 	}
-	if w < width && !t.alt {
-		t.rememberClipped(w, width, old)
-	}
-	if w > width && !t.alt {
-		b.deferSize = h != old
-		err := t.widen(w)
-		b.deferSize = false
-		if err != nil || h == old {
-			return err
+	if w != width && !t.alt {
+		snap := t.Snapshot()
+		s := &snap.Main
+		if w >= 2 && s.AutoWrap && s.TopMargin == 0 && s.BottomMargin == old-1 && snap.ViewInts[te.VIMouseMode] == te.MMNone {
+			return t.reflow(snap, w, h)
+		}
+		if w < width {
+			t.rememberClipped(w, s.Lines)
+		} else {
+			b.deferSize = h != old
+			err := t.widen(snap, w)
+			b.deferSize = false
+			if err != nil || h == old {
+				return err
+			}
 		}
 	}
 	return t.resizeGrid(w, h, old)
@@ -29,29 +35,18 @@ func (t *emulator) Resize(w, h int) error {
 // termemu truncates the active screen on a width reduction. Keep at most
 // one original styled line per affected row, independent of scrollback.
 // RegionChanged invalidates it on any write, erase or scroll.
-func (t *emulator) rememberClipped(w, width, height int) {
-	t.View(func(v te.LockedView) {
-		for y := range height {
-			if y < len(t.clipped) && t.clipped[y].Width != 0 {
-				continue
-			}
-			line := v.StyledLine(0, width, y)
-			end := 0
-			for i, span := range line.Spans {
-				end += span.Width
-				if end <= w {
-					continue
-				}
-				if !blankRow(line.Spans[i:]) {
-					if len(t.clipped) < height {
-						t.clipped = append(t.clipped, make([]te.Line, height-len(t.clipped))...)
-					}
-					t.clipped[y] = line
-				}
-				break
-			}
+func (t *emulator) rememberClipped(w int, lines []te.Line) {
+	for y, line := range lines {
+		if y < len(t.clipped) && t.clipped[y].Width != 0 {
+			continue
 		}
-	})
+		if rowOverflows(line, w) {
+			if len(t.clipped) < len(lines) {
+				t.clipped = append(t.clipped, make([]te.Line, len(lines)-len(t.clipped))...)
+			}
+			t.clipped[y] = line
+		}
+	}
 }
 
 // termemu adds space below the cursor when growing but always removes

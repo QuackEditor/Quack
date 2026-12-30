@@ -5,7 +5,6 @@ import (
 	"encoding/gob"
 	"fmt"
 	"io"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -265,17 +264,17 @@ func TestTerminalLiveWidthRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(before, e.StyledLine(0, 93, 0)) || len(e.clipped) != 0 {
-		t.Fatalf("lost styled text on resize: %q", e.Line(0))
+	if !before.Equivalent(e.StyledLine(0, 93, 0)) || len(e.clipped) != 0 {
+		t.Fatalf("before: %+v after: %+v", before, e.StyledLine(0, 93, 0))
 	}
 }
 
-func TestTerminalEraseWhileNarrow(t *testing.T) {
+func TestTerminalMouseGridEraseWhileNarrow(t *testing.T) {
 	r, w := io.Pipe()
 	defer r.Close()
 	e := newEngine(&memoryPTY{Reader: r}, 40, 6, 100, make(chan struct{}, 1), make(chan string, 1))
 	defer e.Close()
-	io.WriteString(w, "first line with a long tail\r\nsecond line with a long tail\r\nthird line with a long tail")
+	io.WriteString(w, "\x1b[?1000hfirst line with a long tail\r\nsecond line with a long tail\r\nthird line with a long tail")
 	io.WriteString(w, "\r") // A second read confirms the first batch was parsed.
 	if err := e.Resize(10, 6); err != nil {
 		t.Fatal(err)
@@ -291,8 +290,8 @@ func TestTerminalEraseWhileNarrow(t *testing.T) {
 	}
 }
 
-func TestTerminalClippedRowsFollowHeightShrink(t *testing.T) {
-	e, _ := parse(t, 40, 4, 100, "first line\r\nsecond long line\r\nthird long line\r\n$ ")
+func TestTerminalMouseGridClippedRowsFollowHeightShrink(t *testing.T) {
+	e, _ := parse(t, 40, 4, 100, "\x1b[?1000hfirst line\r\nsecond long line\r\nthird long line\r\n$ ")
 	for _, size := range [][2]int{{8, 4}, {8, 3}, {40, 3}} {
 		if err := e.Resize(size[0], size[1]); err != nil {
 			t.Fatal(err)

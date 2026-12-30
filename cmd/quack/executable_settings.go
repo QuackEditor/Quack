@@ -142,11 +142,25 @@ func (a *app) toolScope(id, label string, names []string, project bool) {
 	}
 	cfg := settings[id]
 	again := func() { a.toolScope(id, label, names, project) }
+	edit := func(hint, value string, submit func(string)) {
+		a.askText(hint, value, func(s string) {
+			if s == value {
+				again()
+				return
+			}
+			submit(s)
+		})
+		a.picker.allowEmpty = true
+		a.picker.cancel = again
+	}
 	list := []menuAction{choice(iconBack, "All executables", a.toolMenu), choice(iconRight, "Edit · "+other, func() { a.toolScope(id, label, names, !project) })}
 	paths := strings.Join(cfg.Paths, string(os.PathListSeparator))
 	list = append(list, choice(iconFolderOpen, "Search paths · "+firstText(paths, "Default"), func() {
-		a.askText("Absolute folders separated by "+string(os.PathListSeparator), paths, func(s string) {
-			dirs := filepath.SplitList(s)
+		edit("Absolute folders separated by "+string(os.PathListSeparator), paths, func(s string) {
+			var dirs []string
+			if s != "" {
+				dirs = filepath.SplitList(s)
+			}
 			for _, d := range dirs {
 				if !filepath.IsAbs(toolpath.Expand(d)) {
 					a.message("Use absolute paths or ~/")
@@ -170,7 +184,7 @@ func (a *app) toolScope(id, label string, names []string, project bool) {
 			pairs = append(pairs, k+"="+cfg.Env[k])
 		}
 		list = append(list, choice(iconRight, "Environment · "+firstText(strings.Join(pairs, "; "), "Inherited"), func() {
-			a.askText("Environment · NAME=value; NAME=value", strings.Join(pairs, "; "), func(s string) {
+			edit("Environment · NAME=value; NAME=value", strings.Join(pairs, "; "), func(s string) {
 				env := map[string]string{}
 				if s != "" {
 					for _, pair := range strings.Split(s, ";") {
@@ -220,14 +234,16 @@ func (a *app) toolScope(id, label string, names []string, project bool) {
 					}
 					a.askMenu(choice(iconKey, scope+" · "+name, nil), choice(iconBack, "Back", again),
 						choice(iconFolderOpen, "Browse…", func() { a.browseTool("", set, again) }),
-						choice(iconRight, "Enter path…", func() { a.askText("Executable", firstText(lookup.Override, loc.Path), set); a.picker.cancel = again }),
+						choice(iconRight, "Enter path…", func() { edit("Executable", firstText(lookup.Override, loc.Path), set) }),
 						choice(iconClose, "Reset to automatic", func() { set("") }),
 						choice(iconRight, "Current project · "+path, again))
+					a.picker.cancel = again
 				}
 			}, again)
 		}))
 	}
 	a.syncMenu(choice(iconKey, label+" · "+scope, nil), list...)
+	a.picker.cancel = a.toolMenu
 }
 
 // Read only the directory the user opens, including symlinks and hidden folders.

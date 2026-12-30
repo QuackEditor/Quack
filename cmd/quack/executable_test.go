@@ -75,9 +75,14 @@ func TestExecutableSettings(t *testing.T) {
 	a.toggleSettings()
 	a.showSettings(projectSettings)
 	a.changeSetting(toolSetting)
-	submit := func(value string) { t.Helper(); a.picker.field.set(value); a.finishCommands(true) }
+	submit := func(value string) { t.Helper(); a.picker.field.set(value); press(a, "Return", 0) }
 	wait := func() { t.Helper(); waitExtensions(t, a, "path menu", func() bool { return a.picker != nil }) }
 	pickMenu(t, a, "Search paths for extensions")
+	pickMenu(t, a, "Search paths ·")
+	submit("")
+	if a.picker == nil || a.picker.submit != nil || a.settings == nil {
+		t.Fatal("empty Enter did not return to search paths")
+	}
 	pickMenu(t, a, "Search paths ·")
 	submit("~/.orz/bin")
 	prefs, err := loadPreferences()
@@ -85,7 +90,20 @@ func TestExecutableSettings(t *testing.T) {
 	if prefs.ToolPaths == nil || (*prefs.ToolPaths)[""].Paths[0] != "~/.orz/bin" {
 		t.Fatal(prefs.ToolPaths)
 	}
-	pickMenu(t, a, "All executables")
+	pickMenu(t, a, "Search paths ·")
+	a.picker.field.set("discard")
+	press(a, "Escape", 0)
+	if a.settings == nil || a.settings.group != projectSettings || a.picker == nil || a.picker.submit != nil {
+		t.Fatal("Escape left executable settings")
+	}
+	pickMenu(t, a, "Search paths · ~/.orz/bin")
+	submit("")
+	prefs, err = loadPreferences()
+	must(t, err)
+	if prefs.ToolPaths != nil && len((*prefs.ToolPaths)[""].Paths) > 0 {
+		t.Fatal("empty Enter retained search paths")
+	}
+	press(a, "Escape", 0)
 	pickMenu(t, a, "Pond Server")
 	pickMenu(t, a, "Edit · This project")
 	pickMenu(t, a, "Environment")
@@ -102,7 +120,8 @@ func TestExecutableSettings(t *testing.T) {
 	}
 	pickMenu(t, a, "pondls ·")
 	wait()
-	pickMenu(t, a, "Reset to automatic")
+	pickMenu(t, a, "Enter path")
+	submit("")
 	if a.lookup("test.pond", "test.pond/ls", "pondls").Override != "" {
 		t.Fatal("did not reset")
 	}

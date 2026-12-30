@@ -139,3 +139,18 @@ func TestTerminalScrollbarRelease(t *testing.T) {
 		t.Fatal("scrollbar kept capturing tab clicks", a.drag)
 	}
 }
+
+func TestTerminalLeaveTabHover(t *testing.T) {
+	a := problemsApp(t)
+	p := &termPane{cols: 70, rows: 6}
+	tab := &termTab{panes: []*termPane{p}, active: p}
+	a.term = &terminalPanel{visible: true, current: tab, tabs: []*termTab{tab}}
+	bar := a.terminalBar()
+	p.area = box{bar.x, bar.y + bar.h + 1, bar.w, 100}
+	a.mx, a.my = bar.x+90, bar.y+10
+	a.paint = false
+	a.mouse(event{kind: evMouse, x: a.mx, y: p.area.y + 10})
+	if !a.paint {
+		t.Fatal("hover remained after moving into terminal text")
+	}
+}

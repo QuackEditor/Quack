@@ -41,10 +41,13 @@ func (a *app) startLayout() startLayout {
 	room := height - 2*margin
 	var l startLayout
 
-	// Keep the duck and all three actions in the smallest window. Add the
-	// project details, then the tip, only when each fits in full.
+	// A tall bottom panel can leave room for just the duck.
 	head := projectDuckSize + 12
 	rows := len(startActions) * actionRow
+	if head+rows > room {
+		l.duck = box{x - projectDuckSize/2, top + (height-projectDuckSize)/2, projectDuckSize, projectDuckSize}
+		return l
+	}
 	if a.root != "" && head+nameHeight+rows <= room {
 		l.showName = true
 		head += nameHeight
@@ -95,6 +98,9 @@ func (a *app) drawStart() {
 	l := a.startLayout()
 	x, y := l.duck.x+l.duck.w/2, l.duck.y+l.duck.h
 	a.logo(iconProjectDuck, x, y-l.duck.h/2)
+	if l.actions[0].h == 0 {
+		return
+	}
 	if l.showName {
 		name := a.fitName(&a.heading, filepath.Base(a.root), a.w-a.Width-40)
 		a.label(&a.heading, x-a.width(&a.heading, name)/2, y+30, name, a.fg)

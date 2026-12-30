@@ -242,14 +242,13 @@ func (a *app) highlightSidebarHandle(center, top, bottom int) {
 // Highlight a resize handle above everything in the window except popups.
 // Draw this after the parts that a loading file keeps from the last frame.
 func (a *app) drawHandles() {
-	corner := a.drag == "corner" || a.drag == "" && a.onSplitCorner(a.mx, a.my) && !a.popupOpen() && !a.confirming()
-	if b := a.graphBar(); b.h > 0 && (corner || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
+	if b := a.graphBar(); b.h > 0 && (a.corner.graph || a.drag == "graphSplit" || a.overSidebar(a.graphHandle())) {
 		a.highlightPanelHandle(b)
 	}
-	if b := a.problemsPanel(); b.h > 0 && (a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
+	if b := a.problemsPanel(); b.h > 0 && (a.corner.bottom || a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
 		a.highlightPanelHandle(b)
 	}
-	if corner || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
+	if a.corner.active() && !a.corner.right || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		a.highlightSidebarHandle(a.drawX(a.Width)-1, a.searchRow().y, a.contentBottom())
 	}
 }

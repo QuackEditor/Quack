@@ -7,6 +7,97 @@ const splitGrab = 3
 // Drag the sidebar's right edge to resize it.
 func (a *app) onSplit(x int) bool { return a.Width > 0 && abs(x-a.Width) <= splitGrab }
 
+// Keep the edges chosen at mouse-down even when the pointer crosses another
+// divider. The offsets prevent a jump when grabbing just beside the lines.
+type splitCorner struct {
+	right, graph, bottom bool
+	dx, dy               int
+}
+
+func (c splitCorner) active() bool { return c.graph || c.bottom }
+
+func (a *app) splitCornerAt(x, y int) splitCorner {
+	edge := a.Width
+	right := a.web.width > 0 && abs(x-a.w) <= splitGrab
+	if right {
+		edge = a.w
+	} else if !a.onSplit(x) {
+		return splitCorner{}
+	}
+	c := splitCorner{right: right, dx: x - edge}
+	if b := a.problemsPanel(); b.h > 0 && abs(y-b.y) <= 2*splitGrab {
+		c.bottom, c.dy = true, y-b.y
+	}
+	// At a four-way junction both horizontal edges follow the pointer.
+	// Otherwise choose the nearer edge when the grab areas overlap.
+	if !right {
+		if g := a.graphBar(); g.h > 0 && abs(y-g.y) <= 2*splitGrab && (!c.bottom || abs(y-g.y) < abs(c.dy) || y-g.y == c.dy) {
+			c.bottom = c.bottom && y-g.y == c.dy
+			c.graph, c.dy = true, y-g.y
+		}
+	}
+	return c
+}
+
+func (a *app) cornerMouse(e event) bool {
+	if a.drag != "corner" {
+		if a.drag != "" || a.popupOrDialog() || e.kind != evMouse && (e.kind != evDown || e.button != 1) {
+			return false
+		}
+		a.corner = a.splitCornerAt(e.x, e.y)
+		if !a.corner.active() {
+			return false
+		}
+		a.web.leave()
+	}
+	c := a.corner
+	a.paint = true
+	if a.win != nil {
+		a.win.pointer(cursorMove)
+	}
+	switch e.kind {
+	case evDown:
+		a.stopScroll()
+		if e.clicks != 2 {
+			a.drag = "corner"
+			break
+		}
+		if c.right {
+			a.web.requested = 0
+		} else {
+			a.SidebarShare = defaultSidebarShare
+			a.fitSidebar()
+		}
+		if c.graph {
+			a.GraphShare = defaultGraphShare
+		}
+		if c.bottom {
+			a.ProblemsShare = defaultProblemsShare
+		}
+		a.corner = splitCorner{}
+	case evMouse:
+		if a.drag == "corner" {
+			x, height := e.x-c.dx, a.contentBottom()-e.y+c.dy
+			if c.right {
+				a.web.requested = max(230, a.windowWidth()-x)
+			} else {
+				a.resizeSidebar(x)
+			}
+			if c.graph {
+				a.resizeGraphPanel(height)
+			}
+			if c.bottom {
+				a.resizeProblems(height)
+			}
+		}
+	case evUp:
+		if e.button == 1 {
+			a.drag, a.corner = "", splitCorner{}
+		}
+	}
+	return true
+}
+
 type selectionUnit uint8
 
 const (
@@ -313,6 +404,9 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	if a.drag != "corner" && a.corner.active() {
+		a.corner, a.paint = splitCorner{}, true
+	}
 	if a.web.resizeHover {
 		a.web.resizeHover, a.paint = false, true
 	}
@@ -514,7 +608,7 @@ func (a *app) mouse(e event) {
 		a.dialogAction(dismissPanel)
 		return
 	}
-	if (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
+	if a.cornerMouse(e) || (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
 		a.status.copied = false
 		return
 	}
@@ -580,7 +674,7 @@ func (a *app) mouse(e event) {
 	}
 	if e.kind == evUp {
 		// The edge can stop short of the pointer. Clear its highlight.
-		a.paint = a.paint || a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit" || a.drag == "mergeSplit"
+		a.paint = a.paint || a.drag == "split" || a.drag == "problemSplit" || a.drag == "mergeSplit"
 		a.drag = ""
 		if e.button == 1 && a.pressed != noButton {
 			a.releaseButton(x, y)
@@ -606,8 +700,6 @@ func (a *app) mouse(e event) {
 			}
 		case a.drag == "" && e.resizeCursor != 0:
 			icon = e.resizeCursor
-		case a.drag == "corner" || a.drag == "" && a.onSplitCorner(x, y):
-			icon = cursorMove
 		case a.drag == "split" || a.onSplit(x):
 			icon = cursorWE
 		case a.drag == "" && a.overProblemsButton(x, y):
@@ -672,9 +764,6 @@ func (a *app) mouse(e event) {
 		switch a.drag {
 		case "split":
 			a.resizeSidebar(x)
-		case "corner":
-			a.resizeSidebar(x)
-			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "problemSplit":
@@ -691,7 +780,7 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
-				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) || a.onSplitCorner(x, y) != a.onSplitCorner(wasX, wasY) ||
+				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) ||
 					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true
@@ -742,15 +831,6 @@ func (a *app) mouse(e event) {
 		} else {
 			a.dialogAction(dismissPanel)
 		}
-	}
-	if e.button == 1 && a.onSplitCorner(x, y) {
-		if doubleClick {
-			a.SidebarShare, a.GraphShare = defaultSidebarShare, defaultGraphShare
-			a.fitSidebar()
-		} else {
-			a.drag, a.grab = "corner", y-a.graphBar().y
-		}
-		return
 	}
 	if a.onSplit(x) {
 		if doubleClick {

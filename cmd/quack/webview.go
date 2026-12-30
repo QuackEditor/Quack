@@ -149,7 +149,7 @@ func (a *app) closeWeb(p *webPane) {
 		if shown != p {
 			continue
 		}
-		if (a.drag == "web" && v.focus == slot) || (a.drag == "webResize" && slot == webSide) {
+		if (a.drag == "web" && v.focus == slot) || (slot == webSide && (a.drag == "webResize" || a.drag == "corner" && a.corner.right)) {
 			a.drag = ""
 		}
 		if v.focus == slot && a.focus == "web" {
@@ -432,7 +432,7 @@ func (a *app) layoutWeb() {
 
 func (a *app) drawWebHandle(right int) {
 	top, bottom := a.barHeight(), a.contentBottom()
-	if a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
+	if a.corner.active() && a.corner.right || a.drag == "webResize" || a.web.resizeHover && !a.popupOrDialog() {
 		a.highlightSidebarHandle(a.drawX(right)-1, top, bottom)
 		return
 	}

@@ -630,7 +630,7 @@ func TestSplitCorner(t *testing.T) {
 	clickBranch(a)
 	waitGraph(t, a)
 	x, y := a.Width, a.graphBar().y
-	if !a.onSplitCorner(x, y) || a.onSplitCorner(x, y-40) || a.onSplitCorner(x-20, y) {
+	if !a.splitCornerAt(x, y).graph || a.splitCornerAt(x, y-40).active() || a.splitCornerAt(x-20, y).active() {
 		t.Fatal("wrong corner")
 	}
 	a.mouse(event{kind: evDown, button: 1, x: x, y: y + 1})
@@ -687,5 +687,56 @@ func TestGraphPanelBelowExtensionView(t *testing.T) {
 	clickAt(a, b.x+b.w/2, b.y+b.h/2)
 	if a.viewShown() || !a.graphPanelOpen() {
 		t.Fatal("closing Tests should restore the tree above the graph")
+	}
+}
+
+func TestSplitCornerBottom(t *testing.T) {
+	for _, right := range []bool{false, true} {
+		a := problemsApp(t)
+		a.win = &window{}
+		a.w, a.EmptyRightSidebar = 1400, true
+		a.layoutSidebars()
+		a.showOutputPanel(true)
+		x, y := a.Width, a.problemsPanel().y
+		if right {
+			x = a.w
+		}
+		a.mouse(event{kind: evMouse, x: x + 2, y: y + 1})
+		if a.win.cursor != cursorMove || !a.corner.bottom || a.corner.right != right {
+			t.Fatalf("right=%t: wrong corner %+v, cursor %v", right, a.corner, a.win.cursor)
+		}
+		a.mouse(event{kind: evDown, button: 1, x: x + 2, y: y + 1})
+		a.mouse(event{kind: evMouse, x: x + 32, y: y - 19})
+		a.w = a.windowWidth()
+		a.layoutSidebars()
+		got := a.Width
+		if right {
+			got = a.w
+		}
+		if got != x+30 || a.problemsPanel().y != y-20 || a.win.cursor != cursorMove {
+			t.Fatalf("right=%t: edges moved by %d, %d", right, got-x, a.problemsPanel().y-y)
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x + 32, y: y - 19})
+		if a.drag != "" {
+			t.Fatal("still dragging", a.drag)
+		}
+		a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x + 30, y: y - 20})
+		if a.ProblemsShare != defaultProblemsShare || right && a.web.requested != 0 || !right && a.SidebarShare != defaultSidebarShare {
+			t.Fatal("corner reset did not restore both defaults")
+		}
+	}
+}
+
+func TestSplitCornerAligned(t *testing.T) {
+	a, _ := graphPanelApp(t)
+	clickBranch(a)
+	waitGraph(t, a)
+	a.showProblemsPanel()
+	x, y := a.Width, a.graphBar().y
+	a.resizeProblems(a.contentBottom() - y)
+	a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+	a.mouse(event{kind: evMouse, x: x + 25, y: y - 20})
+	if a.Width != x+25 || a.graphBar().y != y-20 || a.problemsPanel().y != y-20 {
+		t.Fatal("aligned dividers did not move together", a.Width-x, a.graphBar().y-y, a.problemsPanel().y-y)
 	}
 }

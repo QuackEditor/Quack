@@ -100,12 +100,6 @@ func (a *app) graphSearchButton() box {
 	return b
 }
 
-// Where the panel's edge meets the sidebar's, one drag resizes both.
-func (a *app) onSplitCorner(x, y int) bool {
-	b := a.graphBar()
-	return b.h > 0 && a.onSplit(x) && abs(y-b.y) <= 2*splitGrab
-}
-
 // Dragging the panel's top edge resizes it, and so does the rest of its header.
 func (a *app) pressGraphHandle(y int, doubleClick bool) {
 	if doubleClick {

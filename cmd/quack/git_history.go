@@ -419,14 +419,20 @@ func (a *app) loadHistory(file string) {
 	a.paint = true
 }
 
-func (a *app) startHistory(file string) *gitHistory {
+func newHistoryWalk(file string) (*gitHistory, context.Context, chan<- int) {
 	ctx, cancel := context.WithCancel(context.Background())
 	count := make(chan int, 1)
 	h := &gitHistory{
-		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, head: a.git.head, branch: a.git.branch, selected: -1,
+		query: &input{}, source: &historySource{ready: make(chan struct{})}, file: file, selected: -1,
 		total: -1, count: count, labelAt: gitProgressDeadline(), countAt: gitProgressDeadline(),
 		cancel: cancel, loading: true, next: make(chan struct{}, 1), result: make(chan historyBatch),
 	}
+	return h, ctx, count
+}
+
+func (a *app) startHistory(file string) *gitHistory {
+	h, ctx, count := newHistoryWalk(file)
+	h.head, h.branch = a.git.head, a.git.branch
 	path := a.git.prefix + file
 	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
 		path = staged.from

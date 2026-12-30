@@ -151,6 +151,12 @@ func run(ready *os.File) (err error) {
 	if a.term != nil && a.term.restoring && a.term.resumeThrough == 0 && (*maximized || *fullscreen) && win.pixelW < win.displayArea().w {
 		a.term.stagedWidth = a.windowWidth()
 	}
+	if a.git.preload != nil {
+		a.pollGit(time.Now())
+		if a.graph != nil {
+			a.readHistory(a.graph)
+		}
+	}
 	a.render()
 	if a.term != nil && (a.term.resumeThrough != 0 || a.term.stagedWidth != 0) {
 		a.term.placementDeadline = time.Now().Add(500 * time.Millisecond)
@@ -236,7 +242,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.stopChoosing()
 	defer a.extensions.catalog.stop()
 	defer a.cancelScan()
-	a.git.requested = true
+	if a.git.started.IsZero() {
+		a.git.requested = true
+	}
 	if s.remote == nil {
 		s.peers = make(chan syncPeer, 1)
 		p := filepath.Join(filepath.Dir(s.state), "open-project")
@@ -618,6 +626,7 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	go func() {
 		a := initialApp(s)
 		a.prefs = prefs
+		a.preloadGraph()
 		if prefsErr != nil {
 			a.notify(iconWarning, "Could not read settings · "+prefsErr.Error())
 		}
@@ -639,6 +648,9 @@ func newApp(s *session, file string, maximized, fullscreen bool) (*app, error) {
 	p := &painter{}
 	win, err := p.newWindow(s.title(), s.Window, prefs.Scale, maximized, fullscreen, s.root == "")
 	a := <-loaded
+	if err != nil || fontErr != nil {
+		a.git.stop()
+	}
 	if err != nil {
 		return nil, err
 	}

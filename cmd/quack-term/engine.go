@@ -45,6 +45,7 @@ type emulator struct {
 	syncStart             time.Time
 	history               historyIndex
 	damaged               [1024]bool
+	clipped               []te.Line
 	lastOffset, lastWidth int
 	lastAlt               bool
 	lastNext              te.ScrollID
@@ -70,8 +71,12 @@ func (t *emulator) signal() {
 func (t *emulator) RegionChanged(_ te.LockedView, r te.Region, reason te.ChangeReason) {
 	for y := max(0, r.Y); y < min(len(t.damaged), r.Y2); y++ {
 		t.damaged[y] = true
+		if y < len(t.clipped) && reason != te.CRResize && reason != te.CRRestore && reason != te.CRPalette {
+			t.clipped[y] = te.Line{}
+		}
 	}
 	if reason == te.CRScreenSwitch {
+		t.clipped = nil
 		t.alt = !t.alt
 	}
 	t.signal()

@@ -2,14 +2,8 @@ package main
 
 import te "github.com/ricochet1k/termemu"
 
-// termemu adds space below the cursor when growing but always removes
-// rows from the top when shrinking. Trim unused bottom rows first, so
-// reversing a resize doesn't push the prompt into history.
 func (t *emulator) Resize(w, h int) error {
-	_, old := t.Size()
-	if old == h {
-		return t.Terminal.Resize(w, h)
-	}
+	width, old := t.Size()
 	// Snapshot and Restore are individually locked. Hold the parser at a
 	// read boundary across both so no output can be overwritten in between.
 	b := t.backend
@@ -18,6 +12,82 @@ func (t *emulator) Resize(w, h int) error {
 		defer func() { b.idle <- struct{}{} }()
 	case <-t.Done():
 	}
+	if w < width && !t.alt {
+		t.rememberClipped(w, width, old)
+	}
+	if err := t.resizeGrid(w, h, old); err != nil {
+		return err
+	}
+	if w > width && len(t.clipped) != 0 {
+		return t.expandClipped(w)
+	}
+	return nil
+}
+
+// termemu truncates the active screen on a width reduction. Keep at most
+// one original styled line per affected row, independent of scrollback.
+// RegionChanged invalidates it on any write, erase or scroll.
+func (t *emulator) rememberClipped(w, width, height int) {
+	t.View(func(v te.LockedView) {
+		for y := range height {
+			if y < len(t.clipped) && t.clipped[y].Width != 0 {
+				continue
+			}
+			line := v.StyledLine(0, width, y)
+			end := 0
+			for i, span := range line.Spans {
+				end += span.Width
+				if end <= w {
+					continue
+				}
+				if !blankRow(line.Spans[i:]) {
+					if len(t.clipped) < height {
+						t.clipped = append(t.clipped, make([]te.Line, height-len(t.clipped))...)
+					}
+					t.clipped[y] = line
+				}
+				break
+			}
+		}
+	})
+}
+
+func (t *emulator) expandClipped(w int) error {
+	var snap te.Snapshot
+	keep := false
+	for y, line := range t.clipped {
+		if line.Width == 0 {
+			continue
+		}
+		if snap.Main.Lines == nil {
+			snap = t.Snapshot()
+		}
+		// Restore clips the original spans to the new width, including
+		// wide graphemes that straddled the previous right edge.
+		snap.Main.Lines[y] = line
+		if w >= line.Width {
+			t.clipped[y] = te.Line{}
+		} else {
+			keep = true
+		}
+	}
+	if !keep {
+		t.clipped = nil
+	}
+	if snap.Main.Lines == nil {
+		return nil
+	}
+	return t.Restore(snap)
+}
+
+// termemu adds space below the cursor when growing but always removes
+// rows from the top when shrinking. Trim unused bottom rows first, so
+// reversing a resize doesn't push the prompt into history.
+func (t *emulator) resizeGrid(w, h, old int) error {
+	if h == old {
+		return t.Terminal.Resize(w, h)
+	}
+	b := t.backend
 	// Track added height separately from the available history. The panel
 	// can grow by more rows than there are to borrow, or resize several
 	// times between frames.
@@ -33,8 +103,17 @@ func (t *emulator) Resize(w, h int) error {
 	}
 	top := max(h, snap.Main.Cursor.Y+1)
 	keep := old
-	for keep > top && blankRow(snap.Main.Lines[keep-1].Spans) {
+	for keep > top && (keep > len(t.clipped) || t.clipped[keep-1].Width == 0) && blankRow(snap.Main.Lines[keep-1].Spans) {
 		keep--
+	}
+	// Trim bottom padding and follow surviving rows as the top moves
+	// into scrollback. A clipped row can temporarily look blank.
+	if len(t.clipped) > 0 {
+		end := min(keep, len(t.clipped))
+		start := min(keep-h, end)
+		n := copy(t.clipped, t.clipped[start:end])
+		clear(t.clipped[n:])
+		t.clipped = t.clipped[:n]
 	}
 	if keep == old {
 		return t.Terminal.Resize(w, h)

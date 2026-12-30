@@ -421,7 +421,7 @@ func (a *app) expandView(v *extensionView, i int, open bool) {
 	} else {
 		v.collapse(r.node.ID)
 	}
-	if open && !r.node.loaded {
+	if open && !r.node.loaded && r.node.load == 0 {
 		a.loadView(v, r.node, r.depth+1)
 	}
 	v.layout()
@@ -535,8 +535,12 @@ func (a *app) pressView(e event) bool {
 		a.selectView(v, i)
 		if e.button == 3 {
 			a.viewMenu(v, i, e)
-		} else if e.button == 1 && e.clicks < 2 {
-			a.openViewRow(v, i)
+		} else if e.button == 1 {
+			// Toggle on every press, but run a leaf action only once per click sequence.
+			n := v.rows[i].node
+			if e.clicks < 2 || (n != nil && n.Expandable) {
+				a.openViewRow(v, i)
+			}
 		}
 	}
 	return true

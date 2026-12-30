@@ -221,3 +221,44 @@ func TestBottomPanelRestart(t *testing.T) {
 	a.showOutputPanel(false)
 	restart(0, false)
 }
+
+func TestOutputScrollbarCursor(t *testing.T) {
+	a := problemsApp(t)
+	a.win = &window{}
+	move := func(x, y, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != want {
+			t.Fatalf("cursor at %d,%d = %d, want %d", x, y, a.win.cursor, want)
+		}
+	}
+	a.showProblemsPanel()
+	s := a.problemsList()
+	y := s.origin() + s.stride/2
+	move(a.w-scrollW-1, y, cursorHand)
+	move(a.w-scrollW, y, cursorArrow)
+
+	ch := &outputChannel{label: "Tests"}
+	a.logs.current = ch
+	a.showOutputPanel(true)
+	ch.add(parseOutput(strings.Repeat("line\n", 50), nil))
+	s = a.problemsList()
+	s.moveTo(0)
+	y = s.origin() + s.stride/2
+	move(a.w-scrollW-1, y, cursorText)
+	move(a.w-scrollW, y, cursorArrow)
+	ch.lines[0].location = &outputLocation{Path: "demo.ts"}
+	move(a.w-scrollW-1, y, cursorHand)
+	move(a.w-scrollW, y, cursorArrow)
+	thumb, _ := s.thumb()
+	x := a.w - scrollCenterInset
+	move(x, s.top()+1, cursorArrow)
+	move(x, s.top()+s.height-1, cursorArrow)
+	move(x, thumb+3, cursorArrow)
+	a.mouse(event{kind: evDown, button: 1, x: x, y: thumb + 3})
+	move(a.Width+60, thumb+3, cursorArrow)
+	a.mouse(event{kind: evUp, button: 1, x: x, y: thumb + 3})
+	ch.clear()
+	ch.add(parseOutput("short", nil))
+	move(x, y, cursorText)
+}

@@ -617,8 +617,12 @@ func (a *app) mouse(e event) {
 		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
+			s := a.problemsList()
+			if a.problemsTrack(s).has(x, y) {
+				break
+			}
 			icon = cursorText
-			if a.outputHit(a.problemsList(), x, y).location(a.logs.current) != nil {
+			if a.outputHit(s, x, y).location(a.logs.current) != nil {
 				icon = cursorHand
 			}
 		case a.problemAt(x, y) >= 0:

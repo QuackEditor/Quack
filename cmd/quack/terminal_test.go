@@ -711,3 +711,38 @@ func TestTerminalCloseAtSamePosition(t *testing.T) {
 		t.Fatal("expected an empty terminal panel")
 	}
 }
+
+func TestTerminalResizePaintsReadyGridsTogether(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{send: make(chan tb.Request, 16), frames: make(chan tb.Frame, 4)}
+	for range 4 {
+		a.newTerminal("", false, true)
+	}
+	a.drawProblems()
+	// Simulate the corner moving both edges. Each helper reply is
+	// available before the terminal batch, after the normal event poll.
+	for _, section := range a.term.sections {
+		p := section.active
+		a.term.frames <- tb.Frame{ID: p.id, Serial: p.serial + 1, Cols: p.cols, Rows: p.rows,
+			Lines: []tb.Line{{Y: tb.Overscan, Runs: []tb.Run{{Width: 1, BG: 0x123457}}}}}
+		p.cols++
+		p.rows++
+	}
+	a.list = nil
+	a.drawProblems()
+	painted := 0
+	for _, q := range a.list {
+		if q.color == 0x123456 {
+			painted++
+		}
+	}
+	if painted != 4 {
+		t.Fatalf("painted %d of 4 new grids in the resize frame", painted)
+	}
+	for _, section := range a.term.sections {
+		p := section.active
+		if p.serial != p.frame.Serial || p.cols != p.frame.Cols || p.rows != p.frame.Rows {
+			t.Fatal("stale grid", p.id)
+		}
+	}
+}

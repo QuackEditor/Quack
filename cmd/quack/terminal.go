@@ -417,6 +417,11 @@ func (a *app) pollTerminals() {
 		t.dark = !t.dark
 		a.paint = true
 	}
+	a.drainTerminalFrames()
+}
+
+func (a *app) drainTerminalFrames() {
+	t := a.term
 	for range cap(t.frames) {
 		select {
 		case f := <-t.frames:

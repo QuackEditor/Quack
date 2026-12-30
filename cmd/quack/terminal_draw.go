@@ -179,13 +179,36 @@ func (a *app) drawTerminals(b box, pad int) {
 		a.fill(b.x, top, b.w, b.y+b.h-top+1, a.bg)
 	}
 	t.layoutSections(bar)
+	resized := false
+	for _, section := range t.sections {
+		strip, p := section.strip, section.active
+		r := box{strip.x, top, strip.w, b.y + b.h - top}
+		if r.h <= 0 || r.w <= 0 {
+			p.area = r
+			continue
+		}
+		cols, rows, running := p.cols, p.rows, p.running
+		a.termLayout(p, r)
+		if running && (p.cols != cols || p.rows != rows) {
+			resized = true
+		}
+	}
+	// The first GL batch can wait for the previous swap. Let all panes
+	// reflow during that wait and consume ready replies before painting
+	// their cells. Never wait for a slow or disconnected helper.
+	if resized {
+		if a.win != nil && a.win.handle != nil {
+			a.splitFrame = true
+			a.flush(false)
+		}
+		a.drainTerminalFrames()
+	}
 	for i, section := range t.sections {
 		strip := section.strip
 		a.drawTermTabs(section, strip, pad)
-		r := box{strip.x, top, strip.w, b.y + b.h - top}
 		p := section.active
+		r := p.area
 		if r.h > 0 && r.w > 0 {
-			a.termLayout(p, r)
 			a.clipBand(r, a.drawY(top), bottom)
 			// Cover the independently rounded bottom pixel up to the clip.
 			a.fill(r.x, top, r.w, r.h+1, a.bg)

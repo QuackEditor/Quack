@@ -373,7 +373,7 @@ func (a *app) terminalMouse(e event) bool {
 		section = t.current
 	}
 	if section == nil || a.onSplit(e.x) && a.drag == "" {
-		if e.kind == evDown && e.button == 1 {
+		if e.kind == evDown && e.button == 1 && !a.panelResizePress(e) {
 			a.blurTerminal()
 		}
 		return false

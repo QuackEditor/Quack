@@ -653,10 +653,14 @@ func (a *app) openProblem(i int) {
 	a.focus = "code"
 }
 
+func (a *app) problemsResizeAt(x, y int) bool {
+	return (a.problemsHandle().has(x, y) || a.problemsHeader().has(x, y)) && !a.overProblemsButton(x, y)
+}
+
 // Returns whether the panel took the press. The caller clears any scroll
 // motion before it calls after.
 func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
-	if (a.problemsHandle().has(e.x, e.y) || a.problemsHeader().has(e.x, e.y)) && !a.overProblemsButton(e.x, e.y) {
+	if a.problemsResizeAt(e.x, e.y) {
 		if e.button == 1 && doubleClick {
 			a.ProblemsShare = defaultProblemsShare
 		} else if e.button == 1 {

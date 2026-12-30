@@ -57,6 +57,8 @@ type machine struct {
 	vm      *js.Runtime
 	api     *js.Object // what runtime.js returns
 	testing *js.Object // what testing.js returns, in a test
+	mu      sync.Mutex
+	closed  bool
 	calls   map[uint64]context.CancelFunc
 	timers  map[uint64]*time.Timer
 	runs    map[uint64]func(json.RawMessage, error)
@@ -74,17 +76,59 @@ func newMachine(m *extbridge.Manifest, project string, b backend, log func(level
 	}
 }
 
+func (m *machine) fail(err error) {
+	m.mu.Lock()
+	if m.broken == nil {
+		m.broken = err
+	}
+	m.mu.Unlock()
+}
+
+func (m *machine) brokenErr() error {
+	m.mu.Lock()
+	err := m.broken
+	m.mu.Unlock()
+	return err
+}
+
+func (m *machine) queueRun(id uint64, done func(json.RawMessage, error)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		if m.broken != nil {
+			return m.broken
+		}
+		return extbridge.Errorf(extbridge.Cancelled, "The extension was stopped")
+	}
+	m.runs[id] = done
+	return nil
+}
+
+func (m *machine) finish(id uint64, data json.RawMessage, err error) {
+	m.mu.Lock()
+	done := m.runs[id]
+	delete(m.runs, id)
+	m.mu.Unlock()
+	if done != nil {
+		done(data, err)
+	}
+}
+
 func (m *machine) loop() {
 	defer func() {
 		for _, t := range m.timers {
 			t.Stop()
 		}
+		m.mu.Lock()
+		m.closed = true
 		err := m.broken
 		if err == nil {
 			err = extbridge.Errorf(extbridge.Cancelled, "The extension was stopped")
 		}
-		for id, done := range m.runs {
-			delete(m.runs, id)
+		runs := m.runs
+		m.runs = nil
+		m.mu.Unlock()
+		for _, done := range runs {
 			done(nil, err)
 		}
 	}()
@@ -161,9 +205,7 @@ func (m *machine) guard(f func() error) error {
 	if interrupted.Reason == "limit" {
 		err = extbridge.Errorf(extbridge.Failed, "The extension ran for over a second without a break")
 	}
-	if m.broken == nil {
-		m.broken = err
-	}
+	m.fail(err)
 	m.log("error", err.Error())
 	m.stop()
 	return err
@@ -319,7 +361,7 @@ func (m *machine) native() *js.Object {
 					return
 				}
 				delete(m.timers, id)
-				if err := m.guard(func() error { _, err := vm.Call(f, js.Undefined); return err }); err != nil && m.broken == nil {
+				if err := m.guard(func() error { _, err := vm.Call(f, js.Undefined); return err }); err != nil && m.brokenErr() == nil {
 					m.log("error", describe(err))
 				}
 			})
@@ -585,12 +627,13 @@ func (m *machine) settle(v js.Value, done func(json.RawMessage, error)) {
 // Run a command or a handler of a view. done is called once, also when the
 // extension breaks.
 func (m *machine) run(id uint64, method string, q extbridge.Run, done func(json.RawMessage, error)) {
-	m.runs[id] = done
+	m.mu.Lock()
+	if !m.closed {
+		m.runs[id] = done
+	}
+	m.mu.Unlock()
 	finish := func(data json.RawMessage, err error) {
-		if m.runs[id] != nil {
-			delete(m.runs, id)
-			done(data, err)
-		}
+		m.finish(id, data, err)
 	}
 	err := m.guard(func() error {
 		v, err := m.function(m.api, "run")(num(id), js.String(method), js.String(string(extbridge.Data(q))))

@@ -379,7 +379,7 @@ func (m *machine) runTest(i int) error {
 		case err := <-result:
 			return err
 		case <-m.ctx.Done():
-			return m.broken
+			return m.brokenErr()
 		case <-limit:
 			return errors.New("the test took over 10 seconds")
 		}

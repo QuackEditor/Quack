@@ -148,13 +148,17 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 		h.mu.Unlock()
 		h.send(extbridge.Message{ID: id, Kind: extbridge.Reply, Method: method, Data: data, Error: extbridge.AsError(err)})
 	}
+	if err := x.queueRun(id, done); err != nil {
+		done(nil, err)
+		return
+	}
 	start := func() {
 		// A cancellation can beat the queued job, especially on cold activation.
 		h.mu.Lock()
 		active := h.runs[id] == x
 		h.mu.Unlock()
 		if !active {
-			done(nil, extbridge.Errorf(extbridge.Cancelled, "The request was cancelled"))
+			x.finish(id, nil, extbridge.Errorf(extbridge.Cancelled, "The request was cancelled"))
 			return
 		}
 		x.run(id, method, q, done)
@@ -165,7 +169,6 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 			select {
 			case x.jobs <- start:
 			case <-x.ctx.Done():
-				done(nil, extbridge.Errorf(extbridge.Cancelled, "The extension was stopped"))
 			}
 			return
 		}
@@ -173,7 +176,6 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 			select {
 			case x.jobs <- start:
 			case <-x.ctx.Done():
-				done(nil, extbridge.Errorf(extbridge.Cancelled, "The extension was stopped"))
 			}
 		}()
 		return
@@ -187,10 +189,9 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 				delete(h.machines, ext)
 			}
 			h.mu.Unlock()
-			x.broken = err
+			x.fail(err)
 			x.stop()
-			done(nil, err)
-			x.loop() // fails the runs that arrived meanwhile
+			x.loop() // fails this run and any runs that arrived meanwhile
 			return
 		}
 		start()

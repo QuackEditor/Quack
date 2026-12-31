@@ -216,7 +216,7 @@ func (a *app) groupDrop() groupDrop {
 				}
 			}
 			drop.insert = true
-			drop.area = box{min(left, g.strip.x+g.strip.w-1), r.y + 5, 1, bar - 8}
+			drop.area = box{left, r.y + 5, 1, bar - 8}
 			return drop
 		}
 		r.y += bar
@@ -260,14 +260,18 @@ func (a *app) drawGroupDrop() {
 	}
 	a.full()
 	if drop.insert {
-		a.leftLine(b.x, b.y, b.h, a.blue)
+		strip := a.drawRect(drop.to.strip)
+		center := clamp(a.drawX(b.x), strip.x+handlePixels/2, strip.x+strip.w-1-handlePixels/2)
+		a.highlightSidebarHandle(center, b.y, b.y+b.h)
 		return
 	}
 	a.fillBox(b, a.blue.opacity(45))
-	a.topLine(b.x, b.y, b.w, a.blue)
-	a.bottomLine(b.x, b.y+b.h, b.w, a.blue)
-	a.leftLine(b.x, b.y, b.h, a.blue)
-	a.rightLine(b.x+b.w, b.y, b.h, a.blue)
+	// Keep the full separator highlight inside the target, even at window edges.
+	d := a.drawRect(b)
+	a.emit(d.x, d.y, d.w, handlePixels, -1, 0, a.blue)
+	a.emit(d.x, d.y+d.h-handlePixels, d.w, handlePixels, -1, 0, a.blue)
+	a.emit(d.x, d.y, handlePixels, d.h, -1, 0, a.blue)
+	a.emit(d.x+d.w-handlePixels, d.y, handlePixels, d.h, -1, 0, a.blue)
 }
 
 func (a *app) dropGroupTab(d *groupDrag, drop groupDrop) {

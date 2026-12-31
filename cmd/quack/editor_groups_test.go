@@ -464,20 +464,30 @@ func TestEditorGroupDropPixels(t *testing.T) {
 	a.layoutGroups()
 	from, to := a.groups.focus, a.groups.root.first.leaf
 	a.groups.drag = &groupDrag{from: from, tab: from.selected, moving: true}
-	to.strip = box{to.area.x, to.area.y, to.area.w - 60, a.barHeight()}
-	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+	s := box{to.area.x, to.area.y, to.area.w - 60, a.barHeight()}
+	to.strip = s
+	to.hits = []tabArea{{box{s.x, s.y, 160, s.h}, 0}, {box{s.x + 160, s.y, s.w - 160, s.h}, 1}}
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2, 3} {
 		a.scale = dpi
-		a.mx, a.my = to.strip.x+10, to.strip.y+10
-		a.list = nil
-		a.drawGroupDrop()
-		if len(a.list) != 1 || a.list[0].w != 1 || a.list[0].color != a.blue {
-			t.Fatalf("tab insertion at %v: %+v", dpi, a.list)
+		// Center internal markers and keep both end markers inside the strip.
+		for _, tc := range []struct{ mouse, left int }{
+			{s.x + 10, a.px(s.x)},
+			{s.x + 160, a.px(s.x+160) - handlePixels/2},
+			{s.x + s.w - 1, a.px(s.x+s.w) - handlePixels},
+		} {
+			a.mx, a.my = tc.mouse, s.y+10
+			a.list = nil
+			a.drawGroupDrop()
+			if len(a.list) != 1 || int(a.list[0].x) != tc.left || a.list[0].w != handlePixels || a.list[0].color != a.blue {
+				t.Fatalf("tab insertion at %v, x=%d: %+v", dpi, a.mx, a.list)
+			}
 		}
 		for _, x := range []int{to.area.x + 5, to.area.x + to.area.w/2} {
 			a.mx, a.my = x, to.area.y+to.area.h/2
 			a.list = nil
 			a.drawGroupDrop()
-			if len(a.list) != 5 || a.list[1].h != 1 || a.list[2].h != 1 || a.list[3].w != 1 || a.list[4].w != 1 {
+			if len(a.list) != 5 || a.list[1].h != handlePixels || a.list[2].h != handlePixels ||
+				a.list[3].w != handlePixels || a.list[4].w != handlePixels {
 				t.Fatalf("drop outline at %v, x=%d: %+v", dpi, x, a.list)
 			}
 		}

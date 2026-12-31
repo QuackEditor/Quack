@@ -1,6 +1,6 @@
 # Maintainer: stagas <https://github.com/stagas>
 pkgname=quack-editor-bin
-pkgver=0.69.0
+pkgver=0.70.0
 pkgrel=1
 pkgdesc='A tiny, lightning-fast code editor'
 arch=('x86_64' 'aarch64')
@@ -19,8 +19,8 @@ conflicts=('quack-editor')
 options=('!strip' '!debug')
 source_x86_64=("quack-$pkgver-amd64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v$pkgver/quack-linux-amd64.tar.gz")
 source_aarch64=("quack-$pkgver-arm64.tar.gz::https://github.com/QuackEditor/Quack/releases/download/v$pkgver/quack-linux-arm64.tar.gz")
-sha256sums_x86_64=('248487f4000c1a33123693c99c5a6c80ec3849f117a0af322f0f33a55b7a1723')
-sha256sums_aarch64=('178a1a66a041a13b140c35794aa9205b159bae00439f3eb771319151b10fffe2')
+sha256sums_x86_64=('86286858fa1f25d0be78b373ce1f536bc841244350998f93b5242b6602491170')
+sha256sums_aarch64=('db595006d59c60c5c6dfd5df46d640922d05fc7c48533a64cb144a6b62557acb')
 
 package() {
   cd quack

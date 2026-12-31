@@ -86,7 +86,11 @@ func fetch(ctx context.Context, m *extbridge.Manifest, q fetchRequest) (any, err
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "Quack-extension")
 	}
-	return send(req, func(next *http.Request, via []*http.Request) error {
+	return send(req, publicRedirect(m, q.Headers))
+}
+
+func publicRedirect(m *extbridge.Manifest, headers map[string]string) func(*http.Request, []*http.Request) error {
+	return func(next *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
@@ -95,15 +99,15 @@ func fetch(ctx context.Context, m *extbridge.Manifest, q fetchRequest) (any, err
 		}
 		// Go only drops the headers it knows to be secret.
 		if next.URL.Host != via[0].URL.Host {
-			for k := range q.Headers {
+			for k := range headers {
 				next.Header.Del(k)
 			}
 		}
 		return nil
-	})
+	}
 }
 
-func send(req *http.Request, redirect func(*http.Request, []*http.Request) error) (any, error) {
+func requestHTTP(req *http.Request, redirect func(*http.Request, []*http.Request) error) (*http.Response, error) {
 	client := http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: redirect}
 	res, err := client.Do(req)
 	if err != nil {
@@ -112,6 +116,14 @@ func send(req *http.Request, redirect func(*http.Request, []*http.Request) error
 			return nil, denied
 		}
 		return nil, extbridge.Errorf(extbridge.Network, err.Error())
+	}
+	return res, nil
+}
+
+func send(req *http.Request, redirect func(*http.Request, []*http.Request) error) (any, error) {
+	res, err := requestHTTP(req, redirect)
+	if err != nil {
+		return nil, err
 	}
 	defer res.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))

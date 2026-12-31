@@ -56,7 +56,7 @@
     "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 40 } },
     "icon": { "type": "string", "maxLength": 255, "description": "Path to a PNG or JPEG in the repository." },
     "screenshots": { "type": "array", "maxItems": 3, "items": { "type": "string", "minLength": 1, "maxLength": 255 } },
-    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+    "api": { "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] },
     "inlineHints": { "const": true, "description": "Provide inline completions when selected in project settings." },
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds file associations, language servers, snippets or themes." },
     "fileAssociations": {
@@ -138,6 +138,7 @@
         "type": "object", "required": ["title", "entry"], "additionalProperties": false,
         "properties": {
           "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "icon": { "description": "API 16. Tab symbol or packaged transparent PNG at 18 logical pixels. Defaults to the extension icon.", "oneOf": [{ "$ref": "#/definitions/menuIcon" }, { "type": "string", "pattern": "[.]png$", "maxLength": 255 }] },
           "entry": { "type": "string", "pattern": "[.]html$", "maxLength": 255, "description": "A self-contained HTML file in this extension, up to 1 MiB." }
         }
       }

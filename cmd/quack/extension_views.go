@@ -620,28 +620,52 @@ func (a *app) viewKey(e event) bool {
 	return true
 }
 
-// View artwork is separate from the larger marketplace tile. Native
-// symbols use the theme accent. Local PNGs use the asynchronous image cache.
 func (a *app) drawViewIcon(v *extensionView, x, y int) {
+	var name string
 	if v.ext != nil {
-		name := v.ext.Views[v.id].Icon
-		if id, ok := viewIcons[name]; ok {
-			a.icon(id, x, y, a.blue)
-			return
+		name = v.ext.Views[v.id].Icon
+	}
+	a.drawExtensionGlyph(v.ext, name, &v.iconSource, x, y, a.blue)
+}
+
+func (a *app) drawPageTabIcon(p *extensionPage, x, y int, color ink) {
+	ext := p.owner
+	var name string
+	if p.web != nil && p.web.extension != nil {
+		w := p.web.extension
+		ext = w.owner
+		name = ext.WebViews[w.name].Icon
+	}
+	if name == "" && ext != nil {
+		name = ext.Icon
+	}
+	a.drawExtensionGlyph(ext, name, &p.iconSource, x, y, color)
+}
+
+// Sidebar headings and tabs share packaged artwork at the same display scale.
+// Never consult the online catalog while drawing editor chrome.
+func (a *app) drawExtensionGlyph(ext *installedExtension, name string, source *string, x, y int, color ink) {
+	if id, ok := viewIcons[name]; ok {
+		a.icon(id, x, y, color)
+		return
+	}
+	if name != "" {
+		dir := ext.dir
+		if *source == "" {
+			*source = filepath.Join(dir, name) + "\x00" + ext.source.Commit
 		}
-		if name != "" {
-			dir := v.ext.dir
-			if v.iconSource == "" {
-				v.iconSource = filepath.Join(dir, name) + "\x00" + v.ext.source.Commit
-			}
-			a.extensions.catalog.initImages()
-			a.extensionImage(box{x - 9, y - 9, 18, 18}, v.iconSource, func(context.Context) image.Image {
-				return readExtensionIcon(dir, name)
-			})
+		c := &a.extensions.catalog
+		c.initImages()
+		key := registryImageKey{*source, a.px(18)}
+		tiles := c.imageTiles(key, func(context.Context) []*image.NRGBA {
+			return extensionTiles(readExtensionIcon(dir, name), key.size)
+		})
+		if len(tiles) != 0 {
+			a.drawImageTiles(box{x - 9, y - 9, 18, 18}, key, tiles)
 			return
 		}
 	}
-	a.icon(iconExtension, x, y, a.blue)
+	a.icon(iconExtension, x, y, color)
 }
 
 func (a *app) drawView() {

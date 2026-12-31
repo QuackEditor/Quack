@@ -143,6 +143,7 @@ function webInstance(instance) {
       return new Disposable(() => state.listeners.delete(fn))
     },
     onDispose: fn => lifetime.onAbort(fn),
+    setTitle: title => request("setTitle", { title: String(title) }),
     postMessage: payload => request("post", { payload }),
     async startProcess(program, handler) {
       need(typeof program === "string" && handler && typeof handler.onMessage === "function", "Expected a program ID and message handler")
@@ -240,6 +241,7 @@ const response = r => ({
   async json() { return parseJSON(r.body) },
 })
 const http = {
+  image(url, options) { return call("http.image", { url: String(url) }, options) },
   async fetch(url, options = {}) {
     const { method = "GET", headers = {}, body = "", account = "", signal } = options
     if (account !== "") declaredAccount(account)
@@ -407,6 +409,7 @@ function context(id, signal, target) {
       return own("documents.insertSnippet", { text })
     },
     open: (path, position) => own("project.open", { path, position }),
+    showDiff: ({ id, title, files }) => own("ui.showDiff", { id, title, files }),
     async showPage({ title, markdown, actions, tab }) {
       if (tab !== undefined) {
         need(tab && typeof tab.path === "string" && tab.path && (tab.refresh === undefined || native.declared(tab.refresh)), "Provide a tab path and an optional declared refresh command")

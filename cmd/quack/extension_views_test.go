@@ -743,3 +743,36 @@ func TestExtensionViewOpenBranch(t *testing.T) {
 		t.Fatal(q)
 	}
 }
+
+func TestExtensionTabIcon(t *testing.T) {
+	a, _ := openTestView(t)
+	ext := a.extensions.view.ext
+	ext.Icon = "default.png"
+	ext.WebViews = map[string]extbridge.WebView{"symbol": {Icon: "branch"}, "discussion": {Icon: "chat.png"}}
+	tab := func(name string) *extensionPage {
+		return newWebTab(&webPane{extension: &extensionWeb{owner: ext, name: name}}).page
+	}
+	draw := func(p *extensionPage) { a.drawPageTabIcon(p, 48, 18, a.fg) }
+	draw(tab("symbol"))
+	c := &a.extensions.catalog
+	if a.icons[iconBranch].w == 0 || c.ctx != nil {
+		t.Fatal("native tab icon should not load an image")
+	}
+	for _, file := range []string{"chat.png", "default.png"} {
+		must(t, os.WriteFile(filepath.Join(ext.dir, file), avatarFixture(t), 0600))
+	}
+	chat, other := tab("discussion"), tab("other")
+	draw(chat)
+	draw(other)
+	waitExtensions(t, a, "the tab icons", func() bool { return c.pending == 0 })
+	for p, file := range map[*extensionPage]string{chat: "chat.png", other: "default.png"} {
+		if p.iconSource != filepath.Join(ext.dir, file)+"\x00" || len(c.images[registryImageKey{p.iconSource, 18}]) != 1 {
+			t.Fatal("missing", file, p.iconSource)
+		}
+		draw(p)
+	}
+	draw(&extensionPage{owner: ext})
+	if c.pending != 0 || len(c.images) != 2 {
+		t.Fatal("reloaded a tab icon")
+	}
+}

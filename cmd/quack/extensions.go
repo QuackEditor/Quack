@@ -505,6 +505,36 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			a.refreshSoon(m.Extension, q.View)
 			c.reply(m.ID, nil, nil)
 		}
+	case "ui.showDiff":
+		var q extensionDiff
+		if len(m.Data) > extbridge.MaxText {
+			return refuse(extbridge.Errorf(extbridge.TooLarge, "Diff exceeds 1 MiB"))
+		}
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		o, err := q.overview()
+		if err != nil {
+			return refuse(err)
+		}
+		// Share the page queue so large reviews cannot accumulate behind a frame.
+		select {
+		case c.page <- struct{}{}:
+		case <-c.ctx.Done():
+			return nil
+		}
+		return func(a *app) {
+			<-c.page
+			if r := c.running(a, m, q.Run); r != nil {
+				if r.ext.API < 16 {
+					c.reply(m.ID, nil, extbridge.Errorf(extbridge.PermissionDenied, "Diffs require API 16"))
+					return
+				}
+				err := a.showExtensionDiff(r, q.ID, o)
+				r.origin = a.extensionOrigin()
+				c.reply(m.ID, nil, err)
+			}
+		}
 	case "ui.showPage", "ui.actionPage":
 		var q extbridge.Page
 		if err := parse(&q); err != nil {
@@ -867,6 +897,8 @@ func (a *app) pickFor(c *extensionClient, r *extensionRun, ask uint64, title str
 
 func (a *app) promptFor(c *extensionClient, r *extensionRun, ask uint64, title, value string) {
 	a.askText(title, value, func(s string) { c.answer(a, r, s) })
+	// ctx.prompt distinguishes an empty answer from cancellation (null).
+	a.picker.allowEmpty = true
 	r.ask, r.picker = ask, a.picker
 	a.picker.cancel = func() { c.answer(a, r, nil) }
 }

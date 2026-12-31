@@ -30,6 +30,7 @@ test("on demand helpers", async () => {
   assert.equal(editor.pages, [])
   editor.answer([])
   await run("helpers")
+  assert.equal(editor.diffs[0]?.id, "sample")
   assert.equal(editor.pages[0]?.actions?.[0], { label: "Go", command: "editor" })
 })
 
@@ -93,24 +94,25 @@ test("programs", async () => {
 test("services", async () => {
   editor.answer("ada")
   editor.respond("GET", "https://example.com/a", { body: "text" })
+  editor.respond("GET", "https://example.com/image", { body: "data:image/png;base64,iVBORw0KGgo=" })
   editor.respond("GET", "https://api.example.com/b", { body: { n: 7 } })
   editor.respond("POST", "https://api.example.com/c", { status: 201 })
   editor.answer("send")
   editor.setGit({ branch: "main", head: "1", subject: "x", pushed: null, remotes: [{ name: "origin", server: "example.com", path: "o/n" }] })
   await run("services")
   assert.equal(editor.notices, [{ text: "main o/n 7 null", level: "warning" }])
-  assert.equal(editor.requests.map(r => `${r.method} ${r.url} ${r.account}`), ["GET https://example.com/a ", "GET https://api.example.com/b example", "POST https://api.example.com/c example"])
+  assert.equal(editor.requests.map(r => `${r.method} ${r.url} ${r.account}`), ["GET https://example.com/a ", "GET https://example.com/image ", "GET https://api.example.com/b example", "POST https://api.example.com/c example"])
   assert.equal(editor.checkouts, [{ remote: "origin", ref: "refs/pull/1/head", branch: "pull-1" }])
   assert.equal(editor.pushReviews, 1)
   assert.equal(editor.links, ["https://example.com/"])
   // It signed out, and gives up without a new login.
   editor.answer(undefined)
   await run("services")
-  assert.equal(editor.requests.length, 3)
+  assert.equal(editor.requests.length, 4)
   editor.signIn("example", { name: "bob", server: "api.example.com" })
   editor.answer(undefined)
   await run("services")
-  assert.equal(editor.requests.length, 5)
+  assert.equal(editor.requests.length, 7)
 })
 
 test("view and events", async () => {

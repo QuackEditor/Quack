@@ -22,6 +22,8 @@ type keptDiff struct {
 	page        *commitOverview // instead of a file, every change of the commit
 }
 
+func (d *keptDiff) external() bool { return d != nil && d.page != nil && d.page.external }
+
 // Whether the tab holds an overview rather than an individual file.
 func (d *keptDiff) whole() bool { return d != nil && !d.merge && d.path == "" }
 
@@ -158,6 +160,11 @@ func (v *commitInspector) shows(d *keptDiff) bool {
 // Focusing a kept tab opens its commit in the sidebar with the file selected.
 // Once the tab has loaded, it holds everything that needs.
 func (a *app) openKept(t *tab) {
+	if t.diff.external() {
+		a.focus, a.paint = "code", true
+		a.bindEditor()
+		return
+	}
 	d := t.diff
 	if d.changes != nil {
 		if a.git.branch != "" {

@@ -86,7 +86,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	title.label = name
 	if available := w - padding - title.inset - end; title.width > available {
 		at := ellipsisMiddle
-		if t.Untitled && t.diff == nil && t.page == nil {
+		if t.Untitled && t.diff == nil && (t.page == nil || t.page.web != nil) {
 			at = ellipsisEnd // a line of text, not a file name
 		}
 		title.label = a.fitLabel(&a.files, name, available, at)
@@ -362,7 +362,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
 		if t.page != nil {
-			a.icon(iconExtension, b.x+tabIcon+7, tabMid, text)
+			a.drawPageTabIcon(t.page, b.x+tabIcon+7, tabMid, text)
 		} else if t.diff.whole() {
 			a.icon(iconGitDiff, b.x+tabIcon+7, tabMid, text)
 		} else {

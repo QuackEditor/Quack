@@ -74,6 +74,7 @@ type View struct {
 
 // WebView is a self-contained HTML page shipped in the extension.
 type WebView struct {
+	Icon  string `json:"icon,omitempty"`
 	Title string `json:"title"`
 	Entry string `json:"entry"`
 }
@@ -253,6 +254,9 @@ func (m *Manifest) validate(installed bool) error {
 	imagePath := func(v string) bool {
 		return oneLine(v, 255) && filepath.IsLocal(filepath.FromSlash(v)) && !strings.ContainsAny(v, "\\:") && filepath.ToSlash(filepath.Clean(v)) == v
 	}
+	viewIcon := func(name string) bool {
+		return slices.Contains(viewIcons, name) || imagePath(name) && strings.HasSuffix(name, ".png")
+	}
 	limit := MaxScreenshots
 	if installed {
 		limit = 6
@@ -264,6 +268,9 @@ func (m *Manifest) validate(installed bool) error {
 		m.Screenshots = m.Screenshots[:MaxScreenshots]
 	}
 	for id, v := range m.WebViews {
+		if v.Icon != "" && (m.API < 16 || !viewIcon(v.Icon)) {
+			return fmt.Errorf("webviews.%s.icon: use API 16 and a built-in icon or a relative .png path", id)
+		}
 		if !commandPattern.MatchString(id) || !oneLine(v.Title, 40) || !imagePath(v.Entry) || !strings.HasSuffix(v.Entry, ".html") {
 			return fmt.Errorf("webviews.%s: use an ID, a short title and a relative .html entry", id)
 		}
@@ -302,7 +309,7 @@ func (m *Manifest) validate(installed bool) error {
 		if !oneLine(v.Title, 40) {
 			return fmt.Errorf("views.%s.title: must be one line of at most 40 bytes", id)
 		}
-		if v.Icon != "" && (m.API < 11 || !slices.Contains(viewIcons, v.Icon) && !(imagePath(v.Icon) && strings.HasSuffix(v.Icon, ".png"))) {
+		if v.Icon != "" && (m.API < 11 || !viewIcon(v.Icon)) {
 			return fmt.Errorf("views.%s.icon: use API 11 and a built-in icon or a relative .png path", id)
 		}
 		if err := checkShortcut(v.Shortcut); err != nil {

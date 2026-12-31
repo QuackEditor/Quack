@@ -12,7 +12,7 @@ const fresh = () => ({
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
-  outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
+  outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], diffs: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
   git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), streams: new Map(), executed: [], argv: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
@@ -114,6 +114,7 @@ const methods = {
     await start("webviews.message", { instance, view, action: "ready", visible: true })
     return instance
   },
+  "webviews.setTitle"({ instance, title }) { web(instance).title = title },
   "webviews.post"({ instance, payload }) { web(instance).messages.push(payload) },
   "webviews.start"({ instance, program }) {
     const page = web(instance)
@@ -298,6 +299,14 @@ const methods = {
   },
   "project.readFile": ({ path }) => state.files.has(path) ? state.files.get(path) : reject("NotFound", `There is no file ${path}`),
   "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
+  "http.image": ({ url }) => {
+    const denied = native.hostPermitted(url)
+    if (denied) reject("PermissionDenied", denied)
+    const { status, body } = respond({ url, method: "GET", headers: {}, account: "", body: "" })
+    if (status !== 200) reject("Network", "The server answered " + status)
+    if (!/^data:image\/(png|jpeg|webp);base64,/.test(body)) reject("InvalidArgument", "Expected an image data URL")
+    return body
+  },
   "http.fetch": async r => {
     if (r.account) {
       if (!native.account(r.account).apiKey && r.method !== "GET" && r.method !== "HEAD") reject("InvalidArgument", "Use ctx.send to change something with an account")
@@ -355,6 +364,7 @@ const methods = {
     }
     return selected.sort((a, b) => a - b)
   },
+  "ui.showDiff"({ id, title, files }) { state.diffs.push({ id, title, files }) },
   "ui.actionPage": q => methods["ui.showPage"](q),
   "ui.showPage": ({ title, markdown, actions, tab }) => {
     if (markdown.length > 256 << 10) reject("TooLarge", "A page can have at most 256 KiB")
@@ -415,6 +425,7 @@ const editor = {
   get opened() { return state.opened },
   output(name) { return state.outputs.get(name) || "" },
   get shownOutput() { return state.shownOutput },
+  get diffs() { return state.diffs },
   get pages() { return state.pages },
   get refreshed() { return state.refreshed },
   get statusCounts() { return state.statusCounts },

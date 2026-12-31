@@ -284,7 +284,7 @@ func TestWebViewMove(t *testing.T) {
 	c := newExtensionClient()
 	defer c.stop()
 	a.extensions.client = c
-	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test.chat", API: 7}}
+	ext := &installedExtension{Manifest: &extbridge.Manifest{ID: "test.chat", API: 16, WebViews: map[string]extbridge.WebView{"chat": {Title: "Chat"}}}}
 	a.allowExtension(ext)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -300,10 +300,10 @@ func TestWebViewMove(t *testing.T) {
 	width := a.w
 	layout := func() { a.w = width; a.reserveWebSide(); a.layoutWeb() }
 	layout()
-	spec.ready = true
+	spec.ready, spec.visible = true, true
 	other := extbridge.Message{ID: 1, Kind: extbridge.Call, Method: "webviews.post", Extension: "another.extension", Data: extbridge.Data(webRequest{Instance: id, Payload: extbridge.Data("x")})}
 	c.webRequest(other)(a)
-	if reply := <-c.out; reply.Error == nil {
+	if reply := <-c.out; reply.ID != 1 || reply.Error == nil {
 		t.Fatal("cross-extension message accepted")
 	}
 	if err := a.moveWeb(a.web.panes[webSide]); err != nil {
@@ -315,6 +315,21 @@ func TestWebViewMove(t *testing.T) {
 	layout()
 	if a.web.live[id] != p || a.webInput() != p || a.page() == nil || a.page().web == nil || a.current().Title != "Chat" {
 		t.Fatal("move lost live page")
+	}
+	setTitle := func(title string) {
+		t.Helper()
+		c.webRequest(extbridge.Message{ID: 2, Kind: extbridge.Call, Method: "webviews.setTitle", Extension: ext.ID, Data: extbridge.Data(webRequest{Instance: id, Title: title})})(a)
+		if reply := <-c.out; reply.ID != 2 || reply.Error != nil {
+			t.Fatal(reply.Error)
+		}
+	}
+	setTitle("  #345 fix: foo\nbar ")
+	if a.current().title() != "#345 fix: foo bar" || a.page().title != spec.title || spec.title != a.current().title() {
+		t.Fatal("title did not update in place")
+	}
+	setTitle("")
+	if a.current().title() != "Chat" {
+		t.Fatal("did not restore manifest title")
 	}
 	var nav int
 	for len(client.out) > 0 {

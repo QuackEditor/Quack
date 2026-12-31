@@ -14,6 +14,7 @@ import (
 // An extension page covers the editor or lives in its own tab. Measure
 // its content a few blocks at a time so long pages don't hold up a frame.
 type extensionPage struct {
+	iconSource       string
 	web              *webPane
 	remoteImages     bool
 	imageID          string

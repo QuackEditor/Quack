@@ -550,6 +550,26 @@ func TestExtensionEditsDocument(t *testing.T) {
 	}
 }
 
+func TestExtensionEmptyPrompt(t *testing.T) {
+	a := extensionApp(t)
+	c := connectExtension(a)
+	for _, key := range []string{"Return", "Keypad Enter", "Escape"} {
+		sendQuack(c, "ui.prompt", map[string]any{"run": 1, "title": "Search all pulls (empty for all)"})
+		a.pollExtensions(time.Now())
+		if a.picker == nil {
+			t.Fatal("missing prompt")
+		}
+		a.paletteKey(event{key: key})
+		if a.picker != nil {
+			t.Fatalf("%s left the empty prompt open", key)
+		}
+		r := quackReply(t, a, c)
+		if r.Error != nil || key == "Escape" && r.Data != nil || key != "Escape" && string(r.Data) != `""` {
+			t.Fatalf("%s returned %q, %v", key, r.Data, r.Error)
+		}
+	}
+}
+
 func TestExtensionTakesFocusOnlyInPlace(t *testing.T) {
 	a := extensionApp(t)
 	c := connectExtension(a)

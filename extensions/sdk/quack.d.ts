@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 through 10.
+ * The API of Quack extensions, versions 1 through 16.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -121,6 +121,25 @@ declare module "quack" {
     readonly patch: string
     readonly truncated: boolean
     readonly skippedDrafts: number
+  }
+
+  /** API 16. A read-only native changes tab. Reuse an ID to replace its contents.
+   * Up to 500 files, 1 MiB of JSON. Paths are labels only. No checkout or disk reads. */
+  export interface ExtensionDiff {
+    readonly id: string
+    readonly title: string
+    readonly files: readonly DiffFile[]
+  }
+
+  export interface DiffFile {
+    readonly path: string
+    readonly previousPath?: string
+    readonly status?: "added" | "modified" | "removed" | "renamed" | "copied"
+    /** Unified hunks starting with @@, without file headers. Up to 3000 rows per file. */
+    readonly patch?: string
+    readonly info?: string
+    /** Zero-based source line. Omit for a file note. Unmatched notes keep their original coordinates. */
+    readonly annotations?: readonly { readonly side?: "old" | "new"; readonly line?: number; readonly author?: string; readonly body: string }[]
   }
 
   export interface DocumentSymbol {
@@ -266,6 +285,8 @@ declare module "quack" {
      * await ctx.showPage({ title: "Issue 12", markdown: `# ${issue.title}\n\n${issue.body}` })
      */
     showPage(page: ExtensionPage): Promise<void>
+    /** API 16. Open a native, read-only diff with optional line comments. */
+    showDiff(diff: ExtensionDiff): Promise<void>
 
     /** Opens a view of this extension in the sidebar. */
     showView(id: string): Promise<void>
@@ -506,6 +527,9 @@ declare module "quack" {
     /** API 10. True when displayed, independently of keyboard focus. */
     readonly visible: boolean
     onVisibilityChange(handler: (visible: boolean) => void): Disposable
+    /** API 16. Update this tab and sidebar heading without reopening the view.
+     * Quack displays a single line of up to 160 characters. Pass "" to restore the manifest title. */
+    setTitle(title: string): Promise<void>
     /** Send up to 256 KiB of JSON after onOpen. */
     postMessage(message: Json): Promise<void>
     /** Moving the view leaves it, its page and its process alive. */
@@ -812,6 +836,15 @@ declare module "quack" {
 
   export namespace http {
     /**
+     * API 16. Fetch a small public PNG, JPEG or WebP as a base64 data URL for
+     * an image in a WebView. No login, cookies or custom headers. The URL and
+     * redirects must use HTTPS hosts listed in permissions.hosts. Limit of
+     * 128 KiB and 1024 pixels per side. In tests, supply the data URL as the
+     * body of a GET response with editor.respond.
+     */
+    function image(url: string, options?: CallOptions): Promise<string>
+
+    /**
      * Sends an https request to a host listed in `"hosts"` in permissions, with
      * a limit of 30 seconds and a 3 MiB response. Redirects can only lead to
      * listed hosts. A request with an account needs no entry in `"hosts"`.
@@ -898,7 +931,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, ExtensionDiff, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -935,6 +968,8 @@ declare module "quack/test" {
 
   /** A test page and its simulated JSON lines program. No browser or child is started. */
   export interface FakeWebView {
+    /** Last title requested, or undefined before setTitle. */
+    readonly title: string | undefined
     setVisible(visible: boolean): void
     readonly location: "right" | "tab"
     readonly messages: readonly Json[]
@@ -996,6 +1031,7 @@ declare module "quack/test" {
     output(name: string): string
     readonly shownOutput?: string
     readonly pages: readonly ExtensionPage[]
+    readonly diffs: readonly ExtensionDiff[]
     readonly copied: readonly string[]
     readonly previews: readonly EditPreview[]
     setDiagnostics(items: readonly Problem[]): void

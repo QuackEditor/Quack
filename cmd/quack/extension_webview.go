@@ -55,7 +55,7 @@ func (a *app) saveWebViews(w *world) {
 	awaitingSelection := slices.ContainsFunc(pending, func(s savedWebView) bool { return s.Active })
 	index := 0
 	for i, t := range a.Tabs {
-		if t.page != nil && t.page.web == nil {
+		if t.diff.external() || t.page != nil && t.page.web == nil {
 			continue
 		}
 		for len(pending) > 0 && pending[0].Index <= index {
@@ -336,6 +336,7 @@ func (a *app) closeExtensionWebViews(owner string) {
 }
 
 type webRequest struct {
+	Title                         string
 	Run                           uint64
 	View, Location, HTML, Program string
 	Instance, Process             int
@@ -349,6 +350,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 		c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "Invalid WebView request"))
 		return nil
 	}
+	q.Title = extensionText(q.Title, 160)
 	var packet string
 	if m.Method == "webviews.post" {
 		if len(q.Payload) == 0 || len(q.Payload) > 256<<10 {
@@ -417,6 +419,23 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 		w := p.extension
 		proc := w.process
 		switch m.Method {
+		case "webviews.setTitle":
+			if w.owner.API < 16 {
+				fail(extbridge.PermissionDenied, "WebView titles require API 16")
+				return
+			}
+			title := q.Title
+			if title == "" {
+				title = w.owner.WebViews[w.name].Title
+			}
+			if title != w.title {
+				w.title = title
+				if i := a.webTabIndex(p); i >= 0 {
+					t := a.Tabs[i]
+					t.Title, t.page.title = title, title
+				}
+				a.paint = true
+			}
 		case "webviews.post":
 			if !w.ready || a.web.state != "ready" {
 				fail(extbridge.Busy, "The WebView is not ready")

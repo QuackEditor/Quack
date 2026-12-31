@@ -53,6 +53,8 @@ async function useServices(ctx: CommandContext): Promise<void> {
   const login = await accounts.current("example") ?? await ctx.signIn("example", { server: "api.example.com" })
   if (!login) return
   const open = await http.fetch("https://example.com/a", { signal: ctx.signal })
+  const image = await http.image("https://example.com/image", { signal: ctx.signal })
+  if (!image.startsWith("data:image/png;base64,")) throw Error("Missing image")
   const mine = await http.fetch("https://api.example.com/b", { account: "example" })
   const { n } = await mine.json<{ n: number }>()
   const sent = await ctx.send("https://api.example.com/c", { account: "example", summary: "Add", body: "{}", headers: { "Content-Type": "application/json" } })
@@ -139,6 +141,7 @@ export function activate(): void {
     if (ctx.target) {
       await ctx.previewEdits({ title: "Changes", edits: [{ range: line(0, 0, 1), text: "!" }] })
     } else {
+      await ctx.showDiff({ id: "sample", title: "Sample", files: [{ path: "a.txt", patch: "@@ -1 +1 @@\n-old\n+new" }] })
       await ctx.showPage({ title: "Report", markdown: "# Results", actions: [{ label: "Go", command: "editor" }, { label: "Open", path: "a.txt" }] })
     }
   } })

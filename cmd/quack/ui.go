@@ -581,8 +581,12 @@ func (a *app) missingFilePanel(t *tab, bottom int) {
 	a.note(b.x+39, b.y+b.h-15, hint, a.fg)
 }
 
-// Status controls span the window, including the reserved WebView sidebar.
-// Keep the editor layout width unchanged while painting their popups.
+// Editor popups float over all panes, including both sidebars and the dock.
+func (a *app) popupSpace(anchor box) (left, right, above, below int) {
+	return 6, a.windowWidth() - 6, anchor.y - a.barHeight(), a.contentBottom() - anchor.y - anchor.h
+}
+
+// Keep the editor layout width unchanged while painting window overlays.
 func (a *app) clipWindow() {
 	a.clip = box{0, 0, a.windowWidth(), a.h}
 }

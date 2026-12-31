@@ -592,7 +592,8 @@ func (a *app) drawHover() {
 			return
 		}
 	}
-	a.full()
+	a.clipWindow()
+	defer a.full()
 	a.panel(c.panel, 7)
 	a.drawHoverLines(c)
 	a.drawHoverCopy(c, c.copyButton(), 1)

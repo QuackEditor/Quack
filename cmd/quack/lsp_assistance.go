@@ -301,24 +301,22 @@ func (a *app) drawAssistance() {
 	if h == nil || h.anchor.h == 0 || len(h.items) == 0 && h.signature == nil || !a.currentAssist(h) {
 		return
 	}
-	a.full()
+	a.clipWindow()
 	if h.signature != nil {
 		a.drawSignature(h)
 		return
 	}
 	row := a.assistRow()
-	top, bottom := a.editorTop(), a.editorFloor()
-	above, below := h.anchor.y-top, bottom-h.anchor.y-h.anchor.h
+	left, right, above, below := a.popupSpace(h.anchor)
 	n := min(7, len(h.items), (max(above, below)-10)/row)
 	if n < 1 {
 		return
 	}
-	left, right := a.editorLeft(), a.editorEdge()
-	width := min(max(480, 60*a.cw), right-left-12)
+	width := min(max(480, 60*a.cw), right-left)
 	if width < 64 {
 		return
 	}
-	b := box{max(left+6, min(h.anchor.x-10, right-width-6)), h.anchor.y + h.anchor.h, width, n*row + 10}
+	b := box{clamp(h.anchor.x-10, left, right-width), h.anchor.y + h.anchor.h, width, n*row + 10}
 	if below < b.h {
 		b.y = h.anchor.y - b.h
 	}
@@ -405,8 +403,7 @@ func (a *app) completionText(value string, x, end, baseline, tab int, state synt
 // argument behind the glyphs so its type and default value keep their colors.
 func (a *app) drawSignature(h *assistance) {
 	sig := h.signature
-	left, right := a.editorLeft()+6, a.editorEdge()-6
-	above, below := h.anchor.y-a.editorTop(), a.editorFloor()-h.anchor.y-h.anchor.h
+	left, right, above, below := a.popupSpace(h.anchor)
 	const padX, padY = 12, 7
 	d := h.origin.doc
 	rules := wrapRules{cols: min(90, (right-left-2*padX)/a.cw), tab: d.indent.size(), code: true}

@@ -133,11 +133,11 @@ func TestSignatureCodeRendering(t *testing.T) {
 			t.Fatalf("missing syntax or parameter emphasis: %v, %v", colors, marked)
 		}
 	}
-	a.w = a.Width + 230
+	a.Width, a.w = 320, 550
 	a.list = nil
 	a.drawSignature(h)
-	if h.panel.h <= a.lh+14 || h.panel.x < a.Width || h.panel.x+h.panel.w > a.w {
-		t.Fatal("signature did not wrap in pane", h.panel)
+	if h.panel.h != a.lh+14 || h.panel.x < 6 || h.panel.x >= a.Width || h.panel.x+h.panel.w > a.w {
+		t.Fatal("signature did not extend over sidebar", h.panel)
 	}
 }
 

@@ -441,7 +441,7 @@ func TestHoverFontZoom(t *testing.T) {
 func TestHoverLayout(t *testing.T) {
 	a := scrollApp()
 	a.palette = &themes[0]
-	a.Font, a.h, a.w = 16, 500, 587
+	a.Font, a.h, a.w = 16, 500, 327
 	a.prefs.Minimap = false
 	// Proportional, monospace and emphasis runs have different advances.
 	for f, step := range map[*face]int{&a.files: 7, &a.code: 10, &a.italic: 8} {
@@ -494,7 +494,7 @@ func TestHoverLayout(t *testing.T) {
 	wide := &hoverCard{text: strings.Repeat("x", 115)}
 	a.layoutHover(wide, box{a.codeRight() - 30, 50, 30, 24})
 	b := wide.panel
-	if wide.rows != 1 || b.w < 805 || b.x < a.Width || b.x+b.w > a.codeRight() || wide.copyButton().x < b.x+hoverPadX+805 {
+	if wide.rows != 1 || b.w < 805 || b.x < 6 || b.x+b.w != a.windowWidth()-6 || wide.copyButton().x < b.x+hoverPadX+805 {
 		t.Fatal("unnecessary wrap, overflow or copy icon overlap", b)
 	}
 	// The icon must stay clear of selectable text on every scroll step.
@@ -847,5 +847,25 @@ func TestHoverCodeLigatures(t *testing.T) {
 				t.Fatal("lost selection boundary", at)
 			}
 		}
+	}
+}
+
+func TestHoverAcrossGroups(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.web.width = 800, 640, 200
+	a.Font, a.palette = 16, &themes[0]
+	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
+	a.splitEditor(false)
+	a.layoutGroups()
+	anchor := box{a.editorLeft() + 40, a.editorTop() + 40, 20, a.lh}
+	c := &hoverCard{text: strings.Repeat("x", 100)}
+	a.layoutHover(c, anchor)
+	b := c.panel
+	if c.rows != 1 || b.x >= a.Width || b.x < 6 || b.x+b.w != a.windowWidth()-6 {
+		t.Fatal("hover should span the split and both sidebars", b)
+	}
+	button := c.copyButton()
+	if button.x <= a.w || c.copyButtonAt(a.hoverList(c), button.x+1, button.y+1) != 1 {
+		t.Fatal("copy button unreachable over the web sidebar", button)
 	}
 }

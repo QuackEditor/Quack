@@ -56,7 +56,7 @@ func (a *app) dropdownLayout(m *treeMenu) treeMenuLayout {
 		space = above
 	}
 	n := min(count, (space-2*pad)/stride)
-	if b.w <= 0 || b.h <= 0 || n < 1 || a.w < 64 {
+	if b.w <= 0 || b.h <= 0 || n < 1 || a.windowWidth() < 64 {
 		return treeMenuLayout{}
 	}
 
@@ -67,16 +67,16 @@ func (a *app) dropdownLayout(m *treeMenu) treeMenuLayout {
 	if n < count {
 		w += scrollW
 	}
-	w = min(w, a.w-2*pad)
+	w = min(w, a.windowWidth()-2*pad)
 	h := n*stride + 2*pad
 	x, y := b.x, b.y+b.h+gap
-	if b.x+b.w/2 > a.w/2 {
+	if b.x+b.w/2 > a.windowWidth()/2 {
 		x += b.w - w
 	}
 	if up {
 		y = b.y - gap - h
 	}
-	x = clamp(x, pad, a.w-pad-w)
+	x = clamp(x, pad, a.windowWidth()-pad-w)
 	l := treeMenuLayout{panel: box{x, y, w, h}, list: box{x + pad, y + pad, w - 2*pad, h - 2*pad}}
 	l.scroll = scrollList{header: l.list.y, height: l.list.h, stride: stride, count: count, pos: &d.row, motion: &a.wheel}
 	l.scroll.bound()
@@ -113,7 +113,7 @@ func (a *app) drawDropdown(m *treeMenu, l treeMenuLayout) {
 		}
 	}
 	a.shiftY = scrollShift{}
-	a.full()
+	a.clipWindow()
 	if l.track.w > 0 {
 		a.drawScrollbar(l.scroll, l.track.x+l.track.w, a.drag == "dropdown" || l.track.has(a.mx, a.my))
 	}

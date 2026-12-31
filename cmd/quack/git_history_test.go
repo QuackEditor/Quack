@@ -606,7 +606,7 @@ func TestHistoryHintInlineHashCopy(t *testing.T) {
 }
 
 func TestHistoryHintCopyButtonFollowsHover(t *testing.T) {
-	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("x", 100), author: "Test", email: "test@example.org"}
+	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("x", 160), author: "Test", email: "test@example.org"}
 	a := historyHintApp(c, 1)
 	a.icons[iconDuplicate] = box{x: 1234, w: 20, h: 20}
 	check := func(x, y, wantY int) {
@@ -656,7 +656,7 @@ func TestHistoryHintCopyButtonFollowsHover(t *testing.T) {
 		}
 	}
 	check(b.x, h.panel.y+1, -1)
-	check(a.Width+2, b.y+h.step, -1)
+	check(h.panel.x-1, b.y+h.step, -1)
 }
 
 func TestHistoryHintWordHighlight(t *testing.T) {

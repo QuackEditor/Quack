@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="Your AI companion.">
   <meta name="twitter:image" content="https://quackeditor.com/extensions/quack.quackie/share.jpg?v=c8016bf93f73c080">
   <meta name="twitter:image:alt" content="Quackie extension for the Quack code editor">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Your AI companion.","image":"https://quackeditor.com/extensions/quack.quackie/share.jpg?v=c8016bf93f73c080","keywords":["AI","Productivity"],"name":"Quackie","sameAs":"https://github.com/QuackEditor/quack-ext-quackie","softwareRequirements":"Quack","softwareVersion":"0.6.0","thumbnailUrl":"https://quackeditor.com/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png","url":"https://quackeditor.com/extensions/quack.quackie/"}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","applicationCategory":"DeveloperApplication","description":"Your AI companion.","image":"https://quackeditor.com/extensions/quack.quackie/share.jpg?v=c8016bf93f73c080","keywords":["AI","Productivity"],"name":"Quackie","sameAs":"https://github.com/QuackEditor/quack-ext-quackie","softwareRequirements":"Quack","softwareVersion":"0.7.0","thumbnailUrl":"https://quackeditor.com/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png","url":"https://quackeditor.com/extensions/quack.quackie/"}</script>
 
   
   <link rel="icon" href="/extensions/images/9030ca5f7b77ed8480d8206d3f4d0f4d87d0a6b94f6998b5da61de33f92c9a88.png" type="image/png">
@@ -111,9 +111,9 @@
 
     <div class="identity">
       <h1>Quackie</h1>
-      <div class="meta">QuackEditor · v0.6.0 · quack.quackie</div>
+      <div class="meta">QuackEditor · v0.7.0 · quack.quackie</div>
     </div>
-    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-quackie.git&amp;commit=43ac9c4cfb08a7b417f9a43406d125ccd545fcea&amp;id=quack.quackie&amp;version=0.6.0">
+    <a class="install" href="quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-quackie.git&amp;commit=f971f7adb8d5805213e52abda0e3dbb9c2e09d33&amp;id=quack.quackie&amp;version=0.7.0">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       Install in Quack
     </a>
@@ -128,11 +128,11 @@
       <a href="https://github.com/QuackEditor/quack-ext-quackie">Repository ↗</a>
       <a href="https://github.com/QuackEditor/quack-ext-quackie/issues">Issues ↗</a>
       <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
-      <button aria-controls="commit" aria-expanded="false">Official registry · 43ac9c4cfb</button>
+      <button aria-controls="commit" aria-expanded="false">Official registry · f971f7adb8</button>
     </div>
     <div id="commit" hidden>
-      <p class="meta">Registered commit · v0.6.0</p>
-      <div class="command"><code>43ac9c4cfb08a7b417f9a43406d125ccd545fcea</code>
+      <p class="meta">Registered commit · v0.7.0</p>
+      <div class="command"><code>f971f7adb8d5805213e52abda0e3dbb9c2e09d33</code>
   <button type="button" aria-label="Copy commit SHA" title="Copy commit SHA">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
   </button>
@@ -218,7 +218,7 @@
     
       
         
-        <li>Ask about the project, or select code in the editor and click <strong>Selection</strong> to attach a snapshot of unsaved text. Click the chip to remove it.</li>
+        <li>Ask about the project, or select code in the editor and choose <strong>&#43; → Selection</strong> to attach a snapshot of unsaved text. Click the chip to remove it.</li>
         
       
     
@@ -250,12 +250,37 @@
     
       
     
+      <h4>Bring editor context into chat</h4>
+      
+    
+      
+    
+      <p>Right-click a selection, editor, file, tab or folder and choose <strong>Ask Quackie</strong> under Extensions. This docks chat with an attachment ready for your question. A folder attaches its path only. Nothing is sent until you send the message.</p>
+    
+      
+    
+      <p>Click <strong>&#43;</strong> in the composer or type <strong>@</strong> after a space to choose the current file, selection, open tabs, symbol, Problems, tracked Git changes, project file or text search hits. Symbols include source up to the next outline entry. Attach up to eight snapshots totaling 896 KiB after JSON encoding. Quackie reserves the remaining 128 KiB for your prompt, project instructions and message metadata. Click a chip to remove it. Attach again to pick up later edits.</p>
+    
+      
+    
+      <p>Type <strong>/</strong> for prompt shortcuts. Use <code>/review</code>, <code>/explain</code>, <code>/fix</code>, <code>/test</code>, <code>/plan</code>, <code>/refactor</code>, <code>/commit</code> or <code>/compact</code>, followed by any details. These send instructions to Codex with the current attachments and chat permissions. For example, attach Problems and type <code>/fix</code>. The compact shortcut requests a handoff summary and keeps your history.</p>
+    
+      
+    
+      <p>Use <strong>Manage Slash Commands</strong> for your own prompts and <strong>Edit Chat Instructions</strong> for text included with every message in this project. Save empty text to remove an entry. <strong>Toggle Chat Sounds</strong> enables completion, failure and approval cues while the chat view is connected. Sounds start off.</p>
+    
+      
+    
       <h4>Switch and resume chats</h4>
       
     
       
     
       <p>Click <strong>New chat</strong> (&#43;) to start another conversation, even while a reply is running. There is only one unsent chat. Clicking &#43; again returns to it with its draft and selection. Click the chat title at the top left to switch between chats or search this project’s titles. Running chats appear first. <strong>!</strong> means a chat needs approval and <strong>●</strong> marks an unread reply. Stop and approval buttons apply to the displayed chat. Concurrent chats work in the same project folder and can edit the same files.</p>
+    
+      
+    
+      <p>New chats ask Codex to include a short title in the first reply. Quackie uses it in chat history and hides it from the conversation. This needs no extra model turn. If Codex skips the title, the first prompt stays as the title. Manual renames take precedence.</p>
     
       
     
@@ -354,7 +379,50 @@
     
       
     
-      <p>The completion exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.</p>
+      <p>The exclusions below apply to DeepSeek requests only. They do not restrict the Codex CLI or text you attach to chat.</p>
+    
+      
+    
+      <h3>Editor actions with DeepSeek</h3>
+      
+    
+      
+    
+      <p>Set a DeepSeek key as described below. These commands work independently of automatic completions and Codex. Quack asks for document editing, project read and Git read permissions. Requests can incur charges.</p>
+    
+      
+    
+      
+        <ul>
+        <li>Select a block in a named file and press <strong>Ctrl&#43;K</strong> or choose <strong>Edit Selection with DeepSeek</strong>. Describe the change, review the native comparison and choose Apply to change the draft in one undo step. If the key is taken, rebind the command in Settings.</li>
+        
+      
+    
+      
+        
+        <li>Choose <strong>Fix Diagnostic with DeepSeek</strong> to pick a Problem in the current file. The nearest appears first. Review the proposed change before applying it.</li>
+        
+      
+    
+      
+        
+        <li>Select code and choose <strong>Generate Tests with DeepSeek</strong> to open a new unsaved test file. Check imports and save it where you want it.</li>
+        
+      
+    
+      
+        
+        <li>Run <strong>Review Changes with DeepSeek</strong> for the project, or right-click a file or tab to narrow the review. Choose staged, unstaged on disk, or unstaged including loaded drafts. Reviews cover tracked text changes. A truncated diff, skipped draft, unsupported path, excluded file or patch over 48,000 characters stops the request.</li>
+        </ul>
+      
+    
+      
+    
+      <p>Open a finding to jump to source. Purple AI annotations appear when the reviewed line matches the loaded draft. Right-click a finding for its explanation, a proposed fix, a chat follow-up or dismissal. Rerun after editing. <strong>Show Review Findings</strong> returns to the list and <strong>Clear Review</strong> removes it. Results last until the extension stops.</p>
+    
+      
+    
+      <p>Edits and tests send up to 16,000 characters of selected or diagnostic-region text, up to 3,000 surrounding characters on each side, the file extension and instructions or diagnostic. Review sends the chosen patch including paths. All use the DeepSeek chat endpoint and respect exclusions. Check your diff for secrets before sending.</p>
     
       
     
@@ -483,7 +551,7 @@
     
       
         <ul>
-        <li><strong>Context.</strong> Quack grants access to open documents. Quackie reads the active draft around the cursor, up to 300 lines above and 300 below. It keeps the nearest complete lines within 16,000 characters on each side, including the current line on that side. It sends no project paths, other tabs or previous snapshots.</li>
+        <li><strong>Context.</strong> For inline completions, Quackie reads the active draft around the cursor, up to 300 lines above and 300 below. It keeps the nearest complete lines within 16,000 characters on each side, including the current line on that side. It sends no project paths, other tabs or previous snapshots.</li>
         
       
     
@@ -495,7 +563,7 @@
     
       
         
-        <li><strong>Exclusions.</strong> Both manual and automatic requests skip <a href="https://github.com/QuackEditor/quack-ext-quackie/blob/43ac9c4cfb08a7b417f9a43406d125ccd545fcea/src/privacy.ts">sensitive paths</a> such as <code>.env</code>, <code>*.pem</code>, SSH keys and credential folders. Add project rules with <strong>Quackie: Edit ignore patterns</strong>. A name like <code>*.local.ts</code> matches anywhere. Use <code>private/**</code> for a directory at the root and <code>**/generated/**</code> for nested folders. Matches ignore case. Custom rules can only exclude more files.</li>
+        <li><strong>Exclusions.</strong> Both manual and automatic requests skip <a href="https://github.com/QuackEditor/quack-ext-quackie/blob/f971f7adb8d5805213e52abda0e3dbb9c2e09d33/src/privacy.ts">sensitive paths</a> such as <code>.env</code>, <code>*.pem</code>, SSH keys and credential folders. Add project rules with <strong>Quackie: Edit ignore patterns</strong>. A name like <code>*.local.ts</code> matches anywhere. Use <code>private/**</code> for a directory at the root and <code>**/generated/**</code> for nested folders. Matches ignore case. Custom rules can only exclude more files.</li>
         
       
     
@@ -537,7 +605,7 @@ quack-ext test . --json</code></pre>
     
       
     
-      <p>The build inlines the chat UI and duck icon into <code>dist/index.html</code>. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run <strong>Extensions: Reload</strong> in Quack after editing the TypeScript.</p>
+      <p>The build inlines the chat UI, duck icon and welcome illustration into <code>dist/index.html</code>. Commit that file with UI changes. The test editor simulates accounts, HTTP responses, WebViews and the CLI. The tests need no API key or network. Run <strong>Extensions: Reload</strong> in Quack after editing the TypeScript.</p>
     
   </section>
 

@@ -719,6 +719,37 @@ func TestWebViewPixelLayout(t *testing.T) {
 	}
 }
 
+func TestWebViewFrameAfterSettingsThemeChange(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := settingsApp(1024)
+	a.win.parent = &windowSurface{}
+	a.changeSetting(firstTheme + 1)
+	selected := a.palette
+	if a.settingsParentPalette() != selected {
+		t.Fatal("theme change did not request an editor paint")
+	}
+
+	// The first paint sends the theme to the helper using the old texture.
+	a.paint, a.settings.refreshParent = false, false
+	a.hoverAppearance(firstTheme + 2)
+	if a.palette == selected || a.settingsParentPalette() != nil {
+		t.Fatal("hover should preview a different theme in Settings alone")
+	}
+	a.paint = false
+	p := &webPane{texture: 1}
+	a.scheduleWebFrame(p)
+	if !a.paint || a.settingsParentPalette() != selected || a.web.repaint {
+		t.Fatal("late WebView frame should refresh the editor with the selected theme")
+	}
+
+	a.hoverAppearance(0)
+	a.win.parent, a.settings, a.paint = nil, nil, false
+	a.scheduleWebFrame(p)
+	if a.paint || !a.web.repaint {
+		t.Fatal("normal WebView updates should still replay the editor buffer")
+	}
+}
+
 func TestWebViewResizeFrames(t *testing.T) {
 	p := webPane{texture: 1, texW: 400, texH: 600, viewport: webViewport{w: 700, h: 650}}
 	if !p.useFrame(580, 620) {

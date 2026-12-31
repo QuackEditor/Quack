@@ -301,13 +301,8 @@ func (a *app) pollWeb() {
 								return
 							}
 						}
-						// A drag advances the divider together with the texture.
+						a.scheduleWebFrame(p)
 						exact := w == p.viewport.w && h == p.viewport.h
-						if p.texture == 0 || p.resizing {
-							a.paint = true
-						} else {
-							v.repaint = true
-						}
 						slot := webTab
 						if p == v.panes[webSide] {
 							slot = webSide
@@ -347,6 +342,20 @@ func (a *app) pollWeb() {
 				}
 			}
 		}
+	}
+}
+
+func (a *app) scheduleWebFrame(p *webPane) {
+	if a.settingsWindow() {
+		// The replay buffer belongs to Settings. The WebView's new colors
+		// arrive after the editor has already drawn the theme change.
+		a.settings.refreshParent = true
+		a.paint = true
+	} else if p.texture == 0 || p.resizing {
+		// A drag advances the divider together with the texture.
+		a.paint = true
+	} else {
+		a.web.repaint = true
 	}
 }
 

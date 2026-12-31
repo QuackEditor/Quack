@@ -817,12 +817,27 @@ func (a *app) drawScene() {
 	}
 }
 
+// A WebView can finish painting while the pointer is still on a theme
+// tile. Use the committed colors behind Settings even during a preview.
+func (a *app) settingsParentPalette() *palette {
+	s := a.settings
+	if s == nil || !s.refreshParent || a.popupOpen() {
+		return nil
+	}
+	if s.beforeHover != nil {
+		return s.beforeHover
+	}
+	return a.palette
+}
+
 func (a *app) render() {
-	// Commit changes to the editor behind Settings, keeping hover previews
-	// local to the dialog. Its controls are painted last for caret replay.
-	if s := a.settings; s != nil && s.refreshParent && !a.popupOpen() && s.previewHover == 0 {
+	// Paint Settings last so its controls stay in the caret replay buffer.
+	if parent := a.settingsParentPalette(); parent != nil {
+		s := a.settings
 		s.refreshParent = false
 		a.win.drawParent(func() {
+			preview := a.palette
+			a.palette = parent
 			x, y := a.mx, a.my
 			a.mx, a.my = -1, -1
 			a.settings = nil
@@ -830,6 +845,7 @@ func (a *app) render() {
 			a.flush(true)
 			a.win.present()
 			a.settings = s
+			a.palette = preview
 			a.mx, a.my = x, y
 		})
 	}

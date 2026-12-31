@@ -475,3 +475,46 @@ func TestExtensionMenuIcons(t *testing.T) {
 		t.Fatal("resolving menu icons started the extension host")
 	}
 }
+
+func TestExtensionWebPickerFocus(t *testing.T) {
+	for _, method := range []string{"Escape", "Return", "click", "ui.pickMany", "ui.prompt"} {
+		t.Run(method, func(t *testing.T) {
+			a := manifestApp(t, api4Manifest)
+			pane := &webPane{id: 1}
+			a.web.panes[webSide] = pane
+			a.focusWeb(webSide)
+			c := connectExtension(a)
+			call := "ui.pick"
+			if strings.HasPrefix(method, "ui.") {
+				call = method
+			}
+			sendQuack(c, call, map[string]any{"run": 1, "value": "query", "items": []extbridge.PickItem{{Label: "Current file"}}})
+			waitExtensions(t, a, "picker", func() bool { return a.picker != nil })
+			if a.webInput() != nil {
+				t.Fatal("web input active behind picker")
+			}
+			switch method {
+			case "click":
+				b := a.commandLayout().list
+				e := event{kind: evDown, button: 1, x: b.x + 10, y: b.y + 10}
+				a.paletteMouse(e)
+				e.kind = evUp
+				a.paletteMouse(e)
+			case "ui.pickMany":
+				pickMenu(t, a, "[ ] Current file")
+				pickMenu(t, a, "Done")
+			case "ui.prompt":
+				a.paletteKey(event{key: "Return"})
+			default:
+				a.paletteKey(event{key: method})
+			}
+			m := quackReply(t, a, c)
+			if m.Error != nil || (method == "Return" || method == "click") && string(m.Data) != "0" {
+				t.Fatalf("picker returned %q, %v", m.Data, m.Error)
+			}
+			if a.webInput() != pane || a.extensions.runs[1].origin.focus != "web" {
+				t.Fatalf("expected keyboard input back in WebView, focus = %q", a.focus)
+			}
+		})
+	}
+}

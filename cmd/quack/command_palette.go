@@ -19,6 +19,7 @@ type commandPalette struct {
 	loadingSync  bool
 	profile      string
 	focus        string
+	returnWeb    *webPane // extension question opened from this pane
 	all, matches []command
 	recency      map[string]int
 	choiceIcons  map[string]symbol
@@ -303,8 +304,8 @@ func (a *app) finishCommands(run bool) {
 	if run && p.disabled(p.selected) {
 		return
 	}
-	if a.settings != nil {
-		after = p.focus // Settings stays open below
+	if a.settings != nil || p.returnWeb != nil && p.returnWeb == a.web.panes[a.web.focus] {
+		after = p.focus
 	}
 	a.stopScroll()
 	a.arrow = arrowMotion{}

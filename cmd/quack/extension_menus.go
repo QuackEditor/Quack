@@ -87,8 +87,7 @@ func (a *app) pickManyFor(c *extensionClient, r *extensionRun, ask uint64, title
 		}
 		list[0] = choice(iconCheck, "Done", func() { c.answer(a, r, append([]int{}, selected...)) })
 		a.syncMenu(choice(iconExtension, title, nil), list...)
-		r.ask, r.picker = ask, a.picker
-		a.picker.cancel = func() { c.answer(a, r, nil) }
+		c.trackPicker(a, r, ask)
 	}
 	show()
 }

@@ -43,6 +43,60 @@ func (gs *editorGroups) at(x, y int) (*editorGroup, *groupNode) {
 	return gs.root.at(x, y)
 }
 
+// Find a perpendicular divider that actually reaches the requested edge.
+// For example, at a vertical split look along the right edge of the left
+// subtree and the left edge of the right subtree for horizontal lines.
+func (n *groupNode) edgeDivider(down, far bool, pos int) *groupNode {
+	for n.leaf == nil {
+		second := far
+		if n.down == down {
+			delta := pos - n.axis()
+			if abs(delta) <= 2*splitGrab {
+				return n
+			}
+			second = delta > 0
+		}
+		if second {
+			n = n.second
+		} else {
+			n = n.first
+		}
+	}
+	return nil
+}
+
+func (n *groupNode) axis() int {
+	if n.down {
+		return n.divider.y
+	}
+	return n.divider.x
+}
+
+func (n *groupNode) cornerAt(x, y int) splitCorner {
+	pos := y
+	if n.down {
+		pos = x
+	}
+	first := n.first.edgeDivider(!n.down, true, pos)
+	second := n.second.edgeDivider(!n.down, false, pos)
+	// Capture both arms of a cross. For two nearby T junctions, take
+	// only the nearer arm so grabbing one never snaps the other to it.
+	if first == nil || second != nil && abs(second.axis()-pos) < abs(first.axis()-pos) {
+		first, second = second, first
+	}
+	if first == nil {
+		return splitCorner{}
+	}
+	if second != nil && second.axis() != first.axis() {
+		second = nil
+	}
+	v, h := n, first
+	if n.down {
+		v, h = first, n
+	}
+	return splitCorner{dx: x - v.axis(), dy: y - h.axis(), groups: [3]*groupNode{n, first, second}}
+}
+
 func (n *groupNode) resize(x, y int) {
 	size, at := n.area.w-1, x-n.area.x
 	if n.down {
@@ -228,6 +282,15 @@ func (a *app) dropGroupTab(d *groupDrag, drop groupDrop) {
 }
 
 func (a *app) cancelGroupDrag() bool {
+	if a.corner.groups[0] != nil {
+		a.corner = splitCorner{}
+		a.paint = true
+		if a.drag == "corner" {
+			a.drag = ""
+			a.groupChanged()
+			return true
+		}
+	}
 	if a.session == nil || a.groups == nil || a.groups.drag == nil && a.groups.resize == nil {
 		return false
 	}
@@ -250,7 +313,7 @@ func (a *app) groupCapture(e event) bool {
 		if e.kind == evMouse {
 			n.resize(e.x, e.y)
 		}
-		if e.kind == evUp {
+		if e.kind == evUp && e.button == 1 {
 			gs.resize = nil
 			a.groupChanged()
 		}
@@ -366,7 +429,11 @@ func (a *app) groupMouse(e event) bool {
 		g.offset = clamp(g.offset+int(math.Round(delta*a.prefs.wheelDistance(e, a.lh))), 0, g.limit)
 	case evMouse:
 		if a.win != nil {
-			a.win.pointer(cursorHand)
+			icon := cursorArrow
+			if g.add.has(e.x, e.y) || g.maximize.has(e.x, e.y) || i >= 0 && a.groupCloseAt(g, i) {
+				icon = cursorHand
+			}
+			a.win.pointer(icon)
 		}
 	case evDown:
 		a.blurFind()

@@ -329,7 +329,9 @@ Click in a group to focus it, then open a file from the tree or Quick Open. If t
 
 Drag a tab to another group's tab bar to place it between tabs, or drop it in the middle of the editor to move it there. Drop it near an edge to split in that direction. If it's the only tab in its group, dropping it at its own edge gives you a second view. Press Esc to cancel a drag.
 
-Drag the divider to resize or double-click it to divide the space equally. Click the four corners at the right of a tab bar to maximize that group and click again to restore the layout. When the window gets too small, Quack temporarily shows just the focused group. Git reviews, extension pages and Zen mode use the full editor area.
+Drag a divider to resize a group. Where dividers meet, drag the intersection to resize both directions at once. Double-click a divider to split the space equally or double-click the intersection to reset both directions.
+
+Click the four corners at the right of a tab bar to maximize that group and click again to restore the layout. When the window gets too small, Quack temporarily shows just the focused group. Git reviews, extension pages and Zen mode use the full editor area.
 
 | Action | Default shortcut |
 | --- | --- |

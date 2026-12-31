@@ -38,6 +38,138 @@ func TestEditorGroupInactiveScrollbar(t *testing.T) {
 	hover(edge-scrollW/2, cursorArrow)
 }
 
+func TestEditorGroupTabCursors(t *testing.T) {
+	a := tabApp(t, 700)
+	a.win, a.w, a.h = &window{}, 1600, 800
+	check := func(x, y, want int) {
+		t.Helper()
+		a.win.cursor = cursorText
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if got := a.win.cursor; got != want {
+			t.Fatalf("pointer at %d,%d = %d, want %d", x, y, got, want)
+		}
+	}
+	check(a.tabs[0].x+40, bar/2, cursorArrow)
+	check(a.tabClose(a.tabs[0].box).x+10, bar/2, cursorHand)
+	a.splitEditor(false)
+	a.layoutGroups()
+	a.groups.root.each(func(g *editorGroup) {
+		g.strip = box{g.area.x, g.area.y, g.area.w - 60, bar}
+		g.hits = []tabArea{{box{g.area.x, g.area.y + tabTop, 160, bar - tabTop}, 0}}
+		g.titles = []tabTitle{{owner: g.tabs[0]}}
+		g.add = box{g.area.x + 160, g.area.y, 30, bar}
+		y := g.area.y + bar/2
+		check(g.area.x+45, y, cursorArrow)
+		check(g.area.x+250, y, cursorArrow)
+		check(a.tabClose(g.hits[0].box).x+10, y, cursorHand)
+		check(g.add.x+15, y, cursorHand)
+	})
+}
+
+func TestEditorGroupCross(t *testing.T) {
+	for _, down := range []bool{false, true} {
+		a := previewApp(t)
+		a.w, a.h, a.win = 1600, 920, &window{}
+		a.open("a.go")
+		a.splitEditor(down)
+		a.splitEditor(!down)
+		root := a.groups.root
+		a.layoutGroups()
+		first, second := root, root.second
+		if down {
+			first, second = second, first
+		}
+		x, y := first.axis(), second.axis()
+		// First a T, then a four-way junction at the same spot.
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.win.cursor != cursorMove || a.corner.groups != [3]*groupNode{root, root.second} {
+			t.Fatal("missed T junction", down, a.corner)
+		}
+		a.focusGroup(root.first.leaf, root.first.leaf.selected)
+		a.splitEditor(!down)
+		a.layoutGroups()
+		width, focus := a.Width, a.groups.focus
+		a.mouse(event{kind: evDown, button: 1, x: x + 2, y: y - 2})
+		if a.drag != "corner" || a.corner.groups != [3]*groupNode{root, root.first, root.second} {
+			t.Fatal("missed cross", down, a.corner)
+		}
+		for _, delta := range []int{45, -35, 25} {
+			a.mouse(event{kind: evMouse, x: x + 2 + delta, y: y - 2 - delta})
+			a.layoutGroups()
+			if first.axis() != x+delta || second.axis() != y-delta || root.first.axis() != root.second.axis() ||
+				a.Width != width || a.groups.focus != focus || a.win.cursor != cursorMove {
+				t.Fatal("drag lost an arm, offset or focus", down, first.axis()-x, second.axis()-y)
+			}
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x + 27, y: y - 27})
+		if a.drag != "" || a.corner.active() || a.checkpoint.IsZero() {
+			t.Fatal("corner did not release")
+		}
+		a.mouse(event{kind: evDown, clicks: 2, button: 1, x: x + 25, y: y - 25})
+		if root.share != .5 || root.first.share != .5 || root.second.share != .5 {
+			t.Fatal("double click did not reset both axes")
+		}
+		root.first.share = .32
+		a.layoutGroups()
+		if c := a.splitCornerAt(x, y); c.groups != [3]*groupNode{root, root.second} {
+			t.Fatal("captured a non-aligned divider", c)
+		}
+	}
+}
+
+func TestEditorGroupPanelCorners(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h, a.win = 1600, 960, &window{}
+	a.open("a.go")
+	a.splitEditor(true)
+	a.splitEditor(false)
+	a.showOutputPanel(true)
+	a.layoutGroups()
+	root := a.groups.root
+	drag := func(x, y int) {
+		t.Helper()
+		a.mouse(event{kind: evDown, button: 1, x: x + 1, y: y + 1})
+		a.mouse(event{kind: evMouse, x: x + 31, y: y - 19})
+		if a.win.cursor != cursorMove {
+			t.Fatal("expected panel corner cursor", a.win.cursor)
+		}
+		a.mouse(event{kind: evUp, button: 1, x: x + 31, y: y - 19})
+		a.layoutGroups()
+	}
+	x, y := a.Width, root.axis()
+	drag(x, y)
+	if a.Width != x+30 || root.axis() != y-20 {
+		t.Fatal("sidebar and group should move together")
+	}
+	x, y = root.second.axis(), a.problemsPanel().y
+	drag(x, y)
+	if root.second.axis() != x+30 || a.problemsPanel().y != y-20 {
+		t.Fatal("bottom panel and group should move together")
+	}
+}
+
+func TestEditorGroupHandlePixels(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h, a.palette = 1400, 800, &themes[0]
+	a.open("a.go")
+	a.splitEditor(false)
+	a.splitEditor(true)
+	a.layoutGroups()
+	n := a.groups.root
+	a.mouse(event{kind: evMouse, x: n.axis(), y: n.second.axis()})
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
+		a.full()
+		a.list = nil
+		a.drawGroupDividers(n)
+		if len(a.list) != 4 || a.list[0].w != 1 || a.list[2].h != 1 ||
+			a.list[1].w != handlePixels || a.list[3].h != handlePixels ||
+			a.list[1].x+handlePixels/2 != a.list[0].x || a.list[3].y+handlePixels/2 != a.list[2].y {
+			t.Fatalf("unexpected divider widths or centers at %v: %+v", dpi, a.list)
+		}
+	}
+}
+
 func waitGroupMaps(t *testing.T, a *app) {
 	t.Helper()
 	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {

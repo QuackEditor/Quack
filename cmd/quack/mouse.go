@@ -10,21 +10,36 @@ func (a *app) onSplit(x int) bool { return a.Width > 0 && abs(x-a.Width) <= spli
 // Keep the edges chosen at mouse-down even when the pointer crosses another
 // divider. The offsets prevent a jump when grabbing just beside the lines.
 type splitCorner struct {
-	right, graph, bottom bool
-	dx, dy               int
+	side, right, graph, bottom bool
+	groups                     [3]*groupNode // through line and up to two arms
+	dx, dy                     int
 }
 
-func (c splitCorner) active() bool { return c.graph || c.bottom }
+func (c splitCorner) active() bool { return c.graph || c.bottom || c.groups[0] != nil }
 
 func (a *app) splitCornerAt(x, y int) splitCorner {
 	edge := a.Width
 	right := a.web.width > 0 && abs(x-a.w) <= splitGrab
+	var root *groupNode
+	if a.grouped() && !a.groups.single && a.groups.root.area.w > 0 {
+		root = a.groups.root
+	}
 	if right {
 		edge = a.w
 	} else if !a.onSplit(x) {
+		if root != nil {
+			if b := a.problemsPanel(); b.h > 0 && abs(y-b.y) <= splitGrab && root.area.y+root.area.h == b.y {
+				if n := root.edgeDivider(false, true, x); n != nil {
+					return splitCorner{bottom: true, dx: x - n.axis(), dy: y - b.y, groups: [3]*groupNode{n}}
+				}
+			}
+			if _, n := root.at(x, y); n != nil {
+				return n.cornerAt(x, y)
+			}
+		}
 		return splitCorner{}
 	}
-	c := splitCorner{right: right, dx: x - edge}
+	c := splitCorner{side: true, right: right, dx: x - edge}
 	if b := a.problemsPanel(); b.h > 0 && abs(y-b.y) <= 2*splitGrab {
 		c.bottom, c.dy = true, y-b.y
 	}
@@ -36,15 +51,32 @@ func (a *app) splitCornerAt(x, y int) splitCorner {
 			c.graph, c.dy = true, y-g.y
 		}
 	}
+	if root != nil {
+		if n := root.edgeDivider(true, right, y); n != nil {
+			dy := y - n.axis()
+			if !c.active() || abs(dy) < abs(c.dy) || dy == c.dy {
+				c.graph = c.graph && dy == c.dy
+				c.groups[0], c.dy = n, dy
+			}
+		}
+	}
 	return c
 }
 
 func (a *app) cornerMouse(e event) bool {
 	if a.drag != "corner" {
-		if a.drag != "" || a.popupOrDialog() || e.kind != evMouse && (e.kind != evDown || e.button != 1) {
+		if a.drag != "" || e.kind != evMouse && (e.kind != evDown || e.button != 1) {
+			return false
+		}
+		// A docked Find bar leaves the editor dividers available.
+		find := a.dialog == "find" && a.grouped() && a.settings == nil && !a.popupOpen()
+		if a.popupOrDialog() && !find {
 			return false
 		}
 		a.corner = a.splitCornerAt(e.x, e.y)
+		if find && a.corner.groups[0] == nil {
+			a.corner = splitCorner{}
+		}
 		if !a.corner.active() {
 			return false
 		}
@@ -64,7 +96,7 @@ func (a *app) cornerMouse(e event) bool {
 		}
 		if c.right {
 			a.resizeWebSide(defaultWebSideWidth)
-		} else {
+		} else if c.side {
 			a.SidebarShare = defaultSidebarShare
 			a.fitSidebar()
 		}
@@ -74,6 +106,14 @@ func (a *app) cornerMouse(e event) bool {
 		if c.bottom {
 			a.ProblemsShare = defaultProblemsShare
 		}
+		for _, n := range c.groups {
+			if n != nil {
+				n.share = .5
+			}
+		}
+		if c.groups[0] != nil {
+			a.groupChanged()
+		}
 		a.resizeWebTab()
 		a.corner = splitCorner{}
 	case evMouse:
@@ -81,7 +121,7 @@ func (a *app) cornerMouse(e event) bool {
 			x, height := e.x-c.dx, a.contentBottom()-e.y+c.dy
 			if c.right {
 				a.resizeWebSide(a.windowWidth() - x)
-			} else {
+			} else if c.side {
 				a.resizeSidebar(x)
 			}
 			if c.graph {
@@ -90,11 +130,19 @@ func (a *app) cornerMouse(e event) bool {
 			if c.bottom {
 				a.resizeProblems(height)
 			}
+			for _, n := range c.groups {
+				if n != nil {
+					n.resize(x, e.y-c.dy)
+				}
+			}
 			a.resizeWebTab()
 		}
 	case evUp:
 		if e.button == 1 {
 			a.drag, a.corner = "", splitCorner{}
+			if c.groups[0] != nil {
+				a.groupChanged()
+			}
 		}
 	}
 	return true
@@ -817,7 +865,8 @@ func (a *app) mouse(e event) {
 		case y < topBar && a.strip.hit(x, y) != noButton:
 			icon = cursorHand
 		case y < topBar:
-			if _, ok := a.tabAt(x, y); ok || a.tabRow.profile.contains(a.guest, x, y) || a.overOverviewTab(x, y) {
+			tab, ok := a.tabAt(x, y)
+			if ok && a.tabClose(tab.box).has(x, y) || a.tabClose(a.guest).has(x, y) || a.tabClose(a.overviewTab).has(x, y) {
 				icon = cursorHand
 			}
 		}

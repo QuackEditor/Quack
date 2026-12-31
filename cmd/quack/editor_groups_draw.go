@@ -293,12 +293,17 @@ func (a *app) drawGroupDividers(n *groupNode) {
 		return
 	}
 	b := n.divider
-	a.fill(b.x, b.y, b.w, b.h, a.border)
-	if n == a.groups.resize || n.handle().has(a.mx, a.my) && a.drag == "" {
+	if n.down {
+		a.topLine(b.x, b.y, b.w, a.border)
+	} else {
+		a.leftLine(b.x, b.y, b.h, a.border)
+	}
+	hover := a.drag == "" && a.groups.resize == nil && a.groups.drag == nil && !a.corner.active() && n.handle().has(a.mx, a.my)
+	if n == a.groups.resize || slices.Contains(a.corner.groups[:], n) || hover {
 		if n.down {
-			a.fill(b.x, b.y-1, b.w, 3, a.blue)
+			a.highlightPanelHandle(b)
 		} else {
-			a.fill(b.x-1, b.y, 3, b.h, a.blue)
+			a.highlightSidebarHandle(a.drawX(b.x), b.y, b.y+b.h)
 		}
 	}
 	a.drawGroupDividers(n.first)

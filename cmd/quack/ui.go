@@ -270,7 +270,7 @@ func (a *app) drawHandles() {
 	if b := a.problemsPanel(); b.h > 0 && (a.corner.bottom || a.drag == "problemSplit" || a.overTool(a.problemsHandle()) && !a.overProblemsButton(a.mx, a.my)) {
 		a.highlightPanelHandle(b)
 	}
-	if a.corner.active() && !a.corner.right || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
+	if a.corner.active() && a.corner.side && !a.corner.right || a.drag == "split" || a.drag == "" && a.onSplit(a.mx) && !a.popupOpen() && !a.confirming() {
 		a.highlightSidebarHandle(a.drawX(a.Width)-1, a.searchRow().y, a.contentBottom())
 	}
 }

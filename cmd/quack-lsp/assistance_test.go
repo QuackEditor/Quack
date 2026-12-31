@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +63,18 @@ func TestSignatureParameterPosition(t *testing.T) {
 		if err != nil || h == nil || h.Parameter != "int" || h.ParameterStart != 7 {
 			t.Fatal(h, err)
 		}
+	}
+}
+
+func TestWorkspaceSymbolsCompleteList(t *testing.T) {
+	root := t.TempDir()
+	uri := fileURI(filepath.Join(root, "large.go"))
+	var entries []string
+	for i := range 3200 {
+		entries = append(entries, fmt.Sprintf(`{"name":"Item%d","location":{"uri":%q,"range":{"start":{"line":%d,"character":5}}}}`, i, uri, i))
+	}
+	symbols, err := workspaceSymbols(root, []byte("["+strings.Join(entries, ",")+"]"))
+	if err != nil || len(symbols) != len(entries) || symbols[len(symbols)-1].Location.Line != 3199 {
+		t.Fatal(len(symbols), err)
 	}
 }

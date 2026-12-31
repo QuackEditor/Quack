@@ -194,6 +194,11 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	method := "textDocument/" + q.Action
 	switch q.Action {
 	case lspbridge.WorkspaceSymbol:
+		// gopls matches an empty query against nothing. A dot matches
+		// the separator in every package-qualified symbol.
+		if q.Query == "" && p.active.command == "gopls" {
+			q.Query = "."
+		}
 		method, params = q.Action, map[string]any{"query": q.Query}
 	case lspbridge.CodeAction:
 		start, end := lspbridge.EndPosition(q.Text[:q.Offset]), lspbridge.EndPosition(q.Text[:q.End])

@@ -53,7 +53,10 @@ func scanSymbols(ctx context.Context, t *tree, kind syntaxKind) ([]declaration, 
 }
 
 func scanSymbolsLimit(ctx context.Context, t *tree, kind syntaxKind, limit int) ([]declaration, error) {
-	rules := symbolRules(kind)
+	return scanDeclarations(ctx, t, kind, symbolRules(kind), limit)
+}
+
+func scanDeclarations(ctx context.Context, t *tree, kind syntaxKind, rules []*regexp.Regexp, limit int) ([]declaration, error) {
 	var list []declaration
 	var end string
 	err := visitLines(ctx, t, func(row, at, _ int, b []byte) bool {

@@ -9,16 +9,16 @@ import (
 
 // The edit row is visual only. It never becomes a path in entries.
 type treeNaming struct {
-	scope      string
-	transfer   *selectionTransfer
-	path       string // Original row, or "." for empty space.
-	parent     string // Folder that will contain the confirmed name.
-	row, depth int
-	dir        bool
-	focus      string
-	search     input
-	quick      bool
-	problem    string
+	scope               string
+	transfer            *selectionTransfer
+	path                string // Original row, or "." for empty space.
+	parent              string // Folder that will contain the confirmed name.
+	row, depth          int
+	dir                 bool
+	focus               string
+	search              input
+	quick, quickSymbols bool
+	problem             string
 }
 
 func (a *app) beginNaming(mode string, target entry) {
@@ -51,7 +51,7 @@ func (a *app) beginNaming(mode string, target entry) {
 	a.closeGitView()
 	a.closeHistory()
 	a.stopScroll()
-	a.naming = &treeNaming{path: target.name, parent: parent, focus: a.focus, search: a.search, quick: a.quick, scope: a.options.Folder}
+	a.naming = &treeNaming{path: target.name, parent: parent, focus: a.focus, search: a.search, quick: a.quick, quickSymbols: a.quickSymbols, scope: a.options.Folder}
 	a.clearSearch()
 	a.dialog, a.focus, a.drag = mode, "dialog", ""
 	a.suppressText = false
@@ -138,6 +138,7 @@ func (a *app) endNaming(cancel bool) {
 	if cancel {
 		a.setSearchFolder(n.scope)
 		a.focus, a.search, a.quick = n.focus, n.search, n.quick
+		a.quickSymbols = n.quickSymbols
 		if a.searchMode() {
 			a.scheduleSearch()
 		}

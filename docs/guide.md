@@ -567,7 +567,9 @@ With **Show inline hints** enabled, pause after a word prefix or a dot for sugge
 
 For **Quick Fix and Code Actions**, place the cursor on a diagnostic or select code. Pick an action and review the affected files before applying it to drafts. Quack offers text edits inside the project and skips actions that require server commands or file operations.
 
-For **Go to Project Symbol**, enter a search term and press Enter to query the active language server across the project. Choose a result to jump within the project and use `Alt+Left` to go back. For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. Quack rejects renames that require file operations or edits outside the project.
+**Go to Project Symbol** opens the sidebar with all available symbols for the active language server. Type to filter results as you go, or clear the field to see the full list again. Quack combines server results with local file outlines, including unsaved drafts. Click a result or use the arrow keys and Enter to jump to it. Use `Alt+Left` to go back.
+
+For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. Quack rejects renames that require file operations or edits outside the project.
 
 Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Nearby-word matching stays local.
 

@@ -97,6 +97,15 @@ func comparePaths(a, b string) int {
 // Files on disk arrive in order. Drafts, very large files and tracked files
 // in ignored folders are searched separately and need to be moved in place.
 func (a *app) addResult(v result) {
+	// Keep the language server's relevance order, including multiple
+	// declarations in one file. Quick Open ranks filenames instead.
+	if a.quickSymbols {
+		a.results = append(a.results, v)
+		if a.resultSelect < 0 {
+			a.resultSelect = 0
+		}
+		return
+	}
 	first := 1
 	if a.quick {
 		first = 0

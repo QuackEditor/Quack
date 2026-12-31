@@ -558,6 +558,7 @@ func (a *app) shortcutAction(e event) {
 				return
 			}
 			a.quickCompare = false
+			a.quickSymbols = false
 			a.quick = k == "P"
 			a.projectReplace.open = false
 			a.setSearchFolder("")

@@ -37,6 +37,7 @@ type lspClient struct {
 }
 
 func (a *app) stopLSP() {
+	a.stopSymbolIndex()
 	a.dismissAssistance()
 	if a.lsp != nil {
 		a.dismissHover()
@@ -121,12 +122,6 @@ func (c *lspClient) receive(out io.Reader) {
 			return
 		}
 	}
-}
-
-func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.exchange(ctx, dir, q)
 }
 
 func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
@@ -275,6 +270,10 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 }
 
 func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, error) {
+	// Only materialize drafts when the pipe is available. Typing in the
+	// sidebar can supersede several queued requests during initialization.
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	q := s.query
 	q.Drafts = make(map[string]string)
 	for name, root := range s.roots {
@@ -291,7 +290,12 @@ func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, er
 			q.Drafts[name] = string(buf)
 		}
 	}
-	return c.request(ctx, s.dir, q)
+	// Once sent, finish reading the reply. Cancelling the wire request
+	// on every keystroke would also kill the shared helper.
+	if q.Action == lspbridge.WorkspaceSymbol && ctx.Err() == nil {
+		ctx = c.ctx
+	}
+	return c.exchange(ctx, s.dir, q)
 }
 
 func (a *app) askLSP(id commandID) {
@@ -311,12 +315,11 @@ func (a *app) askLSPAt(id commandID, at int) {
 		a.requestAssistance(lspbridge.Signature, true)
 		return
 	case lspSymbols:
-		origin := a.extensionOrigin()
-		a.askText("Go to project symbol", "", func(query string) {
-			if a.extensionOrigin() == origin && a.lspAvailable() {
-				a.queryLSP(lspbridge.WorkspaceSymbol, 0, strings.TrimSpace(query), nil)
-			}
-		})
+		a.clearSearch()
+		a.closeHistory()
+		a.closeGitView()
+		a.quick, a.quickSymbols, a.focus = true, true, "search"
+		a.scheduleSearch()
 		return
 	case lspActions:
 		if !d.main().empty() && at >= d.main().lo() && at <= d.main().hi() {
@@ -363,10 +366,7 @@ func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
 		}
 		return
 	}
-	switch method {
-	case lspbridge.WorkspaceSymbol:
-		s.query.Query, s.query.NewName = newName, ""
-	case lspbridge.CodeAction:
+	if method == lspbridge.CodeAction {
 		s.query.End = at
 		if selection := a.doc().main(); selection.lo() == at {
 			s.query.End = selection.hi()
@@ -398,16 +398,6 @@ func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
 				a.message("LSP · " + err.Error())
 			case r.Error != "":
 				a.message("LSP · " + r.Error)
-			case method == lspbridge.WorkspaceSymbol:
-				if len(r.Symbols) == 0 {
-					a.message("No matching project symbols")
-					return
-				}
-				names := make([]string, len(r.Symbols))
-				for i, v := range r.Symbols {
-					names[i] = fmt.Sprintf("%s   %s:%d", v.Label, v.Location.Name, v.Location.Line+1)
-				}
-				a.choices("Go to project symbol", names, func(i int) { a.lspLocations(method, []lspbridge.Location{r.Symbols[i].Location}) })
 			case method == lspbridge.CodeAction:
 				if len(r.Actions) == 0 {
 					a.message("No applicable code edits here")

@@ -12,6 +12,16 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 	right := a.clip.w - 8
 	baseline := mid + a.fileBaseline
 	if view.quickResults && v.preview != "" {
+		if v.line > 0 {
+			name, _, _ := strings.Cut(v.preview, "  ·  ")
+			loc := filepath.ToSlash(v.path) + ":" + strconv.Itoa(v.line)
+			room := right - 14
+			label := a.fitName(&a.files, name, room-min(room/2, a.width(&a.small, loc)+12))
+			a.drawQuickName(label, view.resultQuery, 14, baseline, a.fg)
+			x := 26 + a.width(&a.files, label)
+			a.note(x, mid+4, a.fitName(&a.small, loc, right-x), a.dim)
+			return
+		}
 		a.label(&a.files, 14, baseline, a.fitName(&a.files, v.preview, right-14), a.fg)
 		return
 	}

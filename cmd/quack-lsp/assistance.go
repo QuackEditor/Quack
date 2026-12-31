@@ -155,9 +155,6 @@ func workspaceSymbols(root string, raw json.RawMessage) ([]lspbridge.Symbol, err
 			label += "  ·  " + v.ContainerName
 		}
 		out = append(out, lspbridge.Symbol{Label: label, Location: lspbridge.Location{Name: name, Line: p.Line, Character: p.Character}})
-		if len(out) == 1000 {
-			break
-		}
 	}
 	return out, nil
 }

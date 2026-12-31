@@ -168,7 +168,9 @@ func (a *app) drawSearch() {
 	}
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
-		if a.quickCompare {
+		if a.quickSymbols {
+			ph, short = "Search symbols", "Symbols"
+		} else if a.quickCompare {
 			ph, short = "Compare with file", "Compare"
 		}
 	}

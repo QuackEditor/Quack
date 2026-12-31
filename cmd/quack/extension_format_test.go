@@ -257,6 +257,48 @@ sed 's/one/one!/'`)
 	check("Second")
 }
 
+func TestRestrictedFormatSave(t *testing.T) {
+	a, _ := formatApp(t)
+	d := a.doc()
+	d.typeText("edit ", true)
+	want := contents(d.root)
+	if !a.saveFiles(false) || !a.saving.formatting {
+		t.Fatal("formatter did not start")
+	}
+	// The formatter has produced edits, but the UI has not applied them yet.
+	<-a.saving.done
+	job := a.saving.items[0].format
+	if job == nil || job.err != nil || len(job.ops) == 0 {
+		t.Fatal("expected a successful formatter result")
+	}
+	a.setRestricted(true)
+	check := func(want string) {
+		t.Helper()
+		if !a.finishSave(true) || a.current().dirty() || a.picker != nil {
+			t.Fatal("save did not finish cleanly", a.notice)
+		}
+		got, err := os.ReadFile(filepath.Join(a.root, "a.txt"))
+		must(t, err)
+		if string(got) != want || contents(d.root) != want {
+			t.Fatalf("disk %q, editor %q, want %q", got, contents(d.root), want)
+		}
+	}
+	check(want)
+	d.typeText("more ", true)
+	want = contents(d.root)
+	if !a.saveFiles(false) || a.saving.formatting {
+		t.Fatal("restricted save should write directly")
+	}
+	check(want)
+	a.setRestricted(false)
+	d.typeText("again ", true)
+	want = strings.NewReplacer("one", "one!", "two", "two!").Replace(contents(d.root))
+	if !a.saveFiles(false) || !a.saving.formatting {
+		t.Fatal("lost format-on-save approval")
+	}
+	check(want)
+}
+
 func TestFormatSave(t *testing.T) {
 	for _, mode := range []string{"save", "all", "typing", "failure", "git", "empty", "external", "second save"} {
 		t.Run(mode, func(t *testing.T) {

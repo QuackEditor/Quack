@@ -180,6 +180,52 @@ func TestWebViewHoverTransitions(t *testing.T) {
 	}
 }
 
+func TestPrivacySwitchClosesWebViews(t *testing.T) {
+	for _, mode := range []string{"restrict", "isolate storage"} {
+		t.Run(mode, func(t *testing.T) {
+			a := extensionApp(t)
+			ext := a.extensions.installed[0]
+			a.allowExtension(ext)
+			d := a.doc()
+			d.typeText("unsaved ", true)
+			want := contents(d.root)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			a.web.client = &webClient{ctx: ctx, cancel: cancel, out: make(chan string, 32)}
+			c := newExtensionClient()
+			a.extensions.client = c
+			for _, name := range []string{"first", "second", "sidebar"} {
+				slot := webTab
+				if name == "sidebar" {
+					slot = webSide
+				}
+				_, err := a.showExtensionWeb(slot, &extensionWeb{owner: ext, name: name, client: c})
+				must(t, err)
+			}
+			if len(a.web.live) != 3 || len(a.Tabs) != 3 {
+				t.Fatal("expected a sidebar and two WebView tabs")
+			}
+			process := newWebProcess(t.Context(), 1)
+			a.web.panes[webSide].extension.process = process
+			if mode == "restrict" {
+				a.setRestricted(true)
+			} else {
+				a.settings = &settingsPage{}
+				a.changeSetting(privateStorageSetting)
+			}
+			if ctx.Err() == nil || c.ctx.Err() == nil || process.ctx.Err() == nil {
+				t.Fatal("WebView helper, extension host or interactive process survived a privacy change")
+			}
+			if len(a.web.live) != 0 || a.web.panes[webSide] != nil || a.web.panes[webTab] != nil {
+				t.Fatal("WebViews survived a privacy change")
+			}
+			if len(a.Tabs) != 1 || a.doc() != d || !a.current().dirty() || contents(d.root) != want {
+				t.Fatal("closing WebViews disturbed the open draft")
+			}
+		})
+	}
+}
+
 // Use the real tab and input paths with an in-memory transport. This test
 // must never contact GitHub, create a GL texture, or launch a browser.
 func TestWebViewPanes(t *testing.T) {

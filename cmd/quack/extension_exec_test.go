@@ -65,6 +65,17 @@ func execResult(t *testing.T, m extbridge.Message) (r extbridge.ExecResult) {
 	return r
 }
 
+func TestExtensionExecEnvironment(t *testing.T) {
+	a, c := execApp(t)
+	t.Setenv("QUACK_SAMPLE_TOKEN", "fixture")
+	t.Setenv("QUACK_SAMPLE_LABEL", "ok=1")
+	script(t, a, "check.sh", `test -z "${QUACK_SAMPLE_TOKEN+x}" && test "$QUACK_SAMPLE_LABEL" = "ok=1"`)
+	r := execResult(t, askQuack(t, a, c, "quack.exec", extbridge.Exec{Run: 1, Program: "check"}))
+	if r.Code != 0 {
+		t.Fatalf("unexpected environment in approved program (exit %d)", r.Code)
+	}
+}
+
 func TestExtensionExec(t *testing.T) {
 	a, c := execApp(t)
 	exec := func(name string) extbridge.Message {

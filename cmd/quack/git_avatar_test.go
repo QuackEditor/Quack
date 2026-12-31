@@ -399,6 +399,11 @@ func TestAvatarLazyLoadingAndPrivacy(t *testing.T) {
 		done <- struct{}{}
 		return nil, req.Context().Err()
 	})
+	a.Restricted = true
+	if draw(22, c.email) != local.hash || a.avatars.pending != 0 || len(a.avatars.entries) != 0 {
+		t.Fatal("restricted project scheduled a visible remote avatar")
+	}
+	a.Restricted = false
 	for i := 0; i < 1000; i++ {
 		if draw(22, strings.ToUpper(c.email)) != local.hash {
 			t.Fatal("layout shifted")

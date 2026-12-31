@@ -172,6 +172,32 @@ func TestStorageStays(t *testing.T) {
 	}
 }
 
+func TestPrivateStorageAcrossHosts(t *testing.T) {
+	a := open(t, program(`
+		const n = (await storage.get<number>("count")) ?? 0
+		const p = (await storage.project.get<number>("count")) ?? 0
+		await storage.set("count", n + 1)
+		await storage.project.set("count", p + 1)
+		await ui.notify(n + " " + p)`))
+	manifest := strings.Replace(testManifest, `"api":1`, `"api":3`, 1)
+	must(t, os.WriteFile(filepath.Join(a.dir, "quack.json"), []byte(manifest), 0600))
+	b := connect(t, a.dir, t.TempDir())
+	check := func(w *window, private bool, want string) {
+		t.Helper()
+		got, err := w.finish(w.call("run", extbridge.Run{Command: "go", PrivateStorage: private}))
+		if err != nil || len(got) != 1 || got[0] != want {
+			t.Fatalf("private=%t: got %q, %v, want %q", private, got, err, want)
+		}
+	}
+	// Each switch starts a fresh host. Only the default namespace changes.
+	check(a, false, "0 0")
+	check(openHostAgain(t, a), true, "0 1")
+	check(b, true, "0 0")
+	check(openHostAgain(t, b), false, "1 1")
+	check(openHostAgain(t, a), true, "1 2")
+	check(openHostAgain(t, a), false, "2 3")
+}
+
 func TestProjectFiles(t *testing.T) {
 	w := open(t, program(`
 		const code = async (p: string) => { try { return await project.readFile(p) } catch (e) { return e instanceof QuackError ? e.code : String(e) } }

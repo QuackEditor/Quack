@@ -3,23 +3,41 @@ package toolpath
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
 func TestInheritedEnvironment(t *testing.T) {
-	keys := []string{"DEMO_TOKEN", "API_KEY", "some_Password", "SSH_AUTH_SOCK", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "DEMO_PRIVATE_KEY", "GOOGLE_APPLICATION_CREDENTIALS"}
-	for _, k := range keys {
-		t.Setenv(k, "sample")
+	keys := []string{
+		"SSH_AUTH_SOCK", "SSH_AGENT_PID", "GPG_AGENT_INFO", "AWS_ACCESS_KEY_ID",
+		"GOOGLE_APPLICATION_CREDENTIALS", "KUBECONFIG", "DOCKER_AUTH_CONFIG", "NETRC",
+		"git_askpass", "SSH_ASKPASS", "DEMO_TOKEN", "some_Password", "PASSWD", "demo_secret",
+		"API_KEY", "DEMO_APIKEY", "AWS_SECRET_ACCESS_KEY", "DEMO_PRIVATE_KEY",
+		"DEMO_CREDENTIALS", "Demo_Connection_String", "DATABASE_URL",
 	}
-	t.Setenv("SAFE_SETTING", "a=b")
-	for _, env := range [][]string{InheritedEnvironment(), (Lookup{}).Environment(t.TempDir())} {
+	safe := []string{"SAFE_SETTING", "DEMO_TOKENIZER", "DEMO_API_KEY_LABEL", "DEMO_NOTASECRET"}
+	for _, k := range keys {
+		t.Setenv(k, "sample=value")
+	}
+	for _, k := range safe {
+		t.Setenv(k, "a=b")
+	}
+	for name, env := range map[string][]string{"helper": InheritedEnvironment(), "tool": (Lookup{}).Environment(t.TempDir())} {
 		for _, k := range keys {
-			if slices.Contains(env, k+"=sample") || os.Getenv(k) != "sample" {
-				t.Errorf("unexpected handling of %s", k)
+			if slices.ContainsFunc(env, func(pair string) bool {
+				key, _, _ := strings.Cut(pair, "=")
+				return strings.EqualFold(key, k)
+			}) {
+				t.Errorf("%s inherited %s", name, k)
+			}
+			if os.Getenv(k) != "sample=value" {
+				t.Errorf("filtering changed %s in the parent process", k)
 			}
 		}
-		if !slices.Contains(env, "SAFE_SETTING=a=b") {
-			t.Fatal("lost regular value")
+		for _, k := range safe {
+			if !slices.Contains(env, k+"=a=b") {
+				t.Errorf("%s: lost regular value for %s", name, k)
+			}
 		}
 	}
 }

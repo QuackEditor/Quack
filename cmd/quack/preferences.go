@@ -389,6 +389,7 @@ func (a *app) applyPreferences(p preferences) {
 	}
 	if a.settings != nil {
 		a.settings.problem = problem
+		a.settings.refreshParent = a.settingsWindow()
 	} else if problem != "" {
 		a.message(problem)
 	}

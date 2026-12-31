@@ -602,9 +602,9 @@ func (a *app) runCommand(c command) {
 		a.acceptNextWord(d)
 	case triggerHints:
 		if !a.prefs.InlineHints {
-			a.message("Enable Inline hints in Settings → Editor")
+			a.message("Enable inline hints in Preferences → Code assistance")
 		} else if a.HintProvider == "" {
-			a.message("Choose an inline hint provider in Settings → Project tools")
+			a.message("Choose a hint provider in Preferences → Code assistance")
 		} else {
 			a.requestHints(a.doc(), true)
 		}

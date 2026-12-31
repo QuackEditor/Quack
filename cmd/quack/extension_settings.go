@@ -11,8 +11,7 @@ import (
 // The Extensions group of Settings. The first controls load and install,
 // then every extension has some of its own.
 const (
-	loadFolderSetting setting = firstExtension + iota
-	installSetting
+	installMenuSetting setting = firstExtension + iota
 	extensionFilter
 	backListing
 	installDetail
@@ -30,14 +29,13 @@ const (
 	permissionsControl
 	detailsControl
 	sourceControl
+	expandControl
 	extensionControls
 )
 
 const (
-	extensionsTop  = 58
-	extensionsHead = 50 // stack the search field and toolbar on narrow windows
-	extensionLine  = 20
-	extensionEnd   = 66 // controls and space below the card
+	extensionLine = 20
+	extensionEnd  = 66 // controls and space below the card
 )
 
 type extensionWrap struct {
@@ -110,7 +108,7 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 	a.prepareMarkdownFonts()
 	f := a.markdownFonts
 	t.step = a.extensionPx(24)
-	t.top, t.width = 14, c.w-92
+	t.top, t.width = 14, c.w-126
 	if a.canGrantExtension(v) {
 		if c.w < 245+len(a.extensionButtons(v))*(extensionButton+c.gap()) {
 			t.extra = 42
@@ -162,12 +160,7 @@ func (t extensionLines) height() int {
 	return t.top + max(54, (len(t.name)+len(t.notes))*t.step+t.badgeHeight) + extensionEnd + t.extra
 }
 
-func (c settingsColumn) extensionsTop() int {
-	if c.w < 700 {
-		return extensionsTop + extensionsHead
-	}
-	return extensionsTop
-}
+func (a *app) extensionsTop() int { return a.filterHeight() + 20 }
 
 func (a *app) extensionProblem(problem string, c settingsColumn) []string {
 	return a.wrapExtension(&a.small, extensionText(problem, 1000), c.w-24)
@@ -193,6 +186,51 @@ func (a *app) extensionSettings(c settingsColumn) {
 	a.extensionOverview(c, true)
 }
 
+// Keep the project switch and updates in view. The disclosure reveals
+// the full description, source, permissions and removal actions.
+func (a *app) installedSummary(c settingsColumn, i int, v *installedExtension, h int, update bool) {
+	a.prepareMarkdownFonts()
+	f := a.markdownFonts
+	id := firstInstalled + setting(i)*extensionControls
+	body := box{c.x, c.y, c.w, h - 6}
+	mid := body.y + body.h/2
+	if a.extensions.catalog.byID[v.ID].sameRepo(v) {
+		a.extensionCard(body, id+detailsControl)
+	} else {
+		a.extensionCard(body, 0)
+	}
+	a.installedIcon(box{c.x + 14, mid - 20, 40, 40}, v)
+	right := c.x + c.w - 96
+	if a.canGrantExtension(v) {
+		b := box{right, mid - 20, 52, 40}
+		a.toggleSwitch(box{b.x + 8, mid - 10, 36, 20}, a.extensionAllowed(v), a.control(id, b), a.settings.pressed == id)
+	}
+	if update {
+		right -= 116
+		a.extensionActionButton(box{right, mid - 16, 108, 32}, id+updateControl, iconDownload, "Update", primaryAction)
+	}
+	left := c.x + 68
+	width := right - left - 8
+	y := mid - a.extensionPx(5)
+	end := a.label(&f.strong, left, y, a.fitName(&f.strong, extensionText(v.Name, 1000), width), a.fg)
+	if version := "v" + v.Version; end+extensionGap+a.width(&f.meta, version) <= left+width {
+		a.label(&f.meta, end+extensionGap, y, version, a.dim)
+	}
+	note, color := extensionText(v.Description, 10000), a.dim
+	if a.extensions.catalog.delisted[v.ID] {
+		note, color = "Delisted · review before use", a.gold
+	} else if a.canGrantExtension(v) && a.Extensions[v.ID] != "" && !a.extensionAllowed(v) {
+		note, color = "Permissions changed · allow it again", a.gold
+	}
+	a.label(&f.body, left, y+a.extensionPx(22), a.fitName(&f.body, note, width), color)
+	a.extensionDisclosure(c, mid, id+expandControl, iconDown)
+}
+
+func (a *app) extensionDisclosure(c settingsColumn, mid int, id setting, icon symbol) {
+	b := box{c.x + c.w - 42, mid - 18, 36, 36}
+	a.inlineIcon(b, icon, a.control(id, b), a.settings.pressed == id)
+}
+
 func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t extensionLines, update bool) {
 	id := firstInstalled + setting(i)*extensionControls
 	var details setting
@@ -200,6 +238,7 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 		details = id + detailsControl
 	}
 	a.extensionCard(box{c.x, c.y, c.w, t.height() - 12}, details)
+	a.extensionDisclosure(c, c.y+27, id+expandControl, iconUp)
 	a.installedIcon(box{c.x + 14, c.y + t.top, 50, 50}, v)
 	f := a.markdownFonts
 	left, y := c.x+78, c.y+t.top+a.extensionPx(18)
@@ -240,10 +279,12 @@ func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t ext
 		b.x -= width + c.gap()
 	}
 	if a.canGrantExtension(v) {
-		item := settingToggle{id: id, label: "Allow in this project", on: a.extensionAllowed(v)}
+		on := a.extensionAllowed(v)
 		top := bottom - 4 - t.extra
-		a.toggleRow(box{c.x + 14, top, 205, 40}, item)
-		if saved := a.Extensions[v.ID]; saved != "" && !item.on {
+		b := box{c.x + 14, top, 205, 40}
+		a.toggleSwitch(box{b.x, b.y + 10, 36, 20}, on, a.control(id, b), a.settings.pressed == id)
+		a.text(b.x+46, top+25, "Allow in this project", a.fg)
+		if saved := a.Extensions[v.ID]; saved != "" && !on {
 			a.note(c.x+14, top+48, "It has changed · Allow it again", a.gold)
 		}
 	}
@@ -299,11 +340,10 @@ func (a *app) changeExtensionSetting(id setting) {
 			}
 		}
 		return
-	case loadFolderSetting:
-		a.chooseExtensionFolder()
-		return
-	case installSetting:
-		a.askExtensionAddress()
+	case installMenuSetting:
+		a.syncMenu(menuAction{icon: iconPlus, label: "Install an extension"},
+			choice(iconFolderOpen, "Load folder", a.chooseExtensionFolder),
+			choice(iconBranch, "Install from Git", a.askExtensionAddress))
 		return
 	case uninstallDetail:
 		v := a.extensions.byID(s.discovery.detail)
@@ -321,6 +361,14 @@ func (a *app) changeExtensionSetting(id setting) {
 	}
 	x := a.extensions.installed[i]
 	switch (id - firstInstalled) % extensionControls {
+	case expandControl:
+		if s.discovery.expanded == x.ID {
+			s.discovery.expanded = ""
+		} else {
+			s.discovery.expanded = x.ID
+		}
+		s.controls = nil
+		a.paint = true
 	case permissionsControl:
 		a.showPermissions(x)
 		return

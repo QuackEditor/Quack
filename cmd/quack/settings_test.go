@@ -267,8 +267,9 @@ func TestAdaptiveControls(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := scrollApp()
 	a.Font = a.prefs.FontSize
-	track := box{50, 90, 300, 38}
-	a.settings = &settingsPage{factorTrack: track}
+	a.settings = &settingsPage{}
+	track := box{50, a.settingsTop() + 10, 300, 38}
+	a.settings.factorTrack = track
 	for _, tt := range []struct {
 		id                setting
 		middle, low, high float64
@@ -276,8 +277,8 @@ func TestAdaptiveControls(t *testing.T) {
 		{speedSlider, 1, 0, 10}, {smoothSlider, 0.51, 0.01, 1}, {powerSlider, 1, 0, 2},
 	} {
 		a.settings.controls = []settingControl{{track, tt.id}}
-		a.mouse(event{kind: evDown, x: 60, y: 95, button: 1})
-		a.mouse(event{kind: evUp, x: 200, y: 95, button: 1})
+		a.mouse(event{kind: evDown, x: 60, y: track.y + 5, button: 1})
+		a.mouse(event{kind: evUp, x: 200, y: track.y + 5, button: 1})
 		value := func() float64 { return *a.prefs.sliderControl(tt.id).value }
 		if value() != tt.middle {
 			t.Fatal("drag", tt.id, value())

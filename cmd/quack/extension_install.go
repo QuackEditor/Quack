@@ -542,7 +542,7 @@ func (a *app) finishInstall(p *extensionPackage) {
 	notice := p.Name + " is installed"
 	switch {
 	case len(p.Themes) > 0:
-		notice += " · Choose a theme in Settings → Appearance"
+		notice += " · Choose a theme in Preferences → Theme & fonts"
 	case len(p.Snippets) > 0:
 		notice += " · Choose Insert Snippet"
 	case len(p.FileAssociations) > 0:

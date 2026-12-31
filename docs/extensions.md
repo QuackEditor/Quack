@@ -11,14 +11,14 @@ Open **Settings → Extensions** or choose **Extensions: Manage** in the palette
 Search once across the [official registry](https://quackeditor.com/extensions/registry.json) and installed extensions. Search matches names, IDs, authors, descriptions, repositories and categories. **Ctrl+F** returns to the search field.
 
 - **Updates** comes first. Quack offers a newer version only when the repository matches and the API is compatible. You approve each update individually.
-- **Installed** includes the other installed extensions and local folders. Inspect permissions, allow an extension in a project or remove it.
+- **Installed** includes the other installed extensions and local folders. Use its switch to allow it in this project. Expand the row to review permissions or remove it.
 - **Available** shows the remaining listings. **Install** downloads the registered commit. Check the source and permissions before agreeing.
 
 Click an extension card to see up to three screenshot thumbnails, the formatted README, license and API version. Click a thumbnail to enlarge it, then click the enlarged image to close it. Right-click a link for **Open in browser** and **Copy URL**. These actions also work on links in extension pages and language server popups, and on web addresses in the editor.
 
-Quack reads its local index when you open Extensions and refreshes it in the background. **Reload** refreshes it again. Search and previously loaded images work offline, even if a refresh fails. An offline index can be out of date. **Clear caches** in Project tools removes cached indexes and images.
+Quack reads its local index when you open Extensions and refreshes it in the background. **Reload** refreshes it again. Search and previously loaded images work offline, even if a refresh fails. An offline index can be out of date. **Clear caches** in **Preferences → Git & tools** removes cached indexes and images.
 
-Quack only contacts the official registry for discovery. Previously saved custom registries are inactive. You can still install directly from Git or load a local folder.
+Quack only contacts the official registry for discovery. Previously saved custom registries are inactive. Choose **Install…** to install directly from Git or load a local folder.
 
 Anyone can submit an extension to the official registry. **A listing does not guarantee safety.** Review the publisher, code and permissions. A Git URL or folder that doesn't match a listing is unlisted.
 
@@ -54,7 +54,7 @@ To use an extension from a folder instead, choose **Extensions: Load Folder** an
 
 ### Themes and snippets
 
-Under **Settings > Appearance**, choose an **Installed theme** to apply it. Installing a pack leaves your current colors alone. Updating the selected theme refreshes its colors. Removing it brings back the built-in Quack theme. Other windows follow on their next extension reload. If a pack cannot be read, Quack keeps its last working colors.
+Under **Settings → Preferences → Theme & fonts**, open the first tile to search your installed themes. Installing a pack leaves your current colors alone. Updating the selected theme refreshes its colors. Removing it brings back the built-in Quack theme. Other windows follow on their next extension reload. If a pack cannot be read, Quack keeps its last working colors.
 
 Choose **Insert Snippet** to see templates for the current file. Pack entries show the extension ID. Use one caret, then **Tab** and **Shift+Tab** to move between fields. Your own entries in `snippets.json` take priority.
 
@@ -194,7 +194,7 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 ### Executables and search paths
 
-Open **Settings > Project tools > Executables and search paths** in a local project. Choose **Search paths for extensions** and enter `~/.orz/bin` or a list such as `~/.local/bin:~/.orz/bin`. Use `;` between paths on Windows. The desktop launcher can keep its usual environment.
+Open **Settings → Preferences → Git & tools → Executables and search paths** in a local project. Choose **Search paths for extensions** and enter `~/.orz/bin` or a list such as `~/.local/bin:~/.orz/bin`. Use `;` between paths on Windows. The desktop launcher can keep its usual environment.
 
 Choose an extension or a language server to set its own folders. Choose an executable to inspect the current path, browse, type an absolute path or reset the override. Use **Edit · This project** to keep a choice in Quack’s private session for that folder. Global settings live in `settings.json` under `ToolPaths`. Never put credentials in these settings.
 

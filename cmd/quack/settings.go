@@ -59,19 +59,29 @@ const (
 	fetchMore
 	themeFamily
 	firstTheme
-	firstKeyboard       setting = 51
-	firstWordWrap       setting = 55
-	firstAvatar         setting = 60
-	openedFilesSetting  setting = 65
-	wholeProjectSetting setting = 66
-	hintProviderSetting setting = 67
-	toolSetting         setting = 68
-	firstPreset         setting = 70
-	firstLogoColor      setting = 80
-	shortcutFilter      setting = 99
-	firstFont           setting = 100
-	firstExtension      setting = 1 << 19 // beyond any number of fonts
-	firstShortcut       setting = 1 << 20
+	firstKeyboard setting = 51
+	firstWordWrap         = firstKeyboard + setting(len(keyboardModes))
+	firstAvatar           = firstWordWrap + setting(len(wrapModes))
+)
+const (
+	openedFilesSetting setting = firstAvatar + setting(len(avatarModes)) + iota
+	wholeProjectSetting
+	hintProviderSetting
+	toolSetting
+	avatarSetting
+	presetSetting
+	sampleCode
+	sampleNotes
+	preferenceFilter
+	clearPreferenceFilter
+	categorySetting
+	firstCategory
+	firstPreset            = firstCategory + setting(len(preferenceCategories))
+	firstLogoColor         = firstPreset + setting(len(shortcutPresets))
+	shortcutFilter         = firstLogoColor + setting(len(logoAccents))
+	firstFont              = shortcutFilter + 1
+	firstExtension setting = 1 << 19 // beyond any number of fonts
+	firstShortcut  setting = 1 << 20
 )
 
 type settingControl struct {
@@ -81,6 +91,7 @@ type settingControl struct {
 
 type settingsPage struct {
 	group          settingsGroup
+	preferences    preferencePage
 	tabs           settingsTabs
 	keys           shortcutPage
 	discovery      discoveryPage
@@ -108,6 +119,24 @@ type settingsPage struct {
 	problem        string
 	cacheProblem   string
 	cachesCleared  bool
+	refreshParent  bool
+}
+
+func (a *app) settingsWindow() bool {
+	return a.painter != nil && a.win != nil && a.win.parent != nil
+}
+
+// The native close request and Quack's title-bar button have the same owner.
+func (a *app) closeWindow() {
+	if !a.settingsWindow() {
+		a.quit = true
+		return
+	}
+	if a.picker != nil {
+		a.finishCommands(false)
+	}
+	a.treeMenu = nil
+	a.toggleSettings()
 }
 
 func (a *app) toggleSettings() {
@@ -117,8 +146,17 @@ func (a *app) toggleSettings() {
 	if a.settings != nil {
 		a.closeSettingsMenu()
 		a.settings = nil
+		a.win.closeSettingsWindow()
 	} else {
 		a.settings = &settingsPage{}
+		if a.win != nil && a.win.handle != nil && a.welcome == nil {
+			a.win.rememberWindow(a.session)
+		}
+		a.win.openSettingsWindow()
+	}
+	if a.win != nil && a.win.handle != nil {
+		a.mx, a.my = -1, -1
+		a.w, a.h = a.win.size()
 	}
 	if a.Font != a.prefs.FontSize {
 		a.fonts()
@@ -126,7 +164,7 @@ func (a *app) toggleSettings() {
 }
 
 func (a *app) pageScroll() scrollList {
-	topBar := a.barHeight()
+	topBar := a.settingsTop()
 	return scrollList{
 		header: topBar, pos: &a.settings.scroll, stride: 1, height: a.h - topBar,
 		count: a.settings.height, motion: &a.wheel,
@@ -185,6 +223,14 @@ func (a *app) settingsHit(x, y int) setting {
 		return 0
 	}
 	if y >= topBar {
+		if s.group == preferencesSettings && y < a.settingsTop() {
+			for _, c := range s.controls {
+				if c.id.preferenceNav() && c.has(x, y) {
+					return c.id
+				}
+			}
+			return 0
+		}
 		// Cards precede their actions in keyboard order. Hit test the
 		// controls painted on top of each card first.
 		if s.browsing() {
@@ -330,7 +376,23 @@ func (a *app) changeSetting(id setting) {
 		return
 	}
 	switch {
-	case (id == shortcutFilter || id == extensionFilter):
+	case id.preferenceNav():
+		a.preferenceAction(id)
+		return
+	case id == presetSetting:
+		names := make([]string, len(shortcutPresets))
+		for i, preset := range shortcutPresets {
+			names[i] = presetTitle(preset)
+		}
+		a.choices("Shortcut preset", names, func(i int) { a.changeSetting(firstPreset + setting(i)) })
+		return
+	case id == avatarSetting:
+		a.choices("Git avatars", avatarModes[:], func(i int) { a.changeSetting(firstAvatar + setting(i)) })
+		return
+	case id == sampleCode || id == sampleNotes:
+		s.preferences.notes = id == sampleNotes
+		return
+	case id == shortcutFilter || id == extensionFilter:
 		return
 	case id == toolSetting:
 		a.toolMenu()
@@ -530,14 +592,13 @@ func (a *app) resetSettingValue(id setting) {
 }
 
 func (a *app) settingsMouse(e event) {
-	topBar := a.barHeight()
 	s := a.settings
 	x, y := e.x, e.y
 	button, id := a.strip.hit(x, y), a.settingsHit(x, y)
 	var reset setting
 	if id.slider() {
 		reset = id
-	} else if !s.open && y >= topBar && id == 0 {
+	} else if !s.open && y >= a.settingsTop() && id == 0 {
 		for _, v := range s.values {
 			if v.has(x, y) {
 				reset = v.id
@@ -545,7 +606,7 @@ func (a *app) settingsMouse(e event) {
 			}
 		}
 	}
-	filter := id == shortcutFilter || id == extensionFilter || s.open && id != 0 && id == s.family
+	filter := id == preferenceFilter || id == shortcutFilter || id == extensionFilter || s.open && id != 0 && id == s.family
 	group, overTab := s.tabAt(x, y)
 	a.paint = true
 	switch e.kind {
@@ -596,6 +657,9 @@ func (a *app) settingsMouse(e event) {
 			a.pressed = button
 		} else if overTab {
 			a.showSettings(group)
+		} else if id == preferenceFilter {
+			s.focus = id
+			a.clickInput(&s.preferences.query, s.preferences.field, e)
 		} else if filter {
 			s.focus = id
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
@@ -608,7 +672,7 @@ func (a *app) settingsMouse(e event) {
 			s.dragFactor = s.factorAt(a.prefs.sliderControl(id), x)
 		} else if s.open && s.menu.has(x, y) && x >= s.menu.x+s.menu.w-scrollW && a.fontList().limit() > 0 {
 			a.startDrag(a.fontList(), y, "fonts")
-		} else if !s.open && y >= topBar && x >= a.w-scrollW {
+		} else if !s.open && y >= a.settingsTop() && x >= a.w-scrollW {
 			a.startDrag(a.pageScroll(), y, "settings")
 		} else {
 			s.pressed = id
@@ -633,6 +697,9 @@ func (a *app) settingsMouse(e event) {
 }
 
 func (a *app) revealSetting(id setting) {
+	if id.preferenceNav() {
+		return
+	}
 	s, view := a.settings, a.pageScroll()
 	for _, c := range s.controls {
 		if c.id != id {
@@ -652,6 +719,7 @@ func (a *app) revealSetting(id setting) {
 
 func (a *app) settingsKey(e event) {
 	s := a.settings
+	previewing := s.previewHover != 0 || s.logoHover != 0
 	s.logoHover = 0
 	if s.previewHover != 0 {
 		// Continue navigation from the row the user can see highlighted.
@@ -733,7 +801,15 @@ func (a *app) settingsKey(e event) {
 		}
 		return
 	}
-	if a.shortcutKey(e) {
+	if e.ctrl && e.key == "W" && a.settingsWindow() {
+		a.closeWindow()
+		return
+	}
+	if a.preferenceKey(e) || a.shortcutKey(e) {
+		return
+	}
+	if e.key == "Escape" && !previewing && a.settingsWindow() {
+		a.closeWindow()
 		return
 	}
 	view := a.pageScroll()
@@ -788,7 +864,7 @@ func (a *app) settingsKey(e event) {
 	case "Return", "Keypad Enter", "Space":
 		if s.focus != 0 {
 			a.changeSetting(s.focus)
-			if s.open && e.key == "Space" {
+			if (s.open || s.focus == preferenceFilter || a.picker != nil) && e.key == "Space" {
 				a.keys.skipText = e.key
 			}
 		}

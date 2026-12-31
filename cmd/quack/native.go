@@ -230,33 +230,40 @@ import (
 	"unsafe"
 )
 
+// A modal Settings window borrows the renderer and its GL resources.
+// Keep all window-specific input and frame state with its native surface.
+type windowSurface struct {
+	handle      *C.SDL_Window
+	frame       *C.Frame
+	titleHeight int
+	touchpad    *C.QuackTouchpad
+	x11         *C.QuackX11
+	resizeUntil time.Time
+	wayland     *C.QuackWayland
+	textArea    box
+	dragAreas   [2]box
+}
+
 type window struct {
+	windowSurface
+	parent                  *windowSurface
 	sounds                  soundPlayer
 	webProgram              bool
 	webThumbLoc             [4]C.GLint
 	lastWebThumb            [4][4]float32
-	handle                  *C.SDL_Window
-	frame                   *C.Frame
 	style                   frameStyle
-	titleHeight             int
 	macFramePending         bool
 	maximizeAfterFrame      bool
 	inEventWait             bool
 	windowsFrame            C.WindowsFrame
 	previousScale           scale
-	touchpad                *C.QuackTouchpad
 	touchpadSource          string
 	lastScroll              string
 	scrollDX, scrollDY      float64
 	traceScroll             bool
 	scrollClock             scrollClock
 	compiler                compilerIdle
-	x11                     *C.QuackX11
-	resizeUntil             time.Time
-	wayland                 *C.QuackWayland
 	portalParent            string
-	textArea                box
-	dragAreas               [2]box
 	context                 C.SDL_GLContext
 	program, pondProgram    C.GLuint
 	buffer, pondBuffer      C.GLuint
@@ -580,6 +587,9 @@ func (w *window) updateCorners() {
 }
 
 func (w *window) toggleMaximize() {
+	if w.parent != nil {
+		return
+	}
 	if C.SDL_GetWindowFlags(w.handle)&C.SDL_WINDOW_FULLSCREEN != 0 {
 		C.SDL_SetWindowFullscreen(w.handle, false)
 	} else if w.maximized() {
@@ -621,6 +631,10 @@ func (w *window) applyScale(factor scale) {
 	}
 	w.layoutScale = factor
 	w.titleHeight = 0 // scaled for AppKit
+	if w.parent != nil {
+		w.sizeSettingsWindow()
+		return
+	}
 	if w.frame != nil {
 		w.frame.edge = C.int(factor.px(4))
 	}
@@ -659,6 +673,9 @@ func (w *window) updateRefreshRate() {
 }
 
 func (w *window) rememberWindow(s *session) {
+	if w.parent != nil {
+		return
+	}
 	maximized, fullscreen, minimized := w.placement()
 	if minimized || fullscreen || w.maximizeAfterFrame {
 		return
@@ -714,6 +731,111 @@ func (w *window) setTextArea(pixels box) {
 	C.SDL_SetTextInputArea(w.handle, &rect, 0)
 }
 
+// Center in the parent and keep the entire dialog in the usable work area.
+func settingsBounds(parent, area box, factor scale) box {
+	w, h := min(factor.px(1024), area.w), min(factor.px(704), area.h)
+	return box{
+		clamp(parent.x+(parent.w-w)/2, area.x, area.x+area.w-w),
+		clamp(parent.y+(parent.h-h)/2, area.y, area.y+area.h-h),
+		w, h,
+	}
+}
+
+func (w *window) settingsBounds() box {
+	parent := w.handle
+	var x, y, width, height C.int
+	C.SDL_GetWindowPosition(parent, &x, &y)
+	C.SDL_GetWindowSize(parent, &width, &height)
+	return settingsBounds(box{int(x), int(y), int(width), int(height)}, w.displayArea(), w.layoutScale)
+}
+
+func (w *window) sizeSettingsWindow() {
+	b := w.settingsBounds()
+	C.SDL_SetWindowSize(w.handle, C.int(b.w), C.int(b.h))
+	C.SDL_SetWindowPosition(w.handle, C.int(b.x), C.int(b.y))
+}
+
+// Keep the in-place settings view available on drivers which cannot make
+// the same OpenGL context current on a second drawable.
+func (w *window) openSettingsWindow() {
+	if w == nil || w.handle == nil || w.parent != nil {
+		return
+	}
+	b := w.settingsBounds()
+	flags := C.SDL_WindowFlags(C.SDL_WINDOW_HIDDEN | C.SDL_WINDOW_OPENGL | C.SDL_WINDOW_HIGH_PIXEL_DENSITY)
+	if w.style == customFrame {
+		flags |= C.SDL_WINDOW_BORDERLESS
+	}
+	if w.alpha {
+		flags |= C.SDL_WINDOW_TRANSPARENT
+	}
+	title := C.CString("Quack Settings")
+	defer C.free(unsafe.Pointer(title))
+	win := C.createDesktopWindow(title, C.SDL_Rect{x: C.int(b.x), y: C.int(b.y), w: C.int(b.w), h: C.int(b.h)}, flags)
+	if win == nil {
+		return
+	}
+	if w.x11 != nil {
+		C.endResizeX11(w.x11)
+	}
+	if !C.SDL_SetWindowParent(win, w.handle) || !C.SDL_SetWindowModal(win, true) ||
+		!C.SDL_GL_MakeCurrent(win, w.context) || !C.SDL_StartTextInput(win) || !C.SDL_ShowWindow(win) {
+		fmt.Fprintln(os.Stderr, "quack: using inline settings:", sdlError())
+		C.SDL_GL_MakeCurrent(w.handle, w.context)
+		C.SDL_DestroyWindow(win)
+		return
+	}
+	parent := w.windowSurface
+	w.parent = &parent
+	w.windowSurface = windowSurface{handle: win, touchpad: C.installTouchpad(win)}
+	if w.style != systemFrame {
+		w.frame = C.installFrame(win, 0)
+	}
+	if parent.wayland != nil {
+		w.wayland = C.observeWayland(win, w.frame)
+	}
+	w.pixelW, w.pixelH = 0, 0
+	w.updateCorners()
+	C.SDL_RaiseWindow(win)
+}
+
+// Repaint the editor after a setting changes. No event pumping or input
+// handling happens between the two context switches.
+func (w *window) drawParent(draw func()) {
+	if !C.SDL_GL_MakeCurrent(w.parent.handle, w.context) {
+		return
+	}
+	child := w.windowSurface
+	parent := w.parent
+	w.windowSurface, w.parent = *parent, nil
+	w.pixelW, w.pixelH = 0, 0
+	draw()
+	*parent = w.windowSurface
+	w.windowSurface, w.parent = child, parent
+	w.pixelW, w.pixelH = 0, 0
+	C.SDL_GL_MakeCurrent(w.handle, w.context)
+}
+
+func (w *window) closeSettingsWindow() {
+	if w == nil || w.parent == nil {
+		return
+	}
+	child := w.windowSurface
+	w.windowSurface, w.parent = *w.parent, nil
+	C.SDL_GL_MakeCurrent(w.handle, w.context)
+	C.removeWayland(child.wayland)
+	C.removeTouchpad(child.touchpad)
+	C.SDL_StopTextInput(child.handle)
+	C.SDL_DestroyWindow(child.handle)
+	C.free(unsafe.Pointer(child.frame))
+	w.pixelW, w.pixelH = 0, 0
+	if w.frame != nil {
+		w.frame.edge = C.int(w.layoutScale.px(4))
+	}
+	C.SDL_SetWindowMinimumSize(w.handle, C.int(w.layoutScale.px(540)), C.int(w.layoutScale.px(300)))
+	w.updateCorners()
+}
+
 func (w *window) close() {
 	if w != nil {
 		w.destroy()
@@ -722,6 +844,7 @@ func (w *window) close() {
 }
 
 func (w *window) destroy() {
+	w.closeSettingsWindow()
 	w.sounds.close()
 	C.removeWayland(w.wayland)
 	C.removeTouchpad(w.touchpad)
@@ -777,8 +900,12 @@ func displayBounds(display C.SDL_DisplayID) box {
 }
 
 func (w *window) setTitle(title string) {
+	handle := w.handle
+	if w.parent != nil {
+		handle = w.parent.handle
+	}
 	label := C.CString(title)
-	C.SDL_SetWindowTitle(w.handle, label)
+	C.SDL_SetWindowTitle(handle, label)
 	C.free(unsafe.Pointer(label))
 }
 
@@ -980,7 +1107,7 @@ func (p *painter) newWindow(title string, saved windowGeometry, percent int, max
 		return nil, fmt.Errorf("OpenGL 3.3 required: missing %s", C.GoString(missing))
 	}
 	startup("context")
-	w := &window{handle: win, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor, alpha: alpha}
+	w := &window{windowSurface: windowSurface{handle: win}, context: ctx, layoutScale: factor, pixelScale: factor, followMonitor: followMonitor, alpha: alpha}
 	w.frame = C.installFrame(win, C.int(factor.px(4)))
 	if driver == "cocoa" {
 		w.style = macFrame

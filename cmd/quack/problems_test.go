@@ -176,7 +176,7 @@ func TestDiagnosticScopeSetting(t *testing.T) {
 	a := settingsApp(960)
 	a.prefs.EnableLSP = true
 	a.current().Name = "active.ts"
-	a.showSettings(projectSettings)
+	a.showCategory(codeAssistance)
 	defer a.stopLSP()
 	choose := func(id setting) {
 		t.Helper()

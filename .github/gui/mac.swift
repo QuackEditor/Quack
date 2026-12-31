@@ -211,6 +211,10 @@ while let line = readLine() {
             mouse(.leftMouseDragged, edge)
             mouse(.leftMouseUp, edge)
         }
+    case "front":
+        let (current, rect) = waitForWindow()
+        reply("\(current) \(bounds(rect))")
+        continue
     case "workarea":
         let screen = NSScreen.screens[0]
         var area = screen.visibleFrame

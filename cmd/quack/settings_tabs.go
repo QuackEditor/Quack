@@ -1,21 +1,17 @@
 package main
 
-// The groups of settings, in tab order.
+// The three title bar tabs. Preferences has its own category list.
 type settingsGroup int
 
 const (
-	appearanceSettings settingsGroup = iota
-	editorSettings
+	preferencesSettings settingsGroup = iota
 	shortcutSettings
-	scrollingSettings
-	projectSettings
 	extensionsSettings
 	settingsGroups
 )
 
-var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Shortcuts", "Scrolling", "Project tools", "Extensions"}
-
-var settingsIcons = [settingsGroups]symbol{iconPalette, iconEditor, iconRegular, iconMouse, iconWrench, iconExtension}
+var settingsTitles = [settingsGroups]string{"Preferences", "Shortcuts", "Extensions"}
+var settingsIcons = [settingsGroups]symbol{iconPreferences, iconRegular, iconExtension}
 
 const (
 	settingsTabInset = 20 // clear of the slanted sides
@@ -126,7 +122,11 @@ func (a *app) drawSettingsTabs() {
 			a.loading.shown = true
 			a.drawSpinner(x, y, 1, a.loading.frame)
 		} else {
-			a.icon(settingsIcons[i], x, y, text)
+			color := text
+			if i == s.group {
+				color = a.blue
+			}
+			a.icon(settingsIcons[i], x, y, color)
 		}
 		a.label(&a.files, b.x+settingsTabInset+settingsTabIcon, b.y+b.h/2+a.fileBaseline, settingsTitles[i], text)
 	}

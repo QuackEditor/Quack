@@ -70,6 +70,16 @@ class Process:
             self.proc.kill()
             self.proc.wait()
 
+    def settings_window(self, opened):
+        # The modal belongs to the same process. Match both PID and title.
+        previous = self.title
+        if opened:
+            self.title = "Quack Settings"
+        try:
+            self.ready()
+        finally:
+            self.title = previous
+
     def set_bounds(self, x, y, w, h):
         self.w, self.h = w, h
         self.bounds = (x, y, x + w, y + h)
@@ -326,6 +336,19 @@ class Mac(Process):
         reply = self.reply()
         if reply != "ok":
             raise RuntimeError(f"macOS input helper failed: {reply or 'no reply'}")
+
+    def settings_window(self, opened):
+        previous = self.window
+        for _ in range(150):
+            self.helper.stdin.write("front\n")
+            self.helper.stdin.flush()
+            target, *bounds = map(int, self.reply().split())
+            if target != previous:
+                self.window = target
+                self.set_bounds(*bounds)
+                return
+            time.sleep(.1)
+        raise RuntimeError("Settings window did not change")
 
     def focus(self):
         self.send("focus")

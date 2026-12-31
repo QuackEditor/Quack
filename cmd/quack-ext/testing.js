@@ -298,6 +298,14 @@ const methods = {
   },
   "project.readFile": ({ path }) => state.files.has(path) ? state.files.get(path) : reject("NotFound", `There is no file ${path}`),
   "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
+  "http.image": ({ url }) => {
+    const denied = native.hostPermitted(url)
+    if (denied) reject("PermissionDenied", denied)
+    const { status, body } = respond({ url, method: "GET", headers: {}, account: "", body: "" })
+    if (status !== 200) reject("Network", "The server answered " + status)
+    if (!/^data:image\/(png|jpeg|webp);base64,/.test(body)) reject("InvalidArgument", "Expected an image data URL")
+    return body
+  },
   "http.fetch": async r => {
     if (r.account) {
       if (!native.account(r.account).apiKey && r.method !== "GET" && r.method !== "HEAD") reject("InvalidArgument", "Use ctx.send to change something with an account")

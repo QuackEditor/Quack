@@ -240,6 +240,7 @@ const response = r => ({
   async json() { return parseJSON(r.body) },
 })
 const http = {
+  image(url, options) { return call("http.image", { url: String(url) }, options) },
   async fetch(url, options = {}) {
     const { method = "GET", headers = {}, body = "", account = "", signal } = options
     if (account !== "") declaredAccount(account)

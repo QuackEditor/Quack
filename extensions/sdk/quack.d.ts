@@ -1,5 +1,5 @@
 /**
- * The API of Quack extensions, versions 1 through 10.
+ * The API of Quack extensions, versions 1 through 16.
  *
  * Quack never waits for an extension. An extension starts when the user runs
  * one of its commands or opens one of its views, every call returns a promise, and events arrive after
@@ -811,6 +811,15 @@ declare module "quack" {
   }
 
   export namespace http {
+    /**
+     * API 16. Fetch a small public PNG, JPEG or WebP as a base64 data URL for
+     * an image in a WebView. No login, cookies or custom headers. The URL and
+     * redirects must use HTTPS hosts listed in permissions.hosts. Limit of
+     * 128 KiB and 1024 pixels per side. In tests, supply the data URL as the
+     * body of a GET response with editor.respond.
+     */
+    function image(url: string, options?: CallOptions): Promise<string>
+
     /**
      * Sends an https request to a host listed in `"hosts"` in permissions, with
      * a limit of 30 seconds and a 3 MiB response. Redirects can only lead to

@@ -250,10 +250,13 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 				return nil, err
 			}
 			data = entry
-		case method == "http.fetch":
+		case method == "http.fetch" || method == "http.image":
 			var q fetchRequest
 			if err := json.Unmarshal(data, &q); err != nil {
 				return nil, extbridge.Errorf(extbridge.InvalidArgument, err.Error())
+			}
+			if method == "http.image" {
+				return fetchImage(ctx, m, q.URL)
 			}
 			if q.Account != "" {
 				return accounts.read(ctx, q)

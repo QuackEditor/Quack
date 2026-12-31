@@ -257,6 +257,97 @@ sed 's/one/one!/'`)
 	check("Second")
 }
 
+func TestFormatterEnvironment(t *testing.T) {
+	a, _ := formatApp(t)
+	t.Setenv("QUACK_SAMPLE_TOKEN", "fixture")
+	t.Setenv("QUACK_SAMPLE_LABEL", "ok=1")
+	script(t, a, "fmt.sh", `test -z "${QUACK_SAMPLE_TOKEN+x}" || exit 10
+test "$QUACK_SAMPLE_LABEL" = "ok=1" || exit 11
+sed 's/one/one!/'`)
+	job := a.newFormatJob(a.current(), a.extensions.installed[0], false)
+	job.run(t.Context())
+	must(t, job.err)
+	if len(job.ops) == 0 {
+		t.Fatal("expected the formatter to produce an edit")
+	}
+}
+
+func pendingFormattedSave(t *testing.T, a *app) string {
+	t.Helper()
+	d := a.doc()
+	d.typeText("edit ", true)
+	want := contents(d.root)
+	if !a.saveFiles(false) || !a.saving.formatting {
+		t.Fatal("formatter did not start")
+	}
+	// The formatter has produced edits, but the UI has not applied them yet.
+	<-a.saving.done
+	job := a.saving.items[0].format
+	if job == nil || job.err != nil || len(job.ops) == 0 {
+		t.Fatal("expected a successful formatter result")
+	}
+	return want
+}
+
+func TestFormatSaveAfterExtensionChange(t *testing.T) {
+	for _, change := range []string{"revoked", "replaced", "permissions changed"} {
+		t.Run(change, func(t *testing.T) {
+			a, _ := formatApp(t)
+			want := pendingFormattedSave(t, a)
+			x := a.extensions.installed[0]
+			switch change {
+			case "revoked":
+				a.disallowExtension(x)
+			case "replaced":
+				replacement := *x
+				a.extensions.installed[0] = &replacement
+			case "permissions changed":
+				x.Permissions.Hosts = []string{"example.org"}
+			}
+			if !a.finishSave(true) || a.picker != nil || a.current().dirty() {
+				t.Fatal("save did not finish cleanly", a.notice)
+			}
+			got, err := os.ReadFile(filepath.Join(a.root, "a.txt"))
+			must(t, err)
+			if string(got) != want || contents(a.doc().root) != want {
+				t.Fatal("accepted edits from a stale formatter")
+			}
+		})
+	}
+}
+
+func TestRestrictedFormatSave(t *testing.T) {
+	a, _ := formatApp(t)
+	d := a.doc()
+	want := pendingFormattedSave(t, a)
+	a.setRestricted(true)
+	check := func(want string) {
+		t.Helper()
+		if !a.finishSave(true) || a.current().dirty() || a.picker != nil {
+			t.Fatal("save did not finish cleanly", a.notice)
+		}
+		got, err := os.ReadFile(filepath.Join(a.root, "a.txt"))
+		must(t, err)
+		if string(got) != want || contents(d.root) != want {
+			t.Fatalf("disk %q, editor %q, want %q", got, contents(d.root), want)
+		}
+	}
+	check(want)
+	d.typeText("more ", true)
+	want = contents(d.root)
+	if !a.saveFiles(false) || a.saving.formatting {
+		t.Fatal("restricted save should write directly")
+	}
+	check(want)
+	a.setRestricted(false)
+	d.typeText("again ", true)
+	want = strings.NewReplacer("one", "one!", "two", "two!").Replace(contents(d.root))
+	if !a.saveFiles(false) || !a.saving.formatting {
+		t.Fatal("lost format-on-save approval")
+	}
+	check(want)
+}
+
 func TestFormatSave(t *testing.T) {
 	for _, mode := range []string{"save", "all", "typing", "failure", "git", "empty", "external", "second save"} {
 		t.Run(mode, func(t *testing.T) {

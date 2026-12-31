@@ -14,6 +14,67 @@ import (
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
+func useTestExtensionHost(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "quack-ext"), "../quack-ext")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building quack-ext: %v: %s", err, out)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+}
+
+func TestWebProcessEnvironment(t *testing.T) {
+	useTestExtensionHost(t)
+	t.Setenv("QUACK_SAMPLE_TOKEN", "fixture")
+	t.Setenv("QUACK_SAMPLE_LABEL", "ok=1")
+	const check = `while read -r line; do
+		if test -z "${QUACK_SAMPLE_TOKEN+x}" && test "$QUACK_SAMPLE_LABEL" = "ok=1"; then
+			echo true
+		else
+			echo false
+		fi
+	done`
+	for _, mode := range []string{"interactive", "background"} {
+		t.Run(mode, func(t *testing.T) {
+			root := t.TempDir()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			p := newWebProcess(ctx, 1)
+			p.tool = testTool(t, "sh")
+			if mode == "background" {
+				const code = `export function handle(e, port) {
+					if (e.type === "input") port.send(e.message)
+					if (e.type === "output") port.post(e.message)
+					return true
+				}`
+				must(t, os.WriteFile(filepath.Join(root, "worker.ts"), []byte(code), 0600))
+				p.worker = extbridge.Background{Directory: root, Entry: "worker.ts"}
+				p.address = backgroundAddress(root, &installedExtension{Manifest: &extbridge.Manifest{ID: "test.worker"}, dir: root}, "check")
+				defer stopBackground(p.address)
+			}
+			go p.run(root, []string{"sh", "-c", check})
+			defer func() {
+				p.cancel()
+				for range p.output {
+				}
+			}()
+			p.input <- json.RawMessage(`1`)
+			select {
+			case line, ok := <-p.output:
+				if !ok {
+					t.Fatal(p.exit)
+				}
+				if string(line) != "true" {
+					t.Fatal("WebView program inherited a sample credential or lost the ordinary setting")
+				}
+			case <-ctx.Done():
+				t.Fatal("no reply from WebView program")
+			}
+		})
+	}
+}
+
 // Run the first connection in another process so even its OS resources
 // disappear before the next editor connects.
 func TestBackgroundRestart(t *testing.T) {
@@ -21,12 +82,7 @@ func TestBackgroundRestart(t *testing.T) {
 	first := root != ""
 	if !first {
 		root = t.TempDir()
-		bin := t.TempDir()
-		build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "quack-ext"), "../quack-ext")
-		if out, err := build.CombinedOutput(); err != nil {
-			t.Fatalf("building quack-ext: %v: %s", err, out)
-		}
-		t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+		useTestExtensionHost(t)
 	}
 	address := backgroundAddress(root, &installedExtension{Manifest: &extbridge.Manifest{ID: "test.worker"}, dir: root}, "echo")
 	path := filepath.Join(root, "status.json")
@@ -154,15 +210,10 @@ finished:
 	waitForExit()
 }
 
-// Revoking the approval of one project leaves the others alone. Uninstalling
+// Restricting or revoking in one project leaves the others alone. Uninstalling
 // ends the workers of all projects.
 func TestUninstallStopsBackground(t *testing.T) {
-	bin := t.TempDir()
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", filepath.Join(bin, "quack-ext"), "../quack-ext")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building quack-ext: %v: %s", err, out)
-	}
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	useTestExtensionHost(t)
 	a := extensionApp(t)
 	repo, commit := packageRepo(t)
 	commit(map[string]string{
@@ -180,6 +231,10 @@ func TestUninstallStopsBackground(t *testing.T) {
 		t.Fatal(a.notice)
 	}
 	a.allowExtension(x)
+	req := a.tool(x, "cat", "process")
+	loc, err := req.resolve()
+	must(t, err)
+	a.rememberTool(req, loc)
 	start := func(root, address string) string {
 		t.Helper()
 		p := newWebProcess(t.Context(), 1)
@@ -202,11 +257,14 @@ func TestUninstallStopsBackground(t *testing.T) {
 		return p.address
 	}
 	running := func(address string) bool {
+		t.Helper()
 		c, err := dialBackground(t.Context(), address)
-		if c != nil {
-			c.Close()
+		if errors.Is(err, syscall.ECONNREFUSED) {
+			return false
 		}
-		return !errors.Is(err, syscall.ECONNREFUSED)
+		must(t, err)
+		c.Close()
+		return true
 	}
 	waitForExit := func(address string) {
 		t.Helper()
@@ -219,6 +277,17 @@ func TestUninstallStopsBackground(t *testing.T) {
 	other := t.TempDir()
 	here := start(a.root, a.workerAddress(x, "echo"))
 	there := start(other, backgroundAddress(other, x, "echo"))
+	a.setRestricted(true)
+	a.extensions.webWorkers.Wait()
+	waitForExit(here)
+	if !running(there) {
+		t.Fatal("restriction stopped the other project's worker")
+	}
+	a.setRestricted(false)
+	if !a.extensionAllowed(x) || a.tool(x, "cat", "process").approved != loc || running(here) {
+		t.Fatal("resuming must retain approvals without restarting the worker")
+	}
+	start(a.root, here)
 	a.disallowExtension(x)
 	waitForExit(here)
 	if !running(there) {

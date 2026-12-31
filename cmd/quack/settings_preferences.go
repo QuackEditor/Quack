@@ -272,7 +272,7 @@ func (a *app) preferenceRows() []preferenceRow {
 
 	category, section = codeAssistance, "Inline hints"
 	hint := "For this project only."
-	if a.welcome != nil || a.remote != nil {
+	if a.session == nil || a.welcome != nil || a.remote != nil {
 		hint = "Open a local project to choose a provider."
 	}
 	add(inlineHints, "Show inline hints", "Preview what Tab will complete.", "autocomplete provider suggestions", p.InlineHints)

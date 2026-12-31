@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -121,6 +123,100 @@ func TestForwardFileToClosestOpenFolder(t *testing.T) {
 	for _, invalid := range []string{file, ".", "src", "../outside", "missing"} {
 		if windowOwner(child.lock).raise(ctx, invalid) == nil || len(inner) != 0 {
 			t.Fatal("accepted invalid file request", invalid)
+		}
+	}
+}
+
+func TestActivationResolvedFiles(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	base := t.TempDir()
+	root, sibling := filepath.Join(base, "project"), filepath.Join(base, "project-copy")
+	for _, dir := range []string{root, sibling} {
+		must(t, os.Mkdir(dir, 0700))
+		must(t, os.WriteFile(filepath.Join(dir, "note"), []byte("fixture"), 0600))
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink("note", alias); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip(err)
+		}
+		t.Fatal(err)
+	}
+	s, err := openSession(root)
+	must(t, err)
+	t.Cleanup(s.close)
+	requests := recordActivations(t, s)
+	owner := windowOwner(s.lock)
+	must(t, owner.raise(t.Context(), "alias"))
+	if len(requests) != 1 || <-requests != "alias" {
+		t.Fatal("in-project alias not delivered")
+	}
+	// Recheck the target on every request, even for an already accepted name.
+	must(t, os.Remove(alias))
+	must(t, os.Symlink(filepath.Join(sibling, "note"), alias))
+	must(t, os.Symlink(sibling, filepath.Join(root, "linked")))
+	for _, file := range []string{"alias", filepath.Join("linked", "note"), "." + string(filepath.Separator) + "note", filepath.Join(sibling, "note")} {
+		if owner.raise(t.Context(), file) == nil || len(requests) != 0 {
+			t.Fatalf("forwarded invalid project file %q", file)
+		}
+	}
+	must(t, owner.raise(t.Context(), "note"))
+	if len(requests) != 1 || <-requests != "note" {
+		t.Fatal("rejected requests disrupted the next valid activation")
+	}
+}
+
+func TestActivationInstallRouting(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", base)
+	open := func(root string) (*session, <-chan string) {
+		t.Helper()
+		s, err := openSession(root)
+		must(t, err)
+		t.Cleanup(s.close)
+		if strings.HasPrefix(root, "ssh:") {
+			s.remote, err = parseSSH(root)
+			must(t, err)
+		}
+		must(t, rememberProject(root))
+		return s, recordActivations(t, s)
+	}
+	_, older := open(t.TempDir())
+	local, current := open(t.TempDir())
+	remote, ssh := open("ssh://dev@test.invalid/project")
+	closed := t.TempDir()
+	must(t, rememberProject(closed))
+
+	link := pondListing().InstallURL()
+	for _, invalid := range []string{link + "&approved=true", link + "&url=other", "quack://extensions/install?url=file:///local"} {
+		if windowOwner(local.lock).raise(t.Context(), invalid) == nil || len(current) != 0 {
+			t.Fatal("window accepted an invalid installation request")
+		}
+	}
+	if windowOwner(remote.lock).raise(t.Context(), link) == nil || len(ssh) != 0 {
+		t.Fatal("SSH window accepted an installation request")
+	}
+	must(t, forwardInstall(t.Context(), link))
+	if len(current) != 1 || <-current != link || len(older) != 0 || len(ssh) != 0 {
+		t.Fatal("expected only the most recent open local window to receive the link")
+	}
+	if _, err := os.Stat(sessionDir(base, closed)); !os.IsNotExist(err) {
+		t.Fatal("created a session for a closed project")
+	}
+}
+
+func TestDesktopFileURLPrivacy(t *testing.T) {
+	for _, raw := range []string{
+		"file://server.invalid/share/note", "file://user:private@localhost/note", "file:relative",
+		"file:////server/share", "file:///%2Fserver/share", "file:///note?private", "file:///note#private",
+	} {
+		if name, err := desktopPath(raw); err == nil || name != "" || strings.Contains(err.Error(), "private") {
+			t.Fatal("expected a generic rejection without a filename")
+		}
+	}
+	for _, raw := range []string{"file://localhost/tmp/a%20b%23c", "file:///tmp/a%20b%23c"} {
+		if name, err := desktopPath(raw); err != nil || name != "/tmp/a b#c" {
+			t.Fatal(name, err)
 		}
 	}
 }

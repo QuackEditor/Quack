@@ -9,6 +9,9 @@ import (
 // Any test can save preferences, such as by opening the branch panel. Keep
 // them all away from the settings of whoever runs the tests.
 func TestMain(m *testing.M) {
+	if socket := os.Getenv("QUACK_TEST_ASKPASS"); socket != "" {
+		os.Exit(askpassMain(socket))
+	}
 	if root := os.Getenv("QUACK_GIT_EDIT"); root != "" {
 		os.Exit(gitEditorMain(root)) // started by Git from a test
 	}

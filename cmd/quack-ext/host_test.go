@@ -172,6 +172,118 @@ func TestStorageStays(t *testing.T) {
 	}
 }
 
+func TestPrivateStorageAcrossHosts(t *testing.T) {
+	a := open(t, program(`
+		const n = (await storage.get<number>("count")) ?? 0
+		const p = (await storage.project.get<number>("count")) ?? 0
+		await storage.set("count", n + 1)
+		await storage.project.set("count", p + 1)
+		await ui.notify(n + " " + p)`))
+	manifest := strings.Replace(testManifest, `"api":1`, `"api":3`, 1)
+	must(t, os.WriteFile(filepath.Join(a.dir, "quack.json"), []byte(manifest), 0600))
+	b := connect(t, a.dir, t.TempDir())
+	check := func(w *window, private bool, want string) {
+		t.Helper()
+		got, err := w.finish(w.call("run", extbridge.Run{Command: "go", PrivateStorage: private}))
+		if err != nil || len(got) != 1 || got[0] != want {
+			t.Fatalf("private=%t: got %q, %v, want %q", private, got, err, want)
+		}
+	}
+	// Each switch starts a fresh host. Only the default namespace changes.
+	check(a, false, "0 0")
+	check(openHostAgain(t, a), true, "0 1")
+	check(b, true, "0 0")
+	check(openHostAgain(t, b), false, "1 1")
+	check(openHostAgain(t, a), true, "1 2")
+	check(openHostAgain(t, a), false, "2 3")
+}
+
+func TestProjectAndDraftGrantsAtRuntime(t *testing.T) {
+	const source = `
+		const check = async (f: () => Promise<unknown>) => {
+			try { await f(); return "ok" }
+			catch (e) { return e instanceof QuackError ? e.code : "unexpected" }
+		}
+		await ui.notify([
+			await check(() => project.readFile("sample.txt")),
+			await check(() => ctx.listTabs()),
+			await check(() => ctx.searchText("sample")),
+			await check(() => ctx.searchText("sample", { includeDrafts: true })),
+			await check(() => ctx.searchText("sample", { includeDrafts: true, folder: "src" })),
+		].join(" "))`
+	for _, tc := range []struct {
+		name        string
+		permissions extbridge.Permissions
+		calls       []string
+		want        string
+	}{
+		{"neither", extbridge.Permissions{}, nil,
+			"PermissionDenied PermissionDenied PermissionDenied PermissionDenied PermissionDenied"},
+		{"saved only", extbridge.Permissions{Project: "read"}, []string{"project.searchText"},
+			"ok PermissionDenied ok PermissionDenied PermissionDenied"},
+		{"drafts only", extbridge.Permissions{Documents: "edit"}, []string{"documents.listTabs"},
+			"PermissionDenied ok PermissionDenied PermissionDenied PermissionDenied"},
+		{"both", extbridge.Permissions{Project: "read", Documents: "read"},
+			[]string{"documents.listTabs", "project.searchText", "project.searchDrafts", "project.searchDraftsOptions"},
+			"ok ok ok ok ok"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := open(t, program(source))
+			manifest, err := extbridge.ParseManifest([]byte(testManifest))
+			must(t, err)
+			manifest.API, manifest.Permissions = 4, tc.permissions
+			must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), extbridge.Data(manifest), 0600))
+			must(t, os.WriteFile(filepath.Join(w.root, "sample.txt"), []byte("sample"), 0600))
+			id := w.call("run", extbridge.Run{Command: "go", Allowed: manifest.Digest()})
+			for _, method := range tc.calls {
+				m := w.receive()
+				if m.Kind != extbridge.Call || m.Method != method {
+					t.Fatalf("got %s, error %v, want %s", m.Method, m.Error, method)
+				}
+				w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Data: json.RawMessage(`{"items":[]}`)})
+			}
+			m := w.receive()
+			if m.Method != "ui.notify" {
+				t.Fatalf("unexpected call after allowed reads: %s, error %v", m.Method, m.Error)
+			}
+			var notice extbridge.Notice
+			must(t, json.Unmarshal(m.Data, &notice))
+			w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+			if end := w.receive(); end.Kind != extbridge.Reply || end.ID != id || end.Error != nil || notice.Text != tc.want {
+				t.Fatalf("got %q, error %v, want %q", notice.Text, end.Error, tc.want)
+			}
+		})
+	}
+}
+
+func TestProjectFileReadLimits(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "sample.txt")
+	for _, tc := range []struct {
+		name string
+		data []byte
+		code string
+	}{
+		{"empty", nil, ""},
+		{"exact UTF-8 byte limit", bytes.Repeat([]byte("🦆"), extbridge.MaxText/4), ""},
+		{"over limit", bytes.Repeat([]byte("x"), extbridge.MaxText+1), extbridge.TooLarge},
+		{"invalid UTF-8", []byte{'a', 0xff}, extbridge.InvalidArgument},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			must(t, os.WriteFile(path, tc.data, 0600))
+			v, err := readProjectFile(root, json.RawMessage(`{"path":"sample.txt"}`))
+			if tc.code == "" {
+				must(t, err)
+				if v != string(tc.data) {
+					t.Fatal("file content changed")
+				}
+			} else if err == nil || extbridge.AsError(err).Code != tc.code || v != nil {
+				t.Fatalf("expected %s without partial data, got %v", tc.code, err)
+			}
+		})
+	}
+}
+
 func TestProjectFiles(t *testing.T) {
 	w := open(t, program(`
 		const code = async (p: string) => { try { return await project.readFile(p) } catch (e) { return e instanceof QuackError ? e.code : String(e) } }
@@ -905,6 +1017,82 @@ export function activate() {
 	}
 	if got, err := w.finish(next); err != nil || !slices.Equal(got, []string{"0"}) {
 		t.Fatalf("command saw %v provider calls, error %v", got, err)
+	}
+}
+
+func TestApprovalAfterManifestUpdate(t *testing.T) {
+	manifest := strings.Replace(testManifest, `"api":1`, `"api":4`, 1)
+	approved, err := extbridge.ParseManifest([]byte(manifest))
+	must(t, err)
+	for _, tc := range []struct {
+		name, before, after string
+		review              bool
+	}{
+		{"version only", "1.0.0", "1.0.1", false},
+		{"reordered hosts", `"api.example.com","cdn.example.com"`, `"cdn.example.com","api.example.com"`, false},
+		{"new host", "cdn.example.com", "other.example.com", true},
+		{"draft editing", `"documents":"read"`, `"documents":"edit"`, true},
+		{"clipboard writes", `"project":"read"`, `"project":"read","clipboard":"write"`, true},
+		{"native program", `"project":"read"`, `"project":"read","programs":{"version":["example","--version"]}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := open(t, program(`await ui.notify("ran")`))
+			updated := strings.Replace(manifest, tc.before, tc.after, 1)
+			must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(updated), 0600))
+			m, err := extbridge.ReadInstalledManifest(w.dir)
+			must(t, err)
+			run := func(host *window, grant string) ([]string, *extbridge.Error) {
+				return host.finish(host.call("run", extbridge.Run{Command: "go", Allowed: grant}))
+			}
+			got, failure := run(w, approved.Digest())
+			if tc.review {
+				if len(got) != 0 || failure == nil || !strings.Contains(failure.Message, "other permissions") {
+					t.Fatalf("old approval: notices %q, error %v", got, failure)
+				}
+				got, failure = run(openHostAgain(t, w), m.Digest())
+			}
+			if failure != nil || !slices.Equal(got, []string{"ran"}) {
+				t.Fatalf("valid approval: notices %q, error %v", got, failure)
+			}
+		})
+	}
+}
+
+func TestWebViewEntryContents(t *testing.T) {
+	dir := t.TempDir()
+	m := &extbridge.Manifest{WebViews: map[string]extbridge.WebView{"page": {Entry: "page.html"}}}
+	request := extbridge.Data(map[string]string{"view": "page", "html": "ignored"})
+	for _, tc := range []struct {
+		name  string
+		data  []byte
+		valid bool
+	}{
+		{"empty", nil, true},
+		{"packaged", []byte("<body>🦆</body>"), true},
+		{"at limit", bytes.Repeat([]byte("x"), extbridge.MaxText), true},
+		{"over limit", bytes.Repeat([]byte("x"), extbridge.MaxText+1), false},
+		{"invalid UTF-8", []byte{0xff}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			must(t, os.WriteFile(filepath.Join(dir, "page.html"), tc.data, 0600))
+			b, err := webEntry(dir, m, request)
+			if !tc.valid {
+				if b != nil || err == nil || extbridge.AsError(err).Code != extbridge.InvalidArgument {
+					t.Fatalf("invalid entry produced %d bytes, error %v", len(b), err)
+				}
+				return
+			}
+			must(t, err)
+			var page struct{ HTML []byte }
+			must(t, json.Unmarshal(b, &page))
+			want := tc.data
+			if len(want) == 0 {
+				want = []byte("<body></body>")
+			}
+			if !bytes.Equal(page.HTML, want) {
+				t.Fatal("returned content did not match the packaged page")
+			}
+		})
 	}
 }
 

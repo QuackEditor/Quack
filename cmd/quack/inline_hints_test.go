@@ -330,6 +330,45 @@ func TestInlineHintProviderSelection(t *testing.T) {
 	}
 }
 
+func TestRestrictedInlineHints(t *testing.T) {
+	a := manifestApp(t, hintManifest)
+	ext := a.extensions.installed[0]
+	a.allowExtension(ext)
+	a.HintProvider, a.focus = ext.ID, "code"
+	c := newExtensionClient()
+	a.extensions.client = c
+	if !a.requestHints(a.doc(), false) {
+		t.Fatal("automatic hint was not scheduled")
+	}
+	a.pollHints(a.extensions.hint.due)
+	if a.extensions.hintWork == nil {
+		t.Fatal("hint snapshot did not start")
+	}
+	// Restrict and resume before the UI consumes the snapshot.
+	a.setRestricted(true)
+	if a.extensions.hint != nil || a.requestHints(a.doc(), true) || a.requestHints(a.doc(), false) {
+		t.Fatal("restricted project accepted a hint request")
+	}
+	a.setRestricted(false)
+	next := newExtensionClient()
+	a.extensions.client = next
+	waitExtensions(t, a, "old snapshot", func() bool { return a.extensions.hintWork == nil })
+	if len(c.out) != 0 || len(next.out) != 0 {
+		t.Fatal("stale hint reached a provider")
+	}
+	a.PrivateStorage = true
+	if !a.requestHints(a.doc(), true) {
+		t.Fatal("lost hint provider after resuming")
+	}
+	waitExtensions(t, a, "fresh hint", func() bool { return len(next.out) != 0 })
+	m := <-next.out
+	var run extbridge.Run
+	must(t, json.Unmarshal(m.Data, &run))
+	if m.Method != extbridge.ProvideHints || !run.PrivateStorage || run.Root != a.root || run.Hint == nil || run.Hint.Trigger != "manual" {
+		t.Fatal("fresh hint did not use the current project settings")
+	}
+}
+
 func TestInlineHintKeyApproval(t *testing.T) {
 	const manifest = `{"id":"test.hints","name":"Hints","version":"1.0.0","api":8,"main":"main.ts","inlineHints":true,
   "permissions":{"documents":"read","accounts":{"service":{"title":"AI","server":"api.example.com","apiKey":{"post":["/complete"]}}}}}`

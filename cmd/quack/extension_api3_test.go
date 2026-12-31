@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
@@ -70,6 +71,114 @@ func TestExtensionProjectSearch(t *testing.T) {
 	}
 	if restored.doc != nil {
 		t.Fatal("loaded a restored tab")
+	}
+}
+
+func TestExtensionFolderDraftSearch(t *testing.T) {
+	a := manifestApp(t, api4Manifest)
+	for _, folder := range []string{"src", "src-copy"} {
+		must(t, os.Mkdir(filepath.Join(a.root, folder), 0700))
+	}
+	const disk = "marker on disk"
+	for _, name := range []string{"src/text", "src/empty", "src/binary", "src/restored", "src/clean", "src-copy/text"} {
+		must(t, os.WriteFile(filepath.Join(a.root, name), []byte(disk), 0600))
+	}
+	add := func(name string, d *document) *tab {
+		v := &tab{Name: filepath.FromSlash(name), doc: d, Edits: []delta{{}}}
+		a.Tabs = append(a.Tabs, v)
+		return v
+	}
+	add("src/text", &document{root: tiny("marker in draft"), saved: tiny(disk)})
+	add("src/empty", &document{saved: tiny(disk)})
+	add("src/binary", &document{root: tiny("marker in binary"), saved: tiny(disk), hexCols: 16})
+	restored := add("src/restored", nil)
+	add("src/unsaved", &document{root: tiny("marker in untitled")}).Untitled = true
+	add("src-copy/text", &document{root: tiny("marker in sibling")})
+	add("src-copy/restored", nil)
+	c := connectExtension(a)
+	for _, tc := range []struct {
+		method  string
+		skipped int
+		want    []string
+	}{
+		{"project.searchTextOptions", 0, []string{"src/binary", "src/clean", "src/empty", "src/restored", "src/text"}},
+		{"project.searchDraftsOptions", 2, []string{"src/clean", "src/text"}},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			m := askQuack(t, a, c, tc.method, extensionScanOptions{Run: 1, Query: "marker", Folder: "src"})
+			if m.Error != nil {
+				t.Fatal(m.Error)
+			}
+			var hits extensionResults[extensionHit]
+			must(t, json.Unmarshal(m.Data, &hits))
+			var paths []string
+			for _, hit := range hits.Items {
+				paths = append(paths, hit.Path)
+				want := disk
+				if tc.method == "project.searchDraftsOptions" && hit.Path == "src/text" {
+					want = "marker in draft"
+				}
+				if hit.Excerpt != want {
+					t.Errorf("unexpected excerpt for %s", hit.Path)
+				}
+			}
+			slices.Sort(paths)
+			if !slices.Equal(paths, tc.want) || hits.Truncated || hits.SkippedDrafts == nil || *hits.SkippedDrafts != tc.skipped {
+				t.Fatalf("unexpected paths or skipped draft count for %v", paths)
+			}
+			if restored.doc != nil {
+				t.Fatal("search loaded a restored draft")
+			}
+		})
+	}
+}
+
+func TestExtensionSearchReplyAfterAccessChange(t *testing.T) {
+	for _, change := range []string{"unchanged", "command ended", "revoked", "restricted", "storage switched"} {
+		t.Run(change, func(t *testing.T) {
+			a := manifestApp(t, projectTools)
+			x := a.extensions.installed[0]
+			a.allowExtension(x)
+			a.doc().typeText("draft-marker ", true)
+			c := connectExtension(a)
+			m := extbridge.Message{Kind: extbridge.Call, Method: "project.searchDrafts", Extension: x.ID, ID: 7}
+			q := extensionScanOptions{Run: 1, Query: "draft-marker"}
+			c.scanFor(a, m, q)
+			// Hold the completed result until the original request is no longer authorized.
+			for end := time.Now().Add(5 * time.Second); !c.waiting(); {
+				if time.Now().After(end) {
+					t.Fatal("search result was not queued")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			deliver := c.take()
+			switch change {
+			case "command ended":
+				a.finishExtension(1, nil)
+			case "revoked":
+				a.disallowExtension(x)
+				a.allowExtension(x)
+			case "restricted":
+				a.setRestricted(true)
+				a.setRestricted(false)
+			case "storage switched":
+				a.settings = &settingsPage{}
+				a.changeSetting(privateStorageSetting)
+				a.settings = nil
+			}
+			deliver(a)
+			reply := quackReply(t, a, c)
+			if c.query != nil || reply.ID != m.ID {
+				t.Fatal("search did not release its slot or answer the original request")
+			}
+			if change == "unchanged" {
+				if reply.Error != nil || !strings.Contains(string(reply.Data), q.Query) {
+					t.Fatal("expected a matching draft")
+				}
+			} else if reply.Error == nil || reply.Error.Code != extbridge.Cancelled || len(reply.Data) != 0 {
+				t.Fatal("late search returned data after cancellation")
+			}
+		})
 	}
 }
 

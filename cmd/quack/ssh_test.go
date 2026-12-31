@@ -34,9 +34,12 @@ func TestSSHURLs(t *testing.T) {
 		"ssh:", "ssh:///tmp", "ssh://host", "ssh://host:0/tmp", "ssh://host:65536/tmp",
 		"ssh://-oProxyCommand=x/tmp", "ssh://-user@host/tmp", "ssh://a;cmd@host/tmp",
 		"ssh://dev:secret@host/tmp", "ssh://host/tmp?secret", "ssh://host/tmp#secret",
+		"ssh://dev:@host/tmp", "ssh://dev:sec%72et@host/tmp", "ssh://dev%3Asecret@host/tmp",
+		"ssh://%2Ddev@host/tmp", "ssh://dev%20user@host/tmp", "ssh://host:secret/tmp",
+		"ssh://host/%0Dsecret", "ssh://host/secret%XX", "ssh://host/tmp?", "ssh://host/tmp#",
 		"ssh://host/a%00b", "ssh://host/a%0Ab", "ssh://host/%FF", "ssh://host:bad/tmp",
 	} {
-		if _, err := parseSSH(raw); err == nil || strings.Contains(err.Error(), "secret") {
+		if r, err := parseSSH(raw); r != nil || err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "sec%72et") {
 			t.Fatal(raw, err)
 		}
 	}
@@ -218,6 +221,17 @@ func TestSSHInterruptedSave(t *testing.T) {
 	v, err := c.reply()
 	must(t, err)
 	must(t, v.problem())
+	// The helper has staged the upload but has not received its contents yet.
+	staged, err := filepath.Glob(filepath.Join(root, ".quack-*"))
+	must(t, err)
+	if len(staged) != 1 {
+		t.Fatal("expected a single upload in progress", staged)
+	}
+	info, err := os.Lstat(staged[0])
+	must(t, err)
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		t.Fatal("expected a private upload file", info.Mode())
+	}
 	_, err = c.in.Write([]byte("partial"))
 	must(t, err)
 	c.close()

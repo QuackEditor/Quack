@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
+	te "github.com/ricochet1k/termemu"
 )
 
 type memoryPTY struct {
@@ -46,6 +47,46 @@ func TestTerminalProtocol(t *testing.T) {
 		t.Fatal("unchanged rows resent")
 	}
 }
+func TestTerminalClipboardProtocol(t *testing.T) {
+	for _, tc := range []struct {
+		name, selection, data, want string
+	}{
+		{"default", "", "dGVzdA==", "test"},
+		{"clipboard", "c", "dGVzdA==", "test"},
+		{"primary", "p", "dGVzdA==", ""},
+		{"multiple", "cp", "dGVzdA==", ""},
+		{"empty", "c", "", ""},
+		{"invalid encoding", "c", "!", ""},
+		{"default query", "", "?", ""},
+		{"clipboard query", "c", "?", ""},
+		{"primary query", "p", "?", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A second, valid write also verifies the parser recovered.
+			e, p := parse(t, 30, 4, 50, "\x1b]52;"+tc.selection+";"+tc.data+"\a\x1b]52;c;b2s=\x1b\\")
+			if p.out.Len() != 0 {
+				t.Fatal("terminal sent a clipboard reply to the PTY")
+			}
+			if tc.want != "" && (len(e.clip) == 0 || <-e.clip != tc.want) {
+				t.Fatal("missing clipboard write")
+			}
+			if len(e.clip) != 1 || <-e.clip != "ok" {
+				t.Fatal("unexpected writes or lost the following write")
+			}
+		})
+	}
+}
+
+func TestTerminalClipboardLimit(t *testing.T) {
+	e := &emulator{clip: make(chan string, 2)}
+	data := make([]byte, tb.MaxText+1)
+	e.Clipboard(te.LockedView{}, "c", data)
+	e.Clipboard(te.LockedView{}, "c", data[:tb.MaxText])
+	if len(e.clip) != 1 || len(<-e.clip) != tb.MaxText {
+		t.Fatal("expected only the write at the size limit")
+	}
+}
+
 func TestTerminalInput(t *testing.T) {
 	e, p := parse(t, 80, 24, 10, "\x1b[?1049h\x1b[?1002h\x1b[?1006h\x1b[?1h\x1b[?2004h")
 	f := e.frame()

@@ -157,21 +157,86 @@ func TestExtensionPickManyAndCopy(t *testing.T) {
 	}
 }
 
+func TestExtensionPrivateSettingsEdits(t *testing.T) {
+	for _, name := range []string{
+		"settings.json",
+		"config/quack/settings.json",
+		"config/quack/extensions.json",
+		"state/quack/" + sessionID("fixture") + "/session.json",
+		"config/qe/settings.json",
+		"alias.txt",
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := manifestApp(t, api4Manifest)
+			t.Setenv("XDG_CONFIG_HOME", filepath.Join(a.root, "config"))
+			t.Setenv("XDG_STATE_HOME", filepath.Join(a.root, "state"))
+			path := filepath.Join(a.root, name)
+			if name == "alias.txt" {
+				target, err := settingsPath()
+				must(t, err)
+				if err := os.Symlink(target, path); err != nil {
+					t.Skip(err)
+				}
+				path = target
+			}
+			must(t, os.MkdirAll(filepath.Dir(path), 0700))
+			must(t, os.WriteFile(path, []byte("{}"), 0600))
+			a.open(filepath.FromSlash(name))
+			d := a.doc()
+			if d == nil || filepath.ToSlash(a.current().Name) != name || d.readOnly || d.binary() || contents(d.root) != "{}" {
+				t.Fatal("expected an editable text tab")
+			}
+			c := connectExtension(a)
+			edits := []extbridge.Edit{{Text: "change"}}
+			for _, method := range []string{"documents.edit", "documents.insertSnippet", "documents.replaceSelections", "documents.previewEdits"} {
+				before := d.version
+				var request any
+				switch method {
+				case "documents.edit":
+					request = extbridge.EditDocument{Path: name, Revision: a.extensionRevision(d), Edits: edits}
+				case "documents.insertSnippet":
+					request = map[string]any{"run": 1, "text": "change"}
+				case "documents.replaceSelections":
+					request = selectionRequest{Run: 1, Texts: []string{"change"}}
+				case "documents.previewEdits":
+					request = selectionRequest{Run: 1, Title: "Edit", Edits: edits, Revision: a.extensionRevision(d)}
+				}
+				m := askQuack(t, a, c, method, request)
+				if name == "settings.json" {
+					if method == "documents.previewEdits" && a.page() != nil {
+						a.pageAction(a.page(), 0)
+					}
+					if m.Error != nil || d.version == before {
+						t.Fatalf("%s failed on ordinary project settings: %v", method, m.Error)
+					}
+				} else if m.Error == nil || m.Error.Code != extbridge.InvalidArgument || a.page() != nil || d.dirty() || d.version != before || contents(d.root) != "{}" {
+					t.Fatalf("%s did not reject private settings cleanly: %v", method, m.Error)
+				}
+			}
+		})
+	}
+}
+
+func editPreviewFixture(t *testing.T, a *app, c *extensionClient) *extensionPage {
+	t.Helper()
+	d := a.doc()
+	original := contents(d.root)
+	edit := extbridge.Edit{Range: extbridge.Range{End: extbridge.Position{Character: 3}}, Text: "ONE"}
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	m := askQuack(t, a, c, "documents.previewEdits", selectionRequest{Run: 1, Title: "Edit", Edits: []extbridge.Edit{edit}, Revision: a.extensionRevision(d)})
+	p := a.page()
+	if m.Error != nil || p == nil || !strings.Contains(p.card.text, "-one\n+ONE\n") || contents(d.root) != original {
+		t.Fatal(m.Error, p, contents(d.root))
+	}
+	return p
+}
+
 func TestExtensionEditPreview(t *testing.T) {
 	a := manifestApp(t, api4Manifest)
 	c := connectExtension(a)
 	d := a.doc()
 	original := contents(d.root)
-	edit := extbridge.Edit{Range: extbridge.Range{End: extbridge.Position{Character: 3}}, Text: "ONE"}
-	preview := func() *extensionPage {
-		a.extensions.runs[1].origin = a.extensionOrigin()
-		m := askQuack(t, a, c, "documents.previewEdits", selectionRequest{Run: 1, Title: "Edit", Edits: []extbridge.Edit{edit}, Revision: a.extensionRevision(d)})
-		p := a.page()
-		if m.Error != nil || p == nil || !strings.Contains(p.card.text, "-one\n+ONE\n") || contents(d.root) != original {
-			t.Fatal(m.Error, p, contents(d.root))
-		}
-		return p
-	}
+	preview := func() *extensionPage { return editPreviewFixture(t, a, c) }
 	a.pageAction(preview(), 1)
 	if a.page() != nil || contents(d.root) != original {
 		t.Fatal("discard")
@@ -186,6 +251,37 @@ func TestExtensionEditPreview(t *testing.T) {
 	a.pageAction(p, 0)
 	if contents(d.root) != "later "+original {
 		t.Fatal("applied stale preview")
+	}
+}
+
+func TestExtensionEditPreviewAfterAccessChange(t *testing.T) {
+	for _, change := range []string{"revoked", "restricted", "reinstalled"} {
+		t.Run(change, func(t *testing.T) {
+			a := manifestApp(t, api4Manifest)
+			x := a.extensions.installed[0]
+			a.allowExtension(x)
+			d := a.doc()
+			original := contents(d.root)
+			p := editPreviewFixture(t, a, connectExtension(a))
+			switch change {
+			case "revoked":
+				a.disallowExtension(x)
+				a.allowExtension(x)
+			case "restricted":
+				a.setRestricted(true)
+				a.setRestricted(false)
+			case "reinstalled":
+				replacement := *x
+				a.extensions.installed[0] = &replacement
+			}
+			if change != "reinstalled" && a.page() == p {
+				t.Fatal("revoked preview still visible")
+			}
+			a.pageAction(p, 0)
+			if contents(d.root) != original || d.dirty() {
+				t.Fatal("applied a proposal from the previous grant or installation")
+			}
+		})
 	}
 }
 

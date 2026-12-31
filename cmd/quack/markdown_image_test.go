@@ -72,3 +72,73 @@ func TestMarkdownImageLayout(t *testing.T) {
 		t.Fatal("read without permission")
 	}
 }
+
+func TestMarkdownImageProjectScope(t *testing.T) {
+	a := scrollApp()
+	a.scale, a.root = 1, t.TempDir()
+	data := avatarFixture(t)
+	must(t, os.WriteFile(filepath.Join(a.root, "preview.png"), data, 0600))
+	page := func(grants extbridge.Permissions) *markdownLayout {
+		p := &extensionPage{tab: &extbridge.PageTab{Path: "docs/page.md"}}
+		must(t, p.bindActions(&installedExtension{Manifest: &extbridge.Manifest{Permissions: grants}}, nil))
+		return &markdownLayout{page: p}
+	}
+	const relative = "../preview.png"
+	read := extbridge.Permissions{Project: "read"}
+	l := page(read)
+	m := a.markdownImage(l, relative, 200)
+	if m == nil || m.root != a.root || m.name != "preview.png" || len(m.load(t.Context())) == 0 {
+		t.Fatal("expected a local image relative to the preview tab")
+	}
+	if next := a.markdownImage(page(read), relative, 200); next == nil || next.key == m.key {
+		t.Fatal("reopened page reused the previous preview's image cache")
+	}
+	if a.markdownImage(page(extbridge.Permissions{Documents: "edit"}), relative, 200) != nil {
+		t.Fatal("document access granted project image access")
+	}
+	a.remote = &sshProject{}
+	if a.markdownImage(l, relative, 200) != nil {
+		t.Fatal("remote session resolved an image on the local disk")
+	}
+	a.remote = nil
+	t.Run("outside symlink", func(t *testing.T) {
+		outside := filepath.Join(t.TempDir(), "preview.png")
+		must(t, os.WriteFile(outside, data, 0600))
+		if err := os.Symlink(outside, filepath.Join(a.root, "linked.png")); err != nil {
+			t.Skip(err)
+		}
+		if linked := a.markdownImage(l, "../linked.png", 200); linked != nil && len(linked.load(t.Context())) != 0 {
+			t.Fatal("loaded an image from outside the project")
+		}
+	})
+}
+
+func TestMarkdownImageOptInPerPreview(t *testing.T) {
+	a := settingsApp(1000)
+	a.settings = nil
+	const url = "https://example.org/picture.png"
+	open := func() *extensionPage {
+		p, err := newExtensionPage(extbridge.Page{Title: "Preview", Blocks: md.Page("![picture](" + url + ")")})
+		must(t, err)
+		a.showPage(p)
+		a.layoutPage(p)
+		for p.measuring() {
+			a.measurePage(p, time.Now())
+		}
+		if p.remoteImages || len(p.visibleActions()) != 1 || a.markdownImage(p.card.markdown, url, 200) != nil {
+			t.Fatal("expected the preview to wait for consent")
+		}
+		return p
+	}
+	first := open()
+	a.pageAction(first, 0)
+	if !first.remoteImages || len(first.visibleActions()) != 0 || a.markdownImage(first.card.markdown, url, 200) == nil {
+		t.Fatal("native consent action did not enable the image")
+	}
+	pending := open()
+	current := open()
+	a.pageAction(pending, 0)
+	if pending.remoteImages || current.remoteImages || a.markdownImage(current.card.markdown, url, 200) != nil || a.extensions.catalog.ctx != nil {
+		t.Fatal("a stale action enabled remote images")
+	}
+}

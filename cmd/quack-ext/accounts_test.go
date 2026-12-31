@@ -209,6 +209,24 @@ func TestAccountWrites(t *testing.T) {
 	}
 }
 
+func TestAccountProgramEnvironment(t *testing.T) {
+	home := accountHome(t, false)
+	t.Chdir(t.TempDir())
+	t.Setenv("QUACK_SAMPLE_LABEL", "ok=1")
+	t.Setenv("SSH_AUTH_SOCK", "fixture")
+	cmd, err := accountProgram(t.Context(), "sh", "-c", `
+		test -z "${DUCK_TOKEN+x}" && test -z "${SSH_AUTH_SOCK+x}" &&
+		test "$QUACK_SAMPLE_LABEL" = "ok=1" && pwd -P`)
+	must(t, err)
+	out, err := cmd.Output()
+	must(t, err)
+	want, err := filepath.EvalSymlinks(home)
+	must(t, err)
+	if strings.TrimSpace(string(out)) != want {
+		t.Fatal("account helper ran outside the temporary home")
+	}
+}
+
 func TestAccountCommand(t *testing.T) {
 	accountHome(t, false)
 	accountServer(t)

@@ -70,6 +70,47 @@ func TestDynamicExecApproval(t *testing.T) {
 	}
 }
 
+func TestToolApprovalAfterContextChange(t *testing.T) {
+	for _, change := range []string{"unchanged", "restricted", "revoked", "reinstalled", "other project", "remote"} {
+		t.Run(change, func(t *testing.T) {
+			a := manifestApp(t, formatExtension)
+			prepareStatusPainter(a)
+			x := a.extensions.installed[0]
+			a.allowExtension(x)
+			req := a.tool(x, "cat", "fixed")
+			loc, err := req.resolve()
+			must(t, err)
+			var answers []bool
+			a.askTool(req, loc, nil, nil, func(ok bool) { answers = append(answers, ok) })
+			if a.picker == nil {
+				t.Fatal("missing tool confirmation")
+			}
+			switch change {
+			case "restricted":
+				a.setRestricted(true)
+			case "revoked":
+				a.disallowExtension(x)
+			case "reinstalled":
+				replacement := *x
+				a.extensions.installed[0] = &replacement
+			case "other project":
+				a.root = t.TempDir()
+			case "remote":
+				a.remote = &sshProject{}
+				defer func() { a.remote = nil }()
+			}
+			pickMenu(t, a, "Allow for this project")
+			want := change == "unchanged"
+			if !slices.Equal(answers, []bool{want}) {
+				t.Fatalf("approval callback returned %v, want [%t]", answers, want)
+			}
+			if _, granted := a.ToolGrants[req.key()]; granted != want {
+				t.Fatalf("stored grant = %t, want %t", granted, want)
+			}
+		})
+	}
+}
+
 func TestGlobalToolsInTwoWindows(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, b := scrollApp(), scrollApp()
@@ -204,6 +245,73 @@ func TestToolProjectAndExtensionIsolation(t *testing.T) {
 		t.Fatal("grant survived a project change")
 	}
 	a.root = oldRoot
+}
+
+func TestToolApprovalAcrossRestarts(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	m, err := extbridge.ParseManifest([]byte(formatExtension))
+	must(t, err)
+	x := &installedExtension{Manifest: m, dir: t.TempDir()}
+	x.source.URL = "https://example.org/first"
+	open := func(start func(string) (*session, error)) *app {
+		t.Helper()
+		s, err := start(root)
+		must(t, err)
+		a := scrollApp()
+		a.session = s
+		a.extensions.installed = []*installedExtension{x}
+		return a
+	}
+	save := func(a *app) {
+		t.Helper()
+		err := a.persist()
+		a.session.close()
+		must(t, err)
+	}
+	a := open(openSession)
+	a.allowExtension(x)
+	approveFixture(t, a, "cat", "fixed")
+	save(a)
+
+	a = open(openRestrictedProject)
+	if _, err := a.tool(x, "cat", "fixed").authorized(); err == nil {
+		t.Fatal("restricted launch used the saved tool approval")
+	}
+	save(a)
+	a = open(openSession)
+	if !a.restricted() {
+		t.Fatal("ordinary reopen lost the restriction")
+	}
+	a.setRestricted(false)
+	_, err = a.tool(x, "cat", "fixed").authorized()
+	must(t, err)
+	for _, scope := range []string{"arguments", "process", "formatter"} {
+		if _, err := a.tool(x, "cat", scope).authorized(); err == nil {
+			t.Errorf("fixed command approval covered %s", scope)
+		}
+	}
+	// Approving a replacement extension must not approve its executable.
+	x.source.URL = "https://example.org/second"
+	a.allowExtension(x)
+	if _, err := a.tool(x, "cat", "fixed").authorized(); err == nil {
+		t.Fatal("new source inherited the executable grant")
+	}
+	approveFixture(t, a, "cat", "fixed")
+	a.disallowExtension(x)
+	save(a)
+
+	a = open(openSession)
+	defer a.session.close()
+	if a.extensionAllowed(x) {
+		t.Fatal("revocation did not survive a restart")
+	}
+	a.allowExtension(x)
+	if _, err := a.tool(x, "cat", "fixed").authorized(); err == nil {
+		t.Fatal("approving the extension restored a revoked executable grant")
+	}
 }
 
 func TestRetryPreviouslyApprovedPath(t *testing.T) {

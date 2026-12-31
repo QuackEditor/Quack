@@ -65,6 +65,33 @@ func execResult(t *testing.T, m extbridge.Message) (r extbridge.ExecResult) {
 	return r
 }
 
+func TestExtensionExecEnvironment(t *testing.T) {
+	a, c := execApp(t)
+	a.extensions.installed[0].API = 11
+	t.Setenv("QUACK_SAMPLE_TOKEN", "fixture")
+	t.Setenv("QUACK_SAMPLE_LABEL", "ok=1")
+	script(t, a, "check.sh", `test -z "${QUACK_SAMPLE_TOKEN+x}" || exit 10
+test "$QUACK_SAMPLE_LABEL" = "ok=1" || exit 11`)
+	for _, mode := range []string{"plain", "output", "stream"} {
+		t.Run(mode, func(t *testing.T) {
+			q := extbridge.Exec{Run: 1, Program: "check", Stream: mode == "stream"}
+			if mode == "output" {
+				q.Output = "Log"
+			}
+			r := execResult(t, askQuack(t, a, c, "quack.exec", q))
+			switch r.Code {
+			case 0:
+			case 10:
+				t.Fatal("approved program inherited the sample token")
+			case 11:
+				t.Fatal("approved program lost the ordinary setting")
+			default:
+				t.Fatalf("unexpected exit %d", r.Code)
+			}
+		})
+	}
+}
+
 func TestExtensionExec(t *testing.T) {
 	a, c := execApp(t)
 	exec := func(name string) extbridge.Message {
@@ -133,14 +160,49 @@ func TestExtensionExecWaitsForSave(t *testing.T) {
 	}
 }
 
+func TestRestrictedProgramWaitingForSave(t *testing.T) {
+	a, c := execApp(t)
+	script(t, a, "check.sh", "echo ran > started")
+	a.doc().typeText("edited ", true)
+	want := contents(a.doc().root)
+	if !a.saveFiles(false) {
+		t.Fatal("save did not start")
+	}
+	sendQuack(c, "quack.exec", extbridge.Exec{Run: 1, Program: "check"})
+	a.pollExtensions(time.Now())
+	pending := a.extensions.programs.pick(nil)
+	if len(pending) != 1 {
+		t.Fatalf("got %d programs waiting for save", len(pending))
+	}
+	a.setRestricted(true)
+	select {
+	case <-pending[0].done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("program still waiting for the save after restriction")
+	}
+	if !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	got, err := os.ReadFile(filepath.Join(a.root, "a.txt"))
+	must(t, err)
+	if string(got) != want || a.current().dirty() {
+		t.Fatal("stopping the queued program interrupted the save")
+	}
+	if _, err := os.Stat(filepath.Join(a.root, "started")); !os.IsNotExist(err) {
+		t.Fatal("queued program ran")
+	}
+}
+
 // Each way to stop a program also stops what it has started.
 func TestExtensionExecStops(t *testing.T) {
 	for name, stop := range map[string]func(*app, *extensionClient){
-		"call":    func(a *app, c *extensionClient) { c.handle(extbridge.Message{ID: 7, Kind: extbridge.Cancel})(a) },
-		"palette": func(a *app, _ *extensionClient) { a.runExtensionCommand(command{id: cancelExtensions}) },
-		"finish":  func(a *app, _ *extensionClient) { a.finishExtension(1, nil) },
-		"host":    func(_ *app, c *extensionClient) { c.stop() },
-		"quit":    func(a *app, _ *extensionClient) { a.extensions.programs.end() },
+		"call":     func(a *app, c *extensionClient) { c.handle(extbridge.Message{ID: 7, Kind: extbridge.Cancel})(a) },
+		"palette":  func(a *app, _ *extensionClient) { a.runExtensionCommand(command{id: cancelExtensions}) },
+		"finish":   func(a *app, _ *extensionClient) { a.finishExtension(1, nil) },
+		"host":     func(_ *app, c *extensionClient) { c.stop() },
+		"restrict": func(a *app, _ *extensionClient) { a.setRestricted(true) },
+		"revoke":   func(a *app, _ *extensionClient) { a.disallowExtension(a.extensions.installed[0]) },
+		"quit":     func(a *app, _ *extensionClient) { a.extensions.programs.end() },
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, c := execApp(t)

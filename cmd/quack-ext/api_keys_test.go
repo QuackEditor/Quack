@@ -76,7 +76,14 @@ export function activate() {
 	w.expect("out")
 	other.expect("go", "missing")
 	w.answer("in", "ada-secret")
+	other.expect("go", "200", "302")
+	before := len(*sent)
 	must(t, forget(m.ID))
+	other.expect("go", "missing")
+	openHostAgain(t, w).expect("go", "missing")
+	if len(*sent) != before {
+		t.Fatal("sent a request after removing the shared key")
+	}
 	if b, _ := os.ReadFile(filepath.Join(home, ".git-credentials")); len(b) != 0 {
 		t.Fatal("left a key behind")
 	}

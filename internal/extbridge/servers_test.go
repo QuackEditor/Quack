@@ -63,15 +63,36 @@ func TestLanguageServers(t *testing.T) {
 }
 
 func TestPermissionPrivacy(t *testing.T) {
-	m := Manifest{Main: "main.ts", InlineHints: true, Permissions: Permissions{Documents: "read", Project: "read"}}
-	if strings.Contains(strings.Join(m.Describe(), " "), "Requests may include") {
-		t.Fatal("no network grant")
+	hosts := []string{"example.org"}
+	login := map[string]Account{"git": {Title: "Git", Server: "git.example.org"}}
+	key := map[string]Account{"ai": {Title: "AI", Server: "ai.example.org", APIKey: &APIKey{Post: []string{"/complete"}}}}
+	for _, tc := range []struct {
+		name                  string
+		p                     Permissions
+		hints                 bool
+		saved, drafts, typing int
+	}{
+		{"offline", Permissions{Documents: "read", Project: "read"}, true, 0, 0, 0},
+		{"network only", Permissions{Hosts: hosts}, false, 0, 0, 0},
+		{"files", Permissions{Hosts: hosts, Project: "read"}, false, 1, 0, 0},
+		{"login", Permissions{Accounts: login, Documents: "edit"}, false, 0, 1, 0},
+		{"automatic requests", Permissions{Accounts: key, Documents: "read"}, true, 0, 1, 1},
+		{"host and login", Permissions{Hosts: hosts, Accounts: login, Documents: "read", Project: "read"}, true, 1, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := Manifest{Main: "main.ts", InlineHints: tc.hints, Permissions: tc.p}
+			text := strings.Join(m.Describe(), " ")
+			for part, want := range map[string]int{
+				"saved project files": tc.saved, "unsaved code": tc.drafts, "as you type": tc.typing,
+				"across projects": 1, "Connect to example.org": len(tc.p.Hosts),
+			} {
+				if got := strings.Count(text, part); got != want {
+					t.Errorf("%q appeared %d times, want %d in %q", part, got, want, text)
+				}
+			}
+		})
 	}
-	m.Permissions.Hosts = []string{"example.org"}
-	text := strings.Join(m.Describe(), " ")
-	for _, part := range []string{"saved project files", "unsaved code", "as you type", "across projects", "example.org"} {
-		if strings.Count(text, part) != 1 {
-			t.Fatal(part, text)
-		}
+	if strings.Contains(strings.Join((&Manifest{}).Describe(), " "), "across projects") {
+		t.Fatal("storage disclosure for a package without extension code")
 	}
 }

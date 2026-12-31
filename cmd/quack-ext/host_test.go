@@ -229,6 +229,23 @@ func TestCancelRun(t *testing.T) {
 	}
 }
 
+func TestReactivateRestoresListenersWithoutRunningCommands(t *testing.T) {
+	w := open(t, `import { commands, documents, ui } from "quack"
+export function activate() {
+  documents.onDidSave(e => ui.notify("saved " + e.path))
+  commands.register("go", { run: () => ui.notify("replayed") })
+}`)
+	w.send(extbridge.Message{ID: 1, Kind: extbridge.Call, Extension: "test.ext", Method: extbridge.Reactivate,
+		Data: extbridge.Data(extbridge.Run{Dir: w.dir, Root: w.root, Command: "go"})})
+	if notices, err := w.finish(1); err != nil || len(notices) != 0 {
+		t.Fatal(notices, err)
+	}
+	w.send(extbridge.Message{Kind: extbridge.Event, Method: "save", Data: extbridge.Data(map[string]string{"path": "x.go"})})
+	if m := w.receive(); !strings.Contains(string(m.Data), "saved x.go") {
+		t.Fatal(string(m.Data))
+	}
+}
+
 func TestEventsAndPermissions(t *testing.T) {
 	w := open(t, `import { commands, documents, ui } from "quack"
 export function activate() {

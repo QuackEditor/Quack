@@ -80,6 +80,7 @@ const (
 	WebVisibility = "webviews.visibility"
 	WebDispose    = "webviews.dispose"
 	ProvideHints  = "inlineHints"
+	Reactivate    = "reactivate" // load and register listeners without replaying a command
 	RunCommand    = "run"
 	ListItems     = "items" // the reply holds a list of Item
 	OpenItem      = "open"

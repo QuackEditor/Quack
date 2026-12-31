@@ -307,9 +307,10 @@ func TestExtensionStartsOnlyOnUse(t *testing.T) {
 		t.Fatal("approval not stored")
 	}
 	waitExtensions(t, a, "the failed start", func() bool { return a.extensions.client == nil })
-	if started.Load() != 1 || !strings.Contains(a.notice, "no host") {
+	if started.Load() != 2 || a.picker == nil || !strings.Contains(a.notice, "no host") {
 		t.Fatal(started.Load(), a.notice)
 	}
+	a.finishCommands(false)
 	// Wanting more needs another approval.
 	a.extensions.commands[0].ext.Permissions.Hosts = []string{"example.com"}
 	a.runCommand(a.extensions.commands[0].command)
@@ -318,7 +319,17 @@ func TestExtensionStartsOnlyOnUse(t *testing.T) {
 	}
 }
 
-func TestExtensionCrashesDisableIt(t *testing.T) {
+// Leave requests on the outbound channel for the test to inspect.
+func holdExtensionHost(t *testing.T) {
+	real := extensionHost
+	t.Cleanup(func() { extensionHost = real })
+	extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+}
+
+func TestExtensionCrashRecovery(t *testing.T) {
 	real := extensionHost
 	defer func() { extensionHost = real }()
 	extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
@@ -328,16 +339,40 @@ func TestExtensionCrashesDisableIt(t *testing.T) {
 	}
 	a := extensionApp(t)
 	a.allowTestExtension()
-	for range extensionCrashes {
-		a.runCommand(a.extensions.commands[0].command)
-		waitExtensions(t, a, "the crash", func() bool { return a.extensions.client == nil })
-		if !strings.Contains(a.notice, "it broke") {
-			t.Fatal(a.notice)
-		}
-	}
 	a.runCommand(a.extensions.commands[0].command)
-	if a.extensions.client != nil || !strings.Contains(a.notice, "too often") {
-		t.Fatal("still starts", a.notice)
+	x := &a.extensions
+	waitExtensions(t, a, "second crash", func() bool { return x.paused })
+	if x.client != nil || a.picker == nil || strings.Count(x.crashLog, "it broke") != 2 {
+		t.Fatal("expected one automatic restart and a dialog", x.crashLog)
+	}
+	choose := func(i int, label string) {
+		t.Helper()
+		p := a.picker
+		if p == nil || !strings.Contains(p.menu[i].label, label) {
+			t.Fatal("missing", label)
+		}
+		a.picker = nil
+		p.choose(i)
+	}
+	choose(2, "View logs")
+	if !strings.Contains(a.picker.menu[1].label, "it broke") {
+		t.Fatal("missing host error")
+	}
+	choose(0, "Back")
+	choose(0, "Restart")
+	waitExtensions(t, a, "manual restart failed", func() bool { return x.paused })
+	choose(1, "Disable and restart")
+	choose(1, "test.ext")
+	if x.paused || x.client == nil || !x.disabled["test.ext"] || !a.extensionAllowed(x.installed[0]) {
+		t.Fatal("expected a temporary disable without revoking approval")
+	}
+	a.runCommand(x.commands[0].command)
+	if len(x.runs) != 0 {
+		t.Fatal("disabled command ran")
+	}
+	a.reloadExtensions()
+	if x.paused || x.disabled["test.ext"] {
+		t.Fatal("reload did not reset recovery")
 	}
 }
 

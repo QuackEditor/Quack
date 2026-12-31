@@ -538,7 +538,7 @@ func (a *app) finishInstall(p *extensionPackage) {
 		}
 	}
 	a.stopExtensions()
-	delete(a.extensions.crashes, p.ID)
+	delete(a.extensions.disabled, p.ID)
 	notice := p.Name + " is installed"
 	switch {
 	case len(p.Themes) > 0:

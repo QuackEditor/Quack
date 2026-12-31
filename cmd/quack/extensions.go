@@ -33,7 +33,6 @@ const (
 	extensionNotices    = 250 * time.Millisecond // between two of them
 	extensionLabel      = 400 * time.Millisecond // until a slow command says so
 	extensionLinks      = 2 * time.Second        // between two links of a run
-	extensionCrashes    = 3
 	extensionInbox      = 256
 	maxExtensionEdits   = 1000
 	maxExtensionChoices = 1000
@@ -109,15 +108,15 @@ type extensionStore struct {
 	scanned    bool
 	scanning   chan extensionScan
 	extensionScan
-	done         string // to say when the scan ends without problems
-	fetched      chan func(*app)
-	stopFetch    context.CancelCauseFunc
-	chosen       chan func(*app) // while the folder picker is open
-	stopChoice   context.CancelFunc
-	pending      *extensionPackage
-	serving      *extensionServer // the last one that quack-lsp was asked for
-	client       *extensionClient
-	crashes      map[string]int
+	done       string // to say when the scan ends without problems
+	fetched    chan func(*app)
+	stopFetch  context.CancelCauseFunc
+	chosen     chan func(*app) // while the folder picker is open
+	stopChoice context.CancelFunc
+	pending    *extensionPackage
+	serving    *extensionServer // the last one that quack-lsp was asked for
+	client     *extensionClient
+	extensionRecovery
 	serial       uint64 // of documents, for revisions
 	next         uint64 // call to the host
 	runs         map[uint64]*extensionRun
@@ -287,10 +286,14 @@ func (l *lastOutput) Write(b []byte) (int, error) {
 }
 
 func (l *lastOutput) last() string {
+	lines := strings.Split(l.tail(), "\n")
+	return strings.TrimPrefix(lines[len(lines)-1], "quack-ext: ")
+}
+
+func (l *lastOutput) tail() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	lines := strings.Split(strings.TrimSpace(string(l.text)), "\n")
-	return strings.TrimPrefix(lines[len(lines)-1], "quack-ext: ")
+	return strings.TrimSpace(string(l.text))
 }
 
 // Runs in a worker for as long as the host lives.
@@ -325,10 +328,12 @@ func (c *extensionClient) run(host func(context.Context) (*exec.Cmd, error)) {
 		}()
 		err = c.receive(out)
 		c.stop()
-		cmd.Wait()
+		if waitErr := cmd.Wait(); waitErr != nil && (err == nil || err == io.EOF) {
+			return waitErr
+		}
 		return err
 	}()
-	text := output.last()
+	text := output.tail()
 	if text == "" && err != nil && err != io.EOF && !errors.Is(err, os.ErrClosed) {
 		text = err.Error()
 	}
@@ -1315,7 +1320,7 @@ func (a *app) reloadExtensions() {
 	a.saveWebViews(&saved)
 	a.stopExtensions()
 	a.queueWebViews(&saved)
-	a.extensions.crashes = nil
+	a.extensions.extensionRecovery = extensionRecovery{}
 	a.scanExtensions()
 	a.message("Extensions reloaded")
 }
@@ -1496,19 +1501,23 @@ func (a *app) callExtension(ext *installedExtension, method string, q extbridge.
 
 func (a *app) sendExtension(ext *installedExtension, method string, data json.RawMessage) (uint64, error) {
 	x := &a.extensions
-	if x.crashes[ext.ID] >= extensionCrashes {
-		return 0, errors.New(ext.Name + " stopped working too often · Reload extensions to try again")
+	if x.paused || x.disabled[ext.ID] {
+		return 0, errors.New(ext.Name + " stopped · Use Extensions: Reload to try again")
 	}
-	if x.client == nil || x.client.ctx.Err() != nil {
-		x.client = newExtensionClient()
-		x.runs, x.loads, x.status = make(map[uint64]*extensionRun), make(map[uint64]viewLoad), nil
-		x.watched, x.awaitFile = nil, false
-		go x.client.run(extensionHost)
+	if x.client == nil {
+		a.startExtensionHost()
+	} else if x.client.ctx.Err() != nil {
+		// Let pollExtensions drain the exit notification before replacing it.
+		return 0, errors.New("Extension host is stopping")
 	}
 	x.next++
 	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: ext.ID, Method: method, Data: data}) {
 		return 0, errors.New("The extensions are busy")
 	}
+	if x.active == nil {
+		x.active = make(map[string]bool)
+	}
+	x.active[ext.ID] = true
 	return x.next, nil
 }
 
@@ -1567,43 +1576,9 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 	a.notify(iconWarning, r.ext.Name+" · "+extensionText(first, 200))
 }
 
-func (a *app) extensionsStopped(c *extensionClient, text string) {
-	x := &a.extensions
-	if x.client != c {
-		return
-	}
-	a.extensions.reopen = nil
-	a.closeExtensionWebViews("")
-	x.client = nil
-	a.clearAnnotations("")
-	if x.crashes == nil {
-		x.crashes = make(map[string]int)
-	}
-	blamed := make(map[string]bool)
-	if h := x.hint; h != nil {
-		blamed[h.provider.ID] = true
-		a.cancelHints()
-	}
-	for _, r := range x.runs {
-		blamed[r.ext.ID] = true
-	}
-	for _, l := range x.loads {
-		blamed[l.view.extension] = true
-	}
-	for id := range blamed {
-		x.crashes[id]++
-	}
-	x.runs, x.loads, x.status = nil, nil, nil
-	a.removeFeeds(func(key statusSource) bool { return key.process == "" })
-	a.stopView("Extensions stopped · Click to try again")
-	if text == "" {
-		text = "Use one to start them again"
-	}
-	a.notify(iconWarning, "Extensions stopped · "+extensionText(text, 200))
-}
-
 // Returns at once. The host ends when its input closes, or is killed.
 func (a *app) stopExtensions() {
+	a.extensions.active = nil
 	a.extensions.reopen = nil
 	a.closeExtensionWebViews("")
 	a.cancelHints()
@@ -1678,6 +1653,9 @@ func (a *app) pollExtensions(now time.Time) {
 	a.reviewInstall()
 	if a.welcome != nil {
 		return
+	}
+	if x.prompt && a.picker == nil && a.dialog == "" {
+		a.extensionCrashMenu()
 	}
 	a.pollHints(now)
 	a.pollView(now)

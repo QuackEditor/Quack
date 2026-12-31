@@ -387,7 +387,7 @@ func (m *machine) allowed(method string) error {
 		return extbridge.Errorf(extbridge.PermissionDenied, "Declare WebViews with API 7")
 	}
 	switch method {
-	case "http.image":
+	case "http.image", "webviews.setTitle":
 		if m.manifest.API < 16 {
 			return extbridge.Errorf(extbridge.PermissionDenied, method+" requires API 16")
 		}

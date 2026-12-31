@@ -86,7 +86,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	title.label = name
 	if available := w - padding - title.inset - end; title.width > available {
 		at := ellipsisMiddle
-		if t.Untitled && t.diff == nil && t.page == nil {
+		if t.Untitled && t.diff == nil && (t.page == nil || t.page.web != nil) {
 			at = ellipsisEnd // a line of text, not a file name
 		}
 		title.label = a.fitLabel(&a.files, name, available, at)

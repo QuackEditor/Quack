@@ -506,6 +506,9 @@ declare module "quack" {
     /** API 10. True when displayed, independently of keyboard focus. */
     readonly visible: boolean
     onVisibilityChange(handler: (visible: boolean) => void): Disposable
+    /** API 16. Update this tab and sidebar heading without reopening the view.
+     * Quack displays a single line of up to 160 characters. Pass "" to restore the manifest title. */
+    setTitle(title: string): Promise<void>
     /** Send up to 256 KiB of JSON after onOpen. */
     postMessage(message: Json): Promise<void>
     /** Moving the view leaves it, its page and its process alive. */
@@ -944,6 +947,8 @@ declare module "quack/test" {
 
   /** A test page and its simulated JSON lines program. No browser or child is started. */
   export interface FakeWebView {
+    /** Last title requested, or undefined before setTitle. */
+    readonly title: string | undefined
     setVisible(visible: boolean): void
     readonly location: "right" | "tab"
     readonly messages: readonly Json[]

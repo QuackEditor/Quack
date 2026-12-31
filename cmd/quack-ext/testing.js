@@ -114,6 +114,7 @@ const methods = {
     await start("webviews.message", { instance, view, action: "ready", visible: true })
     return instance
   },
+  "webviews.setTitle"({ instance, title }) { web(instance).title = title },
   "webviews.post"({ instance, payload }) { web(instance).messages.push(payload) },
   "webviews.start"({ instance, program }) {
     const page = web(instance)

@@ -143,6 +143,7 @@ function webInstance(instance) {
       return new Disposable(() => state.listeners.delete(fn))
     },
     onDispose: fn => lifetime.onAbort(fn),
+    setTitle: title => request("setTitle", { title: String(title) }),
     postMessage: payload => request("post", { payload }),
     async startProcess(program, handler) {
       need(typeof program === "string" && handler && typeof handler.onMessage === "function", "Expected a program ID and message handler")

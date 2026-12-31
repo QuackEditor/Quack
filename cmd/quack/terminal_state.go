@@ -102,7 +102,7 @@ func (a *app) terminalPane(id int, dir string, local bool) *termPane {
 }
 
 func (a *app) restoreTerminals(s *savedTerminals) {
-	if s == nil {
+	if s == nil || a.restricted() {
 		return
 	}
 	t := &terminalPanel{visible: s.Visible, last: s.Last, restoring: true}

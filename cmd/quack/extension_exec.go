@@ -18,6 +18,7 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // Programs that extensions run, such as compilers. They belong to quack, so
@@ -229,7 +230,7 @@ func (p *extensionProgram) work(c *extensionClient) (any, error) {
 	programGroup(cmd)
 	cmd.Dir = p.dir
 	if !p.capture {
-		cmd.Env = append(os.Environ(), "NO_COLOR=1")
+		cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
 	}
 	cmd.Stdout, cmd.Stderr = &output, &output // the same, so the order stays
 	if p.stream != nil {

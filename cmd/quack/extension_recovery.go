@@ -63,6 +63,9 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 }
 
 func (a *app) restartExtensions() {
+	if a.restricted() {
+		return
+	}
 	x := &a.extensions
 	x.paused, x.prompt = false, false
 	x.restarted = time.Now()

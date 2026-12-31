@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 	"github.com/QuackEditor/Quack/internal/webframe"
 )
 
@@ -36,6 +37,7 @@ func (c *webClient) run() error {
 		return errors.New("WebViews require quack-ext")
 	}
 	cmd := backgroundCommand(c.ctx, helper, "webview")
+	cmd.Env = toolpath.InheritedEnvironment()
 	cmd.Dir = filepath.VolumeName(helper) + string(os.PathSeparator)
 	cmd.Stderr = os.Stderr
 	pixels, release, err := webframe.Create(cmd)

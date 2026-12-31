@@ -127,7 +127,7 @@ func serveBackground(l *net.UnixListener, cfg extbridge.Background) error {
 	}
 	cmd := exec.Command(loc.Path, cfg.Command[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

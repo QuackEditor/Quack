@@ -301,6 +301,14 @@ func (a *app) preferenceRows() []preferenceRow {
 	if a.session != nil && a.remote == nil && a.welcome == nil {
 		add(toolSetting, "Executables and search paths", "For language servers and extensions.", "project tools lsp", false)
 	}
+	if a.session != nil && a.root != "" && a.welcome == nil {
+		section = "Project privacy"
+		if a.remote == nil {
+			add(privateStorageSetting, "Isolate extension storage", "Keep new extension settings in this project. Switching closes WebViews. Existing shared data stays intact.", "privacy shared storage", a.PrivateStorage)
+			add(restrictProjectSetting, "Restricted project", "Block extensions, language servers, terminals, automatic fetch and remote avatars in this folder.", "privacy security trust webview", a.Restricted)
+		}
+		add(terminalClipboardSetting, "Terminal clipboard writes", "Allow programs in the active terminal to replace your clipboard in this project.", "privacy security osc 52 ssh", a.TerminalClipboard)
+	}
 	add(clearCaches, "Caches", "Resets file wrap choices, display data and saved avatars.", "clear caches project tools", false)
 	s.rows = rows
 	return rows

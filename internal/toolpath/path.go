@@ -244,7 +244,7 @@ func (l Lookup) Environment(root string) []string {
 			env = append(env, k+"="+v)
 		}
 	}
-	for _, pair := range os.Environ() {
+	for _, pair := range InheritedEnvironment() {
 		k, _, _ := strings.Cut(pair, "=")
 		if _, ok := l.Env[Key(k)]; !ok && Key(k) != "PATH" {
 			env = append(env, pair)

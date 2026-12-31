@@ -108,20 +108,21 @@ type InlineHint struct {
 }
 
 type Run struct {
-	Visible  bool            `json:"visible,omitempty"`
-	Source   string          `json:"source,omitempty"` // installed origin, set by the editor
-	Instance int             `json:"instance,omitempty"`
-	Payload  json.RawMessage `json:"payload,omitempty"`
-	Hint     *HintRequest    `json:"hint,omitempty"`
-	Target   *CommandTarget  `json:"target,omitempty"`
-	Dir      string          `json:"dir"`
-	Root     string          `json:"root"`
-	Allowed  string          `json:"allowed,omitempty"` // digest of the rights that the user agreed to
-	Command  string          `json:"command,omitempty"`
-	View     string          `json:"view,omitempty"`
-	Location string          `json:"location,omitempty"`
-	Item     string          `json:"item,omitempty"` // or the parent of the items to list
-	Action   string          `json:"action,omitempty"`
+	PrivateStorage bool            `json:"privateStorage,omitempty"`
+	Visible        bool            `json:"visible,omitempty"`
+	Source         string          `json:"source,omitempty"` // installed origin, set by the editor
+	Instance       int             `json:"instance,omitempty"`
+	Payload        json.RawMessage `json:"payload,omitempty"`
+	Hint           *HintRequest    `json:"hint,omitempty"`
+	Target         *CommandTarget  `json:"target,omitempty"`
+	Dir            string          `json:"dir"`
+	Root           string          `json:"root"`
+	Allowed        string          `json:"allowed,omitempty"` // digest of the rights that the user agreed to
+	Command        string          `json:"command,omitempty"`
+	View           string          `json:"view,omitempty"`
+	Location       string          `json:"location,omitempty"`
+	Item           string          `json:"item,omitempty"` // or the parent of the items to list
+	Action         string          `json:"action,omitempty"`
 }
 
 // ViewButton invokes a declared command from the view header.

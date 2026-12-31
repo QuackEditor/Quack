@@ -27,6 +27,7 @@ func run(ready *os.File) (err error) {
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the Quack version and exit")
 	restart := flag.Bool("restart", false, "restart every open window with this executable and exit")
+	restricted := flag.Bool("restricted", false, "open a closed local folder with project tools and terminals disabled until re-enabled in Settings")
 	wait := flag.Bool("wait", false, "stay in the foreground until the window closes")
 	trace := flag.Bool("trace", false, "stay in the foreground and report renderer and first-frame timings")
 	traceFile := flag.String("trace-file", "", "append trace output to a file and run in the foreground")
@@ -95,7 +96,12 @@ func run(ready *os.File) (err error) {
 	}
 	s := &session{}
 	var file, link string
-	if strings.HasPrefix(flag.Arg(0), "quack:") {
+	if *restricted {
+		s, err = openRestrictedProject(flag.Arg(0))
+		if err != nil {
+			return err
+		}
+	} else if strings.HasPrefix(flag.Arg(0), "quack:") {
 		link = flag.Arg(0)
 		if _, err := registry.ParseInstall(link); err != nil {
 			return err

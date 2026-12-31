@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"strings"
 	"sync/atomic"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // A WebView owns either a child or a connection to a background worker.
@@ -57,7 +57,7 @@ func (p *webProcess) work(root string, args []string) error {
 	}
 	cmd := exec.CommandContext(p.ctx, path, args[1:]...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
 	var stderr programOutput
 	cmd.Stderr = &stderr
 	err = runWebCommand(p.ctx, cmd, func(in io.Writer, out io.Reader) error {

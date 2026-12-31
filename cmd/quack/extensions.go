@@ -21,6 +21,7 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // The window never waits for an extension. The UI only adds messages to
@@ -268,7 +269,9 @@ var extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	return backgroundCommand(ctx, path, "serve"), nil
+	cmd := backgroundCommand(ctx, path, "serve")
+	cmd.Env = toolpath.InheritedEnvironment()
+	return cmd, nil
 }
 
 // The end of what the host printed before it stopped.
@@ -1510,6 +1513,9 @@ func (a *app) startTarget(c extensionCommand, target *extbridge.CommandTarget) {
 }
 
 func (a *app) askExtension(ext *installedExtension, then func()) {
+	if a.blockRestricted() {
+		return
+	}
 	allow := choice(iconCheck, "Allow "+ext.Name+" in this project", func() {
 		a.allowExtension(ext)
 		then()
@@ -1531,12 +1537,16 @@ func (a *app) showPermissions(ext *installedExtension) {
 
 // Ask the host for something. Start it if needed, but never wait for it.
 func (a *app) callExtension(ext *installedExtension, method string, q extbridge.Run) (uint64, error) {
+	q.PrivateStorage = a.PrivateStorage
 	q.Dir, q.Root, q.Allowed, q.Source = ext.dir, a.root, ext.Digest(), ext.source.URL
 	return a.sendExtension(ext, method, extbridge.Data(q))
 }
 
 func (a *app) sendExtension(ext *installedExtension, method string, data json.RawMessage) (uint64, error) {
 	x := &a.extensions
+	if a.restricted() {
+		return 0, errors.New(restrictedNotice)
+	}
 	if x.paused || x.disabled[ext.ID] {
 		return 0, errors.New(ext.Name + " stopped · Use Extensions: Reload to try again")
 	}
@@ -1650,7 +1660,11 @@ func (a *app) pollExtensions(now time.Time) {
 			x.scanning, x.extensionScan = nil, s
 			if a.welcome == nil {
 				for _, ext := range x.installed {
-					a.startStatusFeeds(ext)
+					if a.restricted() {
+						a.stopRestrictedWorker(ext)
+					} else {
+						a.startStatusFeeds(ext)
+					}
 				}
 				a.checkServers()
 			}

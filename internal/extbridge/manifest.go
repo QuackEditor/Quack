@@ -448,9 +448,6 @@ func (p Permissions) Describe() (list []string) {
 		v := p.Accounts[id]
 		if v.APIKey != nil {
 			sites = append(sites, "Use your shared "+v.Title+" API key for automatic requests in this project. Charges may apply.")
-			if p.Documents != "" {
-				sites = append(sites, "Requests may include unsaved code, including untitled drafts")
-			}
 			for _, path := range v.APIKey.Post {
 				sites = append(sites, "POST https://"+v.Server+path)
 			}

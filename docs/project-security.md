@@ -6,6 +6,21 @@ For example, Quack checks that an extension's `project.readFile` request stays i
 
 If a project must stay isolated, run Quack and its tools in an environment that only grants the file and network access the work requires. This applies the [principle of least privilege](https://csrc.nist.gov/glossary/term/least_privilege) to the whole process, including any programs it starts.
 
+## Restrict a project
+
+Use `quack -restricted ./folder` to apply restrictions before a local project starts. Use a folder that is closed in Quack. For an open folder, choose **Settings → Preferences → Git & tools → Project privacy → Restricted project**. Quack remembers the choice for that folder.
+
+Confirming the switch stops terminal tabs and extension work, closes WebViews and stops language servers. Finish any work in those tools first. While restricted, Quack blocks extension code, formatters, hint providers, language servers, terminals, Git auto-fetch and remote avatars. Turning the switch off allows existing approvals to take effect again.
+
+Editing, recovery, local search, Git and manual actions such as browsing the extension directory remain available. Quack can still invoke system tools such as Git and ripgrep. Use operating system isolation for a hard limit on file or network access.
+
+The same section offers two independent switches.
+
+- **Isolate extension storage** gives extensions an empty project-specific store on first use. Switching closes WebViews and restarts the extension host on demand. Switching back restores access to shared storage. Both stores remain on disk. This setting leaves accounts, shared API keys, explicit project storage and native tools' own files alone.
+- **Terminal clipboard writes** allows the focused terminal to set your clipboard. The default is off, including for SSH projects. Manual copy and paste still work.
+
+Quack filters common credential variables such as `GITHUB_TOKEN`, `AWS_SECRET_ACCESS_KEY`, `DATABASE_URL` and `SSH_AUTH_SOCK` from extension and language server processes. Tools that previously relied on those variables may need separate configuration. Your shell and Quack's own Git commands keep their normal environments. Variable names vary, so keep unrelated secrets out of the parent environment.
+
 ## What can run
 
 | Feature | Access and lifetime | How to limit it |
@@ -13,7 +28,7 @@ If a project must stay isolated, run Quack and its tools in an environment that 
 | [Extensions](extensions.md#use-an-extension) | Installation and project approval are separate. Quack asks again if an update requests more permissions. Extensions only run in local projects. | Review the source and permissions in **Settings → Extensions**. Use the project switch to withdraw approval. |
 | [Programs and language servers](extensions.md#executables-and-search-paths) | Test runners, formatters, login commands and servers run with your access. A tool can also run project code. Executable approvals track paths and symlink targets. Replacing the contents at an approved path keeps that approval. | Review **Git & tools → Executables and search paths → Project approvals**. Revoke a tool when you no longer trust its source. Quack disables LSP by default. |
 | [WebViews](extensions.md#webviews) | The packaged page runs in an offline renderer. It can exchange messages with its extension. An approved interactive program can receive input and return output. A separately approved Linux background program can continue after Quack exits. | Review the extension's hosts and programs together. Closing a view stops its ordinary program. Revoke project approval to stop background work. |
-| [Terminal](guide.md#terminal) | A shell has the local or SSH account's access. Hiding the panel keeps shells alive. Reopening a project starts fresh shells for saved tabs, even hidden ones. A live restart can reconnect to existing jobs. | Close the tabs before leaving a project to avoid starting those shells on reopen. Terminal programs can write to the clipboard. Quack blocks clipboard reads through OSC 52. Check pasted text before running it. |
+| [Terminal](guide.md#terminal) | A shell has the local or SSH account's access. Hiding the panel keeps shells alive. Reopening a project starts fresh shells for saved tabs, even hidden ones. A live restart can reconnect to existing jobs. | Close the tabs before leaving a project to avoid starting those shells on reopen. Clipboard writes require opt-in and terminal focus. Quack blocks clipboard reads through OSC 52. Check pasted text before running it. |
 
 ## What can leave the project
 
@@ -28,7 +43,7 @@ Quack also makes requests of its own. Opening Extensions refreshes the official 
 | Data | Scope |
 | --- | --- |
 | [Recovery data](guide.md#drafts-and-recovery) | Quack keeps paths, search text, unfinished commit messages and draft edits in local project state. [SSH projects](guide.md#remote-folders-over-ssh) also leave local drafts. Git recovery can include file contents. **Clear caches** preserves drafts. Protect the state directory and its backups like source code. |
-| [Extension storage](../extensions/sdk/quack.d.ts) | An extension's ordinary storage is shared across windows and projects. `storage.project` separates values by extension and project. Keep credentials in the account system and project data in project storage. |
+| [Extension storage](../extensions/sdk/quack.d.ts) | An extension's ordinary storage is shared across windows and projects by default. `storage.project` separates values by extension and project. Keep credentials in the account system and project data in project storage. |
 | [Pasted tokens and API keys](extensions.md#logins) | Quack uses the operating system keyring. If it cannot save a new credential, Quack warns you and keeps it in memory for the session. |
 | [Terminal state](../cmd/quack/terminal_state.go) | Quack saves layout and working directories. Shell output and command history stay out of the project session file. Your shell may keep its own history. |
 
@@ -38,6 +53,7 @@ These are focused regression tests for the stated behavior. They cannot establis
 
 | Boundary | Examples |
 | --- | --- |
+| Project privacy | [`TestRestrictedProjectLaunch`, `TestRestrictedProjectTools`, `TestTerminalClipboardPrivacy`](../cmd/quack/project_privacy_test.go) cover startup, runtime restrictions and clipboard opt-in. [`TestIsolatedDefaultStorage`](../cmd/quack-ext/host_test.go) checks storage separation. |
 | Project file reads and storage | [`TestProjectFiles`, `TestProjectPermissionChecks`, `TestProjectStorageIsolation`](../cmd/quack-ext/host_test.go) cover file scope, required permissions and separate storage namespaces. The [file reader](../internal/localfile/file.go) uses [Go's directory-relative file API](https://go.dev/blog/osroot). |
 | Installation and executable grants | [`TestExtensionInstall`](../cmd/quack/extension_install_test.go), [`TestDynamicExecApproval`](../cmd/quack/executable_test.go) and [`TestLSPProjectApproval`](../cmd/quack/lsp_trust_test.go) cover approval, updates and project scope. |
 | WebViews | [`TestWebViewOfflineLoader` and `TestWebViewRendererAPIs`](../cmd/quack-ext/webview_quack_test.go) exercise the production `quack` build tag. [`TestBackgroundRestart` and `TestUninstallStopsBackground`](../cmd/quack/web_background_linux_test.go) cover Linux worker lifetime. |

@@ -82,6 +82,9 @@ func (a *app) pendingWebSide() bool {
 }
 
 func (a *app) queueWebViews(w *world) {
+	if a.restricted() {
+		return
+	}
 	tabs := slices.Clone(w.WebTabs)
 	if len(tabs) == 0 && w.WebTab != nil {
 		tabs = append(tabs, *w.WebTab)

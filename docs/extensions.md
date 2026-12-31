@@ -4,6 +4,8 @@ Extensions add commands, snippet and theme packs, sidebar views, pages, [languag
 
 Quack reads manifests after the first frame. Commands and views run in the separate `quack-ext` helper. In a local project, you can enable formatting on save for a file type. **Save** and **Save All** then run the formatter before writing to disk. If formatting fails, Quack warns you and saves the original draft.
 
+See [Project privacy](project-security.md#restrict-a-project) to pause extension code, isolate stored values by project and check which environment variables Quack filters.
+
 ## Use an extension
 
 Open **Settings → Extensions** or choose **Extensions: Manage** in the palette.

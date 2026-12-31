@@ -191,5 +191,20 @@ func (m *Manifest) Describe() (list []string) {
 	if m.canReadProblems() {
 		list = append(list, "Read the current Problems panel for this project")
 	}
-	return append(list, m.Permissions.Describe()...)
+	p := m.Permissions
+	if len(p.Hosts)+len(p.Accounts) > 0 {
+		if p.Project != "" {
+			list = append(list, "Requests may include saved project files")
+		}
+		if p.Documents != "" {
+			list = append(list, "Requests may include unsaved code, including untitled drafts")
+		}
+		if m.InlineHints {
+			list = append(list, "When selected as your hint provider, it can send requests as you type")
+		}
+	}
+	if m.Main != "" {
+		list = append(list, "Store data locally across projects")
+	}
+	return append(list, p.Describe()...)
 }

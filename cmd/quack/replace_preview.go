@@ -15,7 +15,7 @@ type inlinePreview struct {
 }
 
 func (a *app) inlinePreview(d *document, find bool) inlinePreview {
-	if d != a.doc() || d.readOnly {
+	if a.passive != nil || d != a.doc() || d.readOnly {
 		return inlinePreview{}
 	}
 	if find {

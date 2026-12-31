@@ -18,7 +18,7 @@ func (a *app) hexOpenBox() box {
 		return box{x: a.codeRight()}
 	}
 	width := 64
-	return box{a.codeRight() - width, a.barHeight(), width, a.hexHeaderHeight()}
+	return box{a.codeRight() - width, a.editorTop(), width, a.hexHeaderHeight()}
 }
 
 // Keep the two views of each byte aligned even in narrow panes. Only
@@ -30,7 +30,7 @@ type hexGrid struct {
 
 func (a *app) hexGrid() hexGrid {
 	g := hexGrid{cols: hexRowSize, digits: max(8, (bits.Len(uint(a.doc().root.len()-1))+3)/4), cw: a.cw}
-	g.offset = a.Width + 16
+	g.offset = a.editorLeft() + 16
 	g.hex = g.offset + (g.digits+2)*g.cw
 	for {
 		g.ascii = g.hex + (3*g.cols+1+(g.cols-1)/8)*g.cw
@@ -129,15 +129,15 @@ func (d *document) hexMatches(start, end int, query string) []bool {
 }
 
 func (a *app) hexView(d *document) {
-	topBar := a.barHeight()
+	topBar := a.editorTop()
 	s := a.editorList()
 	s.bound()
 	g := a.hexGrid()
 	c, at := d.main(), d.hexOffset()
 	base := a.codeBaseline(a.Font)
-	a.clip = box{a.Width, topBar, a.w - a.Width, s.height + s.inset}
-	a.fill(a.Width, topBar, a.w-a.Width, s.inset, a.pane)
-	a.bottomLine(a.Width, s.top(), a.w-a.Width, a.border)
+	a.clip = box{a.editorLeft(), topBar, a.editorEdge() - a.editorLeft(), s.height + s.inset}
+	a.fill(a.editorLeft(), topBar, a.editorEdge()-a.editorLeft(), s.inset, a.pane)
+	a.bottomLine(a.editorLeft(), s.top(), a.editorEdge()-a.editorLeft(), a.border)
 	a.clip.w = a.codeRight() - a.clip.x
 	baseline := topBar + s.inset/2 + 4
 	if g.digits != 0 {
@@ -193,7 +193,7 @@ func (a *app) hexView(d *document) {
 		if at/g.cols == row {
 			offsetColor = a.blue
 			if a.prefs.HighlightLine {
-				a.fill(a.Width, y, a.w-a.Width, a.lh, a.lineBG)
+				a.fill(a.editorLeft(), y, a.editorEdge()-a.editorLeft(), a.lh, a.lineBG)
 			}
 		}
 		for i := 0; i < g.digits; i++ {

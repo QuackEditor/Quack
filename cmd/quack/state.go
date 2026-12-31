@@ -289,6 +289,8 @@ func stagedWrite(path string, prepare func(*os.File) error, publish func(string)
 }
 
 type tab struct {
+	owner            *editorGroup
+	parked           map[*editorGroup]*editorView
 	Pinned           bool `json:",omitempty"`
 	Name             string
 	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
@@ -569,6 +571,14 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		d.asciiColumn = t.ASCII
 		d.set(d.main())
 	}
+	for _, v := range t.parked {
+		for i, c := range v.Carets {
+			v.Carets[i] = cursor{restored(c.Anchor), restored(c.Head)}
+		}
+		v.index, v.wrap, v.movements = cursorIndex{}, nil, cursorHistory{}
+		v.Row, v.Col = max(0, v.Row), max(0, v.Col)
+	}
+	d.parked = t.parked
 	t.doc = d
 	// Take the log while the file still is as it was read. If it is being
 	// written right now, the places found above are the last log.
@@ -578,6 +588,8 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
+	Groups     *savedGroup `json:",omitempty"`
+	groups     *editorGroups
 	peers      chan syncPeer
 	Window     windowGeometry
 	Wraps      map[string]bool        `json:",omitempty"`
@@ -705,6 +717,7 @@ func openSession(root string) (*session, error) {
 		s.Font, s.FontBase = float64(s.OldFont), float64(s.OldFontBase)
 		s.OldFont, s.OldFontBase = 0, 0
 	}
+	s.restoreGroups()
 	s.Font = fontSize(s.Font)
 	return s, nil
 }
@@ -759,6 +772,8 @@ func (s *session) startCheckpoint() {
 	// Keep the first field cheap to read even for large drafts. The path
 	// stays discoverable after the project drops out of recent.json.
 	tabs, active := s.checkpointTabs()
+	s.Groups = s.saveGroups(tabs)
+	defer func() { s.Groups = nil }()
 	data, e := json.Marshal(struct {
 		DraftRoot string
 		Tabs      []*tab

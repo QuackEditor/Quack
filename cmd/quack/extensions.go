@@ -161,6 +161,7 @@ type extensionRun struct {
 
 // Where the user was. A result only takes the focus while that hasn't changed.
 type extensionOrigin struct {
+	group   *editorGroup
 	tab     *tab
 	doc     *document
 	version uint64
@@ -864,6 +865,9 @@ func (a *app) undisturbed() bool {
 
 func (a *app) extensionOrigin() extensionOrigin {
 	o := extensionOrigin{tab: a.current(), doc: a.doc(), focus: a.focus}
+	if a.groups != nil {
+		o.group = a.groups.focus
+	}
 	if o.doc != nil {
 		o.version, o.caret = o.doc.version, o.doc.main()
 	}

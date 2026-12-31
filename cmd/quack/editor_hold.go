@@ -115,7 +115,7 @@ func (a *app) tabLoading() bool {
 // The list still has the last frame until something is painted over it.
 func (a *app) heldEditor() []quad {
 	h := &a.hold
-	if h.end == 0 || h.end > cap(a.list) || !a.editorHeld() {
+	if a.grouped() || h.end == 0 || h.end > cap(a.list) || !a.editorHeld() {
 		return nil
 	}
 	return withoutCaret(a.list[:h.end][h.start:])
@@ -162,6 +162,8 @@ func (a *app) drawEditor(held []quad) {
 	} else {
 		if c := a.merging(); c != nil {
 			a.drawMergeEditor(c)
+		} else if a.grouped() {
+			a.drawGroups()
 		} else if a.compactReview() {
 			a.drawReview()
 		} else {

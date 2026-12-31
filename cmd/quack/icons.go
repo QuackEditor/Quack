@@ -113,6 +113,12 @@ const (
 	iconMonitor
 	iconAlertTriangle
 	iconMore
+	iconSplitRight
+	iconSplitDown
+	iconMoveGroup
+	iconJoinGroups
+	iconExpandGroup
+	iconRestoreGroups
 	iconCount
 )
 
@@ -151,7 +157,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	pen := 1.45 * s
 	center := float64(size / 2)
 	switch id {
-	case iconBranch, iconGitDiff, iconPencil, iconFile, iconFilePlay, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
+	case iconExpandGroup, iconRestoreGroups, iconMoveGroup, iconBranch, iconGitDiff, iconPencil, iconFile, iconFilePlay, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
 		iconCommit, iconStash, iconRemote, iconMonitor, iconUpload, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
@@ -562,7 +568,23 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		}
 	case iconCheck:
 		stroke(-5, 0, -1, 4, 5, -4)
-	case iconPanelLeft, iconPanelBottom, iconPanelRight, iconPanelLeftOn, iconPanelBottomOn, iconPanelRightOn:
+	case iconExpandGroup, iconRestoreGroups:
+		// The four corners face out to maximize and in to restore.
+		outer, inner := 6., 2.
+		if id == iconRestoreGroups {
+			outer, inner = inner, outer
+		}
+		for _, x := range []float64{-1, 1} {
+			for _, y := range []float64{-1, 1} {
+				stroke(x*inner, y*outer, x*outer, y*outer, x*outer, y*inner)
+			}
+		}
+	case iconMoveGroup:
+		stroke(-1, -6, -1, -3)
+		stroke(-1, 3, -1, 6)
+		stroke(-6, 0, 6, 0)
+		stroke(3, -3, 6, 0, 3, 3)
+	case iconSplitRight, iconSplitDown, iconJoinGroups, iconPanelLeft, iconPanelBottom, iconPanelRight, iconPanelLeftOn, iconPanelBottomOn, iconPanelRightOn:
 		// Match the gear's optical size and stroke. Rasterize the divider
 		// and open panel tint with the frame so their edges stay aligned.
 		const radius = 2.05
@@ -573,17 +595,28 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 			edge := math.Hypot(max(0, dx), max(0, dy)) + min(0, max(dx, dy)) - radius
 			split := -x - 2.5
 			switch id {
+			case iconJoinGroups:
+				return (math.Abs(edge) - gearStroke/2) * s
+			case iconSplitRight:
+				split = x
+			case iconSplitDown:
+				split = y
 			case iconPanelBottom, iconPanelBottomOn:
 				split = y - 1.8
 			case iconPanelRight, iconPanelRightOn:
 				split = x - 2.5
 			}
 			d := min(math.Abs(edge), max(edge, math.Abs(split))) - gearStroke/2
-			if id >= iconPanelLeftOn && edge < 0 && split > 0 {
+			if id >= iconPanelLeftOn && id <= iconPanelRightOn && edge < 0 && split > 0 {
 				return min(d*s, .5-.38) // 38% coverage inside the open pane
 			}
 			return d * s
 		})
+		if id == iconJoinGroups {
+			pen = gearStroke * s
+			stroke(-3.5, -2, -1.5, 0, -3.5, 2)
+			stroke(3.5, -2, 1.5, 0, 3.5, 2)
+		}
 	case iconDockRight, iconMoveToTab:
 		stroke(-7, -6, 7, -6, 7, 6, -7, 6, -7, -6)
 		if id == iconDockRight {

@@ -270,6 +270,10 @@ func (a *app) tabBar() {
 	if !drafts && layout.buttons[saveAllButton].w > 0 {
 		space += layout.dropSaveAll()
 	}
+	if a.grouped() {
+		a.groupBar(layout)
+		return
+	}
 	space = max(0, space-newTabWidth)
 	extent := a.layoutGuest(space)
 	// Inactive tabs and fades stop above the divider. Only the active
@@ -329,6 +333,9 @@ func (a *app) tabShift() scrollShift {
 }
 
 func (a *app) drawTab(b tabArea, hover bool) {
+	a.drawFileTab(b, hover, b.idx == a.Active && a.fileTabSelected())
+}
+func (a *app) drawFileTab(b tabArea, hover, selected bool) {
 	tabMid := b.y + b.h/2
 	var title tabTitle
 	if b.idx < 0 {
@@ -347,7 +354,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
 		defer func() { a.shiftX = scroll }()
 	}
-	selected := b.idx == a.Active && a.fileTabSelected()
+
 	if b.idx < 0 {
 		selected, hover = title.selected, title.hover
 	} else {
@@ -549,7 +556,7 @@ func (p *painter) tabFades(view box, sides [2]int) {
 				x = b.x + b.w - 1 - i
 			}
 			t := float64(i) / float64(w)
-			p.emit(x, 0, 1, b.h-1, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
+			p.emit(x, b.y, 1, b.h-1, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
 		}
 	}
 }

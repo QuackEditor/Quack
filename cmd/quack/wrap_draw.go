@@ -10,7 +10,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		side = 1
 	}
 	t := d.root
-	active := d == a.doc()
+	active := a.passive == nil && d == a.doc()
 	act := t.prefix(d.main().Head).lines
 	x0 := edge + a.documentGutter(d)
 	grid := a.codeShift(x0, scrollShift{})
@@ -284,7 +284,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			a.clip = pane
 		}
 		a.shiftX = scrollShift{}
-		if !a.zen && !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
+		if a.passive == nil && !a.zen && !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil && s.to == s.end
 			a.drawBlame(d, line, y, edge, x+width*a.cw+extra, right, inline)
 		}

@@ -19,7 +19,7 @@ const mapMinColumns = 60
 
 // Keep room for editing when the window or the split gets narrow.
 func (a *app) mapWidth() int {
-	if a.zen {
+	if a.zen || a.passive != nil {
 		return 0
 	}
 	if d := a.doc(); !a.prefs.Minimap || d == nil || d.binary() {
@@ -40,11 +40,11 @@ func (a *app) mapWidth() int {
 		need += a.gutter()
 	}
 	// Collapse toward the minimum before squeezing a narrow code pane.
-	available := a.w - a.Width
+	available := a.editorEdge() - a.editorLeft()
 	if panes {
 		available /= 2
 	}
-	w := min(a.prefs.MinimapWidth, a.w-a.Width-need, max(minMapWidth, available-496))
+	w := min(a.prefs.MinimapWidth, a.editorEdge()-a.editorLeft()-need, max(minMapWidth, available-496))
 	if w < minMapWidth {
 		return 0
 	}
@@ -53,7 +53,7 @@ func (a *app) mapWidth() int {
 
 func (a *app) mapPanel(s scrollList) box {
 	w := a.mapWidth()
-	return box{a.w - w, s.top(), w, s.height}
+	return box{a.editorEdge() - w, s.top(), w, s.height}
 }
 
 type mapMark struct {

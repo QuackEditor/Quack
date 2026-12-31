@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	passive        *editorGroup
 	zen            bool
 	term           *terminalPanel
 	web            webViews
@@ -298,6 +299,14 @@ func (a *app) open(name string) {
 func (a *app) insertTabs(tabs ...*tab) int {
 	at := min(a.Active+1, len(a.Tabs))
 	a.Tabs = slices.Insert(a.Tabs, at, tabs...)
+	// Rename and Replace in Project can open a batch without selecting it.
+	if a.groups != nil {
+		g := a.groups.focus
+		g.tabs = slices.Insert(g.tabs, slices.Index(g.tabs, g.selected)+1, tabs...)
+		for _, t := range tabs {
+			t.owner = g
+		}
+	}
 	return at
 }
 
@@ -316,7 +325,7 @@ func (a *app) openMode(name string, preview bool) {
 			a.activate(i)
 			return
 		}
-		if preview && t.Preview && t.diff == nil && !t.Pinned && !t.dirty() && !a.busy(t) {
+		if preview && (a.groups == nil || t.owner == a.groups.focus) && t.Preview && t.diff == nil && !t.Pinned && !t.dirty() && !a.busy(t) {
 			slot = i
 		}
 	}
@@ -467,6 +476,9 @@ func (a *app) showTab(i int) {
 		return
 	}
 	err := a.loadTab(t)
+	if a.groups != nil {
+		t.useView(a.groups.focus)
+	}
 	a.bindEditor()
 	a.indexGoTypes(false)
 	if t.missing {
@@ -484,6 +496,7 @@ func (a *app) showTab(i int) {
 // Remember the order tabs were used in, also across restarts.
 func (a *app) selectTab(i int) {
 	a.Active = i
+	a.syncGroups()
 	last := 0
 	for _, t := range a.Tabs {
 		last = max(last, t.Used)
@@ -514,6 +527,9 @@ func (a *app) lastUsed(skip *tab, at int) int {
 
 func (a *app) removeTab(i int, discard bool) {
 	if i < 0 || i >= len(a.Tabs) {
+		return
+	}
+	if a.closeView(a.Tabs[i]) {
 		return
 	}
 	if a.busy(a.Tabs[i]) {
@@ -550,6 +566,17 @@ func (a *app) removeTab(i int, discard bool) {
 	if closed.diff.whole() {
 		closed.diff.page.release(shown || a.inspection() == nil || a.inspection().overview != closed.diff.page)
 	}
+	var sibling *tab
+	if gs := a.groups; gs != nil {
+		if g := gs.other(closed, nil); g != nil {
+			g.remove(closed)
+			if active {
+				sibling = g.selected
+			}
+		}
+		a.pruneGroups()
+		a.groupChanged()
+	}
 	copy(a.Tabs[i:], a.Tabs[i+1:])
 	a.Tabs[len(a.Tabs)-1] = nil
 	a.Tabs = a.Tabs[:len(a.Tabs)-1]
@@ -558,6 +585,9 @@ func (a *app) removeTab(i int, discard bool) {
 	} else if a.Active == i {
 		// Go back to the tab used before this one.
 		a.Active = a.lastUsed(nil, i)
+		if sibling != nil {
+			a.Active = slices.Index(a.Tabs, sibling)
+		}
 		if t := a.current(); t != nil {
 			a.nav.previous = ""
 			if n := a.lastUsed(t, i); n >= 0 {
@@ -725,7 +755,7 @@ func (a *app) editDone() {
 	}
 	a.scheduleSearch()
 }
-func (a *app) visibleRows() int { return max(1, (a.editorBottom()-a.barHeight()-codePad)/a.lh) }
+func (a *app) visibleRows() int { return max(1, (a.editorFloor()-a.editorTop()-codePad)/a.lh) }
 func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
 func (a *app) documentGutter(doc *document) int {
 	if a.zen {
@@ -757,7 +787,7 @@ func (a *app) lineDigits(doc *document) int {
 	return digits
 }
 func (a *app) codeX() int {
-	edge := a.Width
+	edge := a.editorLeft()
 	if p := a.revision; p != nil {
 		edge, _ = a.revisionPane(p.right)
 	}
@@ -774,7 +804,7 @@ func (a *app) editorRight() int {
 	if a.zen {
 		return a.w - a.zenMargin()
 	}
-	return a.w - max(scrollW, a.mapWidth())
+	return a.editorEdge() - max(scrollW, a.mapWidth())
 }
 func (a *app) columns() int { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 

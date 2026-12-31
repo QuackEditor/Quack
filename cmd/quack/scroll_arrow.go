@@ -22,6 +22,8 @@ func (a *app) startArrow(s scrollList, mode string, up bool, now time.Time) {
 	hit := box{a.w - scrollW, s.top(), scrollW, s.arrowHeight()}
 	step := position(1)
 	switch mode {
+	case "scroll", "minimap":
+		hit.x = a.editorEdge() - scrollW
 	case "sideScroll", "viewScroll", "stagedScroll", "graphScroll":
 		hit.x, hit.w = a.Width-scrollW, scrollW-splitGrab
 	case "problemScroll":

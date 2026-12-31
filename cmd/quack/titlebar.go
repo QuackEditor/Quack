@@ -216,6 +216,7 @@ const (
 	rightPanelButton
 	settingsButton
 	newTabButton // follows the last tab
+	joinEditorsButton
 	minimizeButton
 	maximizeButton
 	closeButton
@@ -312,7 +313,7 @@ func (a *app) drawButtons() {
 		over := a.tabRow.drag == nil && a.drag == "" && !a.popupOpen() && b.has(a.mx, a.my) && (!a.confirming() || button >= minimizeButton)
 		save := button == saveButton || button == saveAllButton
 		face := box{b.x + 2, topBar/2 - 14, b.w - 4, 28}
-		if (save || button == newTabButton || button.panel()) && over && a.focused && a.pressed == noButton {
+		if (save || button == newTabButton || button == joinEditorsButton || button.panel()) && over && a.focused && a.pressed == noButton {
 			hover = button
 		}
 		if over {
@@ -343,6 +344,8 @@ func (a *app) drawButtons() {
 			a.icon(iconSave, x, topBar/2, color)
 		case saveAllButton:
 			a.icon(iconSaveAll, x, topBar/2, color)
+		case joinEditorsButton:
+			a.icon(iconJoinGroups, x, topBar/2, color)
 		case newTabButton:
 			a.icon(iconPlus, x, topBar/2, color)
 		case leftPanelButton, bottomPanelButton, rightPanelButton:
@@ -381,10 +384,23 @@ func (a *app) drawButtonHint() {
 	counter, counterTip := a.extensionHint()
 	tool, toolTip := a.extensionToolHint()
 	merge, overMerge := mergeButton{}, false
+	var group *editorGroup
+	if a.grouped() && a.focused && a.drag == "" && a.groups.drag == nil && a.groups.resize == nil && !a.popupOpen() && !a.confirming() {
+		group, _ = a.groups.at(a.mx, a.my)
+	}
 	if a.focused && a.drag == "" && !a.popupOpen() && !a.confirming() {
 		merge, overMerge = a.mergeButtonAt(a.mx, a.my)
 	}
 	switch {
+	case group != nil && group.maximize.has(a.mx, a.my):
+		button, label, shortcut = group.maximize, "Maximize editor group", "Ctrl+Alt+M"
+		if a.groups.maximized {
+			label = "Restore editor groups"
+		}
+		y = button.y + button.h + 4
+	case group != nil && group.add.has(a.mx, a.my):
+		button, label, shortcut = group.add, "New tab", "Ctrl+N"
+		y = button.y + button.h + 4
 	case toolTip != "":
 		button, label = tool, toolTip
 		y = button.y + button.h + 6
@@ -402,6 +418,8 @@ func (a *app) drawButtonHint() {
 		if a.wrapEnabled(name) {
 			label = "Turn off word wrap"
 		}
+	case a.saveHover == joinEditorsButton:
+		label = "Join all editor groups"
 	case a.saveHover.panel():
 		verb := "Show "
 		if a.panelVisible(a.saveHover) {
@@ -551,6 +569,10 @@ func (a *app) releaseButton(x, y int) {
 		return
 	}
 	switch id {
+	case joinEditorsButton:
+		if a.grouped() && !a.confirming() {
+			a.groupKey(joinEditors)
+		}
 	case leftPanelButton, bottomPanelButton, rightPanelButton:
 		a.togglePanel(id)
 	case settingsButton:

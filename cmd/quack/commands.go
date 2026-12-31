@@ -156,6 +156,16 @@ const (
 	toggleOutput
 	showProblemsPanel
 	showOutputPanel
+	splitRight
+	splitDown
+	nextGroup
+	prevGroup
+	moveNextGroup
+	movePrevGroup
+	growGroup
+	shrinkGroup
+	maximizeGroup
+	joinEditors
 	resolveConflicts
 	mergeUseCurrent // in the order of mergeAction
 	mergeUseIncoming
@@ -194,6 +204,16 @@ const switchProjectLabel = "Switch Project"
 // through key so they retain the same dialog, focus and binary-file rules.
 var commands = []command{
 	{"New Tab", "N", ctrl, newTab},
+	{"Split Editor Right", "\\", ctrl | alt, splitRight},
+	{"Split Editor Down", "-", ctrl | alt, splitDown},
+	{"Focus Next Editor Group", "PageDown", ctrl | alt, nextGroup},
+	{"Focus Previous Editor Group", "PageUp", ctrl | alt, prevGroup},
+	{"Move Tab to Next Editor Group", "PageDown", ctrl | alt | shift, moveNextGroup},
+	{"Move Tab to Previous Editor Group", "PageUp", ctrl | alt | shift, movePrevGroup},
+	{"Grow Editor Group", "]", ctrl | alt, growGroup},
+	{"Shrink Editor Group", "[", ctrl | alt, shrinkGroup},
+	{"Toggle Maximized Editor Group", "M", ctrl | alt, maximizeGroup},
+	{"Join All Editor Groups", "", 0, joinEditors},
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
 	{"New Window", "", 0, openNewWindow},
@@ -341,6 +361,12 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id == splitRight || c.id == splitDown {
+		return !a.zen && !a.gitPreviewOpen() && !a.workBar() && a.doc() != nil
+	}
+	if c.id >= nextGroup && c.id <= joinEditors {
+		return a.grouped()
+	}
 	if c.id == toggleZen {
 		return a.canZen()
 	}
@@ -416,7 +442,7 @@ func (a *app) commandKey(e event) bool {
 	if e.ctrl && !e.alt && !e.shift && isTabNumber(e.key) {
 		// SDL on X11 can also send the digit as text after switching tabs.
 		a.suppressText = true
-		a.switchTab(int(e.key[0] - '1'))
+		a.switchTab(a.groupTab(int(e.key[0] - '1')))
 		return true
 	}
 	// Shift+Delete is a second binding for Delete Line.
@@ -441,7 +467,7 @@ func (a *app) commandKey(e event) bool {
 		}
 		if e.ctrl == b.ctrl && e.shift == b.shift && e.alt == b.alt && a.commandAvailable(c) {
 			a.runCommand(c)
-			if c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == acceptCompletionWord || c.id == pickKeyboardMode {
+			if c.id >= splitRight && c.id <= joinEditors || c.id == toggleLastTab || c.id == completeWord || c.id == triggerHints || c.id == acceptCompletionWord || c.id == pickKeyboardMode {
 				a.keys.skipText = e.key
 			}
 			return true
@@ -466,6 +492,10 @@ func (a *app) runCommand(c command) {
 	}
 	d := a.doc()
 	if !a.commandAvailable(c) {
+		return
+	}
+	if c.id >= splitRight && c.id <= joinEditors {
+		a.groupKey(c.id)
 		return
 	}
 	if t := a.current(); t != nil && t.Untitled && (c.id == revealFile || c.id == openFolder || c.id == copyPath) {
@@ -650,7 +680,7 @@ func (a *app) runCommand(c command) {
 		a.restoreChange(c.id == restoreIndex)
 	case tabNumber:
 		n, _ := strconv.Atoi(c.key)
-		a.switchTab(n - 1)
+		a.switchTab(a.groupTab(n - 1))
 	case keepTab:
 		a.keepPreview()
 	case revealFile:

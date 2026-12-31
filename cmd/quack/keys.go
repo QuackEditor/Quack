@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -480,6 +481,9 @@ func (a *app) regularKey(e event) {
 		}
 		a.status.menu = 0
 	}
+	if a.cancelGroupDrag() && e.key == "Escape" {
+		return
+	}
 	if a.tabRow.drag != nil {
 		a.endTabDrag(false)
 		if e.key == "Escape" {
@@ -595,7 +599,13 @@ func (a *app) shortcutAction(e event) {
 				if e.shift {
 					step = -1
 				}
-				a.switchTab((a.Active + n + step) % n)
+				at := a.Active
+				if a.grouped() {
+					tabs := a.groups.focus.tabs
+					n = len(tabs)
+					at = slices.Index(tabs, a.current())
+				}
+				a.switchTab(a.groupTab((at + n + step) % n))
 			}
 			return
 		case "=", "+", "-", "0":

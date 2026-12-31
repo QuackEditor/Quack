@@ -1,0 +1,323 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestEditorGroupSharedDraft(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.carets = []cursor{{6, 11}, point(3)}
+	d.row, d.col = 12, 7
+	a.key(event{ctrl: true, alt: true, key: "\\"})
+	if a.groups == nil || a.doc() != d || len(a.Tabs) != 1 || a.current().Preview {
+		t.Fatal("split failed to keep one draft")
+	}
+	d.set(point(0))
+	d.row, d.col = 0, 0
+	a.typed("é")
+	a.key(event{ctrl: true, alt: true, key: "PageUp"})
+	if !slices.Equal(d.carets, []cursor{{8, 13}, point(5)}) || d.row != 12 || d.col != 7 {
+		t.Fatalf("left selection and viewport: %v %v %v", d.carets, d.row, d.col)
+	}
+	checkText(t, a, "éhello world\n")
+	d.history(false)
+	checkText(t, a, "hello world\n")
+	a.cycleGroup(1, false)
+	if d.main() != point(0) || d.row != 0 {
+		t.Fatal("undo did not map the other view", d.main())
+	}
+	d.history(true)
+	checkText(t, a, "éhello world\n")
+	a.key(event{ctrl: true, key: "W"})
+	if a.groups != nil || a.doc() != d || a.dialog != "" || !d.dirty() || len(d.parked) > 0 {
+		t.Fatal("closing duplicate lost draft")
+	}
+	a.key(event{ctrl: true, key: "W"})
+	if a.dialog != "close" {
+		t.Fatal("closing final view should ask")
+	}
+}
+
+func TestEditorGroupRestore(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.doc().set(point(1))
+	a.splitEditor(false)
+	a.doc().set(point(4))
+	a.splitEditor(true)
+	a.groups.root.share = .63
+	a.doc().set(point(6))
+	a.typed("!")
+	a.open("b.go")
+	a.keepPreview()
+	a.groupKey(maximizeGroup)
+	must(t, a.persist())
+	root := a.root
+	a.session.close()
+	s, err := openSession(root)
+	must(t, err)
+	a.session = s
+	a.loadGroups()
+	gs := a.groups
+	if gs == nil || !gs.maximized || gs.root.share != .63 || !gs.root.second.down || gs.focus != gs.root.second.second.leaf || a.activeName() != "b.go" {
+		t.Fatal("lost layout or focus", gs)
+	}
+	a.key(event{ctrl: true, key: "1"})
+	checkText(t, a, "hello !world\n")
+	d := a.doc()
+	for _, want := range []int{7, 1, 4, 7} {
+		if d != a.doc() || d.main() != point(want) {
+			t.Fatalf("view got %v want %v", a.doc().main(), want)
+		}
+		a.cycleGroup(1, false)
+	}
+	a.groupKey(joinEditors)
+	if a.groups != nil || !d.dirty() || len(a.Tabs) != 2 {
+		t.Fatal("join lost work")
+	}
+}
+
+func TestEditorGroupMove(t *testing.T) {
+	a := tabApp(t, 600)
+	a.splitEditor(false)
+	left, right := a.groups.root.first.leaf, a.groups.focus
+	a.moveGroupTab(left, right, a.Tabs[2], 0)
+	if a.activeName() != "c.go" || len(left.tabs) != 3 || right.tabs[0] != a.current() {
+		t.Fatal("move failed")
+	}
+	a.key(event{ctrl: true, key: "Tab"})
+	if a.activeName() != "a.go" || a.groups.focus != right {
+		t.Fatal("tab cycle left group")
+	}
+	a.groupKey(movePrevGroup)
+	if a.groups.focus != left || len(a.current().parked) != 0 || right.selected.Name != "c.go" {
+		t.Fatal("move into duplicate")
+	}
+	a.activate(2)
+	a.removeTab(2, false)
+	if a.groups != nil || len(a.Tabs) != 3 {
+		t.Fatal("empty leaf did not collapse")
+	}
+}
+
+func TestEditorGroupGeometry(t *testing.T) {
+	a := previewApp(t)
+	must(t, os.WriteFile(filepath.Join(a.root, "a.go"), []byte(strings.Repeat("1234567890\n", 100)), 0600))
+	a.open("a.go")
+	a.h = 700
+	a.splitEditor(false)
+	a.splitEditor(true)
+	gs := a.groups
+	a.layoutGroups()
+	b := gs.focus.area
+	if b.x <= a.Width || b.y <= 0 || a.editorList().top() != b.y+bar || a.editorEdge() != a.w {
+		t.Fatal("wrong geometry", b)
+	}
+	a.mouse(event{kind: evWheel, x: a.Width + 100, y: 150, dy: -3})
+	if a.doc().row != 0 || a.current().parked[gs.root.first.leaf].Row <= 0 {
+		t.Fatal("wheel changed wrong viewport")
+	}
+	x, y := a.codeX()+2*a.cw, a.editorTop()+codePad+a.lh/2
+	a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+	a.mouse(event{kind: evUp, x: x, y: y, button: 1})
+	if c := a.doc().main(); c != point(2) {
+		t.Fatal("wrong lower caret", c)
+	}
+	a.mouse(event{kind: evDown, x: gs.root.divider.x, y: 100, button: 1})
+	a.mouse(event{kind: evMouse, x: a.Width + 240, y: 100})
+	a.mouse(event{kind: evUp, x: a.Width + 240, y: 100, button: 1})
+	if gs.root.share >= .5 {
+		t.Fatal("divider did not resize")
+	}
+	a.mouse(event{kind: evDown, x: a.Width + 100, y: 150, button: 1})
+	if gs.focus != gs.root.first.leaf {
+		t.Fatal("could not focus by clicking text")
+	}
+}
+
+func TestEditorGroupCloseOthers(t *testing.T) {
+	a := tabApp(t, 600)
+	a.typed("keep")
+	a.splitEditor(false)
+	a.cycleGroup(-1, false)
+	b := a.Tabs[1]
+	a.chooseTabAction(b, "closeOthers")
+	if a.dialog != "" || len(a.Tabs) != 2 || a.current() != b || len(a.groups.focus.tabs) != 1 {
+		t.Fatal("close others should affect just this group")
+	}
+	a.cycleGroup(1, false)
+	checkText(t, a, "keephello world\n")
+	if !a.doc().dirty() || len(a.current().parked) != 0 {
+		t.Fatal("lost the remaining draft")
+	}
+}
+
+func TestEditorGroupDragEdges(t *testing.T) {
+	a := tabApp(t, 600)
+	a.h = 820
+	a.mouse(event{kind: evDown, button: 1, x: a.tabs[1].x + 40, y: tabMid})
+	a.mouse(event{kind: evMouse, x: a.w - 10, y: 250})
+	a.mouse(event{kind: evUp, button: 1, x: a.w - 10, y: 250})
+	if a.groups == nil || a.groups.focus != a.groups.root.second.leaf || a.activeName() != "b.go" || len(a.groups.root.first.leaf.tabs) != 3 {
+		t.Fatal("drag to right edge did not split")
+	}
+	gs := a.groups
+	a.layoutGroups()
+	g := gs.focus
+	gs.drag = &groupDrag{from: g, tab: g.selected, moving: true}
+	a.mouse(event{kind: evUp, button: 1, x: a.w - 90, y: a.editorBottom() - 4})
+	if !gs.root.second.down || len(a.current().parked) != 1 {
+		t.Fatal("single tab drag should split the view")
+	}
+	a.layoutGroups()
+	gs.drag = &groupDrag{from: gs.focus, tab: a.current(), moving: true}
+	a.mouse(event{kind: evUp, button: 1, x: a.Width + 100, y: 240})
+	if gs.focus != gs.root.first.leaf || gs.root.second.leaf != g || len(gs.focus.tabs) != 4 {
+		t.Fatal("drag between groups should move the view and collapse its old leaf")
+	}
+}
+
+func TestEditorGroupWrapAndSave(t *testing.T) {
+	a := previewApp(t)
+	a.h = 800
+	path := filepath.Join(a.root, "a.go")
+	source := strings.Repeat("a long line of words that goes on and on and on for a while\n", 90)
+	must(t, os.WriteFile(path, []byte(source), 0600))
+	a.open("a.go")
+	a.prefs.WordWrap = wrapOn
+	a.bindEditor()
+	d := a.doc()
+	d.row = 25.5
+	a.splitEditor(false)
+	gs := a.groups
+	gs.root.share = .33
+	a.layoutGroups()
+	right := a.wrapGrid()
+	a.withGroup(gs.root.first.leaf, func(other *document) {
+		if left := a.wrapGrid(); other != d || left == right || left.rules[0].cols >= right.rules[0].cols {
+			t.Fatal("wrap layout shared between unequal views")
+		}
+	})
+	d.set(point(0))
+	d.apply([]change{{0, 0, "new\n"}}, false)
+	if got := a.current().parked[gs.root.first.leaf].Row; got != 26.5 {
+		t.Fatal("lost scroll anchor", got)
+	}
+	a.saveFiles(true)
+	if !a.finishSave(true) || a.current().dirty() {
+		t.Fatal("save failed")
+	}
+	data, err := os.ReadFile(path)
+	must(t, err)
+	if string(data) != "new\n"+source {
+		t.Fatal("wrong bytes")
+	}
+	a.cycleGroup(-1, false)
+	if d != a.doc() || d.dirty() || d.row != 26.5 {
+		t.Fatal("saved state or viewport lost")
+	}
+	d.history(false)
+	checkText(t, a, source)
+}
+
+func TestEditorGroupPreviewAndBatch(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.splitEditor(false)
+	a.open("b.go")
+	right := a.groups.focus
+	b := a.current()
+	a.cycleGroup(-1, false)
+	a.open("c.go")
+	a.open("d.go")
+	if right.selected != b || !b.Preview || len(right.tabs) != 2 || len(a.Tabs) != 3 {
+		t.Fatal("preview replaced in another group")
+	}
+	a.insertTabs(&tab{Name: "c.go"}, &tab{Name: "e.go"})
+	g := a.groups.focus
+	if g.tabs[2].Name != "c.go" || g.tabs[3].Name != "e.go" {
+		t.Fatal("batch not kept in focused group")
+	}
+	a.groupKey(joinEditors)
+	if a.activeName() != "d.go" || a.Tabs[4] != b {
+		t.Fatal("join should follow visual order")
+	}
+}
+
+func TestEditorGroupDedicatedTabRows(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.h = 780
+	a.splitEditor(false)
+	gs := a.groups
+	for _, width := range []int{1850, 1050, 590, 440, 1850} {
+		a.w = width
+		a.layoutGroups()
+		if gs.focus.area.y != bar || a.editorTop() != 2*bar {
+			t.Fatal("tabs must be below the window controls", width)
+		}
+		if !gs.single {
+			left, right := gs.root.first.leaf.area, gs.root.second.leaf.area
+			if left.y != bar || right.y != bar || left.w+right.w+1 != width-a.Width {
+				t.Fatal("tab rows do not span editor", left, right)
+			}
+		}
+	}
+	if gs.single {
+		t.Fatal("groups did not return after widening")
+	}
+	a.groupKey(maximizeGroup)
+	a.layoutGroups()
+	if !gs.single || a.editorTop() != 2*bar || gs.focus.area.w != a.w-a.Width {
+		t.Fatal("maximized group should keep its tab row")
+	}
+}
+
+func TestEditorGroupJoinButton(t *testing.T) {
+	a := previewApp(t)
+	a.h = 690
+	a.open("a.go")
+	a.splitEditor(false)
+	a.splitEditor(true)
+	a.typed("draft")
+	d := a.doc()
+	d.set(cursor{1, 4})
+	d.row = 6
+	for _, style := range []frameStyle{systemFrame, macFrame, customFrame} {
+		for _, dirty := range []bool{false, true} {
+			b, _ := layoutBar(a.w, a.Width, bar, dirty, style)
+			if b.buttons[joinEditorsButton].w != 0 {
+				t.Fatal("join visible in single row")
+			}
+			b.groupTitle(a.Width)
+			join := b.buttons[joinEditorsButton]
+			if join.w == 0 || b.hit(join.x, bar/2) != joinEditorsButton || join.x+join.w != b.buttons[leftPanelButton].x || b.drag.x+b.drag.w > join.x {
+				t.Fatal("overlapping join button", b)
+			}
+			if dirty && (b.buttons[saveAllButton].x+b.buttons[saveAllButton].w != join.x || b.drag.x+b.drag.w != b.buttons[saveButton].x) {
+				t.Fatal("save controls overlap", b)
+			}
+			a.strip = b
+		}
+	}
+	b := a.strip.buttons[joinEditorsButton]
+	press := event{kind: evDown, button: 1, x: b.x + b.w/2, y: bar / 2}
+	a.mouse(press)
+	a.mouse(event{kind: evUp, button: 1, x: b.x - 8, y: bar / 2})
+	if a.groups == nil {
+		t.Fatal("release outside joined groups")
+	}
+	a.mouse(press)
+	press.kind = evUp
+	a.mouse(press)
+	if a.groups != nil || len(a.Tabs) != 1 || a.doc() != d || d.main() != (cursor{1, 4}) || d.row != 6 || !d.dirty() || len(d.parked) > 0 {
+		t.Fatal("join lost active view, duplicated a tab or cleared draft")
+	}
+	checkText(t, a, "drafthello world\n")
+}

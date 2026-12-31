@@ -18,6 +18,7 @@ https://github.com/user-attachments/assets/ccc65e4e-9354-43bc-af47-f23044415f88
 
 - 🧩 **[Extensions](docs/extensions.md)** — Install extensions from the [directory](https://quackeditor.com/extensions/) or Git, or [write your own in TypeScript](https://quackeditor.com/extensions/docs/).
 - 🖼️ **[Rich WebViews for extensions](docs/extensions.md#webviews)** — Build interactive tools with HTML, CSS and JavaScript using [Ombrine](https://github.com/ombrine/ombrine). In local projects, open them in a tab or dock them in the right sidebar.
+- 🪟 **[Split editors](docs/guide.md#editor-groups)** — Drag a tab to an edge to work side by side, or split one file to edit two places at once.
 - 💻 **[Terminal](docs/guide.md#terminal)** — Run shells in tabs or side by side in split panes, powered by [termemu](https://github.com/ricochet1k/termemu). Press **Ctrl + Backtick** to hide or show the panel while your commands keep running.
 - 💡 **[Language servers](docs/guide.md#language-servers)** — Jump to definitions, find references, rename symbols and see diagnostics as you type. Add support for more languages through extensions.
 - 🛠️ **[Formatting and tests](docs/extensions.md#formatters)** — Use extensions to format a selection or a whole file, automatically format files on save, and [run individual tests](docs/extensions.md#test-targets-and-drafts).

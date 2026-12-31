@@ -220,9 +220,9 @@ const (
 )
 
 func (a *app) editorRegion(x, y int) editorRegion {
-	topBar := a.barHeight()
+	topBar := a.editorTop()
 	switch {
-	case x < a.Width || x >= a.w || y < topBar || y >= a.editorBottom()-a.findBarHeight():
+	case x < a.editorLeft() || x >= a.editorEdge() || y < topBar || y >= a.editorFloor():
 		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
@@ -245,9 +245,9 @@ func (a *app) editorRegion(x, y int) editorRegion {
 			}
 		}
 		return editorEmpty
-	case x >= a.w-a.mapWidth():
+	case x >= a.editorEdge()-a.mapWidth():
 		return editorMinimap
-	case !a.zen && x >= a.w-scrollW:
+	case !a.zen && x >= a.editorEdge()-scrollW:
 		return editorScrollbar
 	case y < topBar+a.hexHeaderHeight() && a.doc().binary():
 		if a.hexOpenBox().has(x, y) {
@@ -300,7 +300,7 @@ func (a *app) plainTextLineAt(x, y int) (line, top int, ok bool) {
 // In the gutter the whole row targets the selection beside it. In the
 // text pane only the painted columns and drag endpoints are hits.
 func (a *app) plainSelectionAt(x, y int) cursor {
-	if x <= a.Width+splitGrab {
+	if x <= a.editorLeft()+splitGrab {
 		return cursor{}
 	}
 	left := a.codeX()
@@ -442,6 +442,9 @@ func (a *app) mouse(e event) {
 		if !l.frame.has(e.x, e.y) || l.button.has(e.x, e.y) || l.amend.has(e.x, e.y) {
 			a.focus, a.paint = "tree", true
 		}
+	}
+	if a.session != nil && a.groupCapture(e) {
+		return
 	}
 	if a.titleBarMouse(e) {
 		return
@@ -605,12 +608,23 @@ func (a *app) mouse(e event) {
 	x, y := e.x, e.y
 	wasX, wasY := a.mx, a.my
 	a.mx, a.my, a.myOffsetPx = x, y, e.yOffsetPx
+	if e.kind == evDown && a.tabRow.drag != nil {
+		a.endTabDrag(false)
+	}
 	if a.tabRow.drag != nil {
 		switch {
 		case e.kind == evMouse:
 			a.moveTabDrag(time.Now())
+			a.paint = true
 		case e.kind == evUp && e.button == 1:
-			a.endTabDrag(true)
+			if drop := a.groupDrop(); drop.split {
+				a.endTabDrag(false)
+				a.beginGroups()
+				drop.to = a.groups.focus
+				a.dropGroupTab(&groupDrag{from: drop.to, tab: a.current()}, drop)
+			} else {
+				a.endTabDrag(true)
+			}
 		}
 		return
 	}
@@ -684,6 +698,9 @@ func (a *app) mouse(e event) {
 		if !resizing && a.findFocused() && (a.overview() != nil || a.compactReview()) {
 			a.blurFind()
 		}
+	}
+	if a.settings == nil && a.groupMouse(e) {
+		return
 	}
 	if a.settings == nil && a.dialog == "" && (a.pageMouse(e) || a.overviewMouse(e)) {
 		return
@@ -1111,7 +1128,7 @@ func (a *app) mouse(e event) {
 				if doubleClick {
 					a.keepPreview()
 				}
-				if e.button == 1 && len(a.Tabs) > 1 {
+				if e.button == 1 && (len(a.Tabs) > 1 || a.doc() != nil) {
 					a.tabRow.drag = &tabDrag{press: x, grab: x - area.x}
 				}
 			}

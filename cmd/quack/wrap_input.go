@@ -263,7 +263,7 @@ func (a *app) wrappedTextLineAt(x, y int) (int, int, bool) {
 }
 func (a *app) wrappedSelectionAt(x, y int) cursor {
 	left := a.codeX()
-	if x <= a.Width+splitGrab {
+	if x <= a.editorLeft()+splitGrab {
 		return cursor{}
 	}
 	if _, _, ok := a.wrappedTextLineAt(max(left, x), y); !ok {

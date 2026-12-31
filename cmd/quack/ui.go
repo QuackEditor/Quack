@@ -80,7 +80,7 @@ func (a *app) barHeight() int {
 }
 
 func (a *app) caretFocused() bool {
-	return a.focused && a.treeMenu == nil && a.status.menu == 0
+	return a.passive == nil && a.focused && a.treeMenu == nil && a.status.menu == 0
 }
 
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
@@ -795,6 +795,7 @@ func (a *app) drawScene() {
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)
+		a.drawGroupDrop()
 		if !a.zen {
 			a.drawWebSide()
 			a.drawHandles()

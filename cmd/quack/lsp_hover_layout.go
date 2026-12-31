@@ -350,8 +350,8 @@ func (a *app) hoverMetrics(c *hoverCard) {
 }
 
 func (a *app) layoutHover(c *hoverCard, anchor box) {
-	left, right := a.Width+6, a.codeRight()-6
-	above, below := anchor.y-a.barHeight()-5, a.editorBottom()-anchor.y-anchor.h-5
+	left, right := a.editorLeft()+6, a.codeRight()-6
+	above, below := anchor.y-a.editorTop()-5, a.editorFloor()-anchor.y-anchor.h-5
 	a.hoverMetrics(c)
 	capacity := clamp((max(above, below)-2*hoverPadY)/c.step, 1, 12)
 	lines := a.measureHoverWithin(c, right-left-2*hoverPadX-hoverCopyWidth-scrollW)
@@ -366,7 +366,7 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 		y = anchor.y - height
 	}
 	x := clamp(anchor.x-hoverPadX, left, right-width)
-	c.panel = box{x, max(a.barHeight(), y), width, height}
+	c.panel = box{x, max(a.editorTop(), y), width, height}
 }
 
 func (a *app) drawHoverLines(c *hoverCard) {

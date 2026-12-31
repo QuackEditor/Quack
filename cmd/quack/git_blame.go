@@ -222,7 +222,7 @@ func (a *app) blameWidth(d *document) int {
 	if !a.prefs.FileBlame || d == nil || d.root == nil || a.blame.key.root != d.root || d.readOnly {
 		return 0
 	}
-	w := a.w - a.Width
+	w := a.editorEdge() - a.editorLeft()
 	if p := a.revision; p != nil && p.split && !p.stacked {
 		w /= 2
 	}

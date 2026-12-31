@@ -198,6 +198,92 @@ func TestPrivateStorageAcrossHosts(t *testing.T) {
 	check(openHostAgain(t, a), false, "2 3")
 }
 
+func TestProjectAndDraftGrantsAtRuntime(t *testing.T) {
+	const source = `
+		const check = async (f: () => Promise<unknown>) => {
+			try { await f(); return "ok" }
+			catch (e) { return e instanceof QuackError ? e.code : "unexpected" }
+		}
+		await ui.notify([
+			await check(() => project.readFile("sample.txt")),
+			await check(() => ctx.listTabs()),
+			await check(() => ctx.searchText("sample")),
+			await check(() => ctx.searchText("sample", { includeDrafts: true })),
+			await check(() => ctx.searchText("sample", { includeDrafts: true, folder: "src" })),
+		].join(" "))`
+	for _, tc := range []struct {
+		name        string
+		permissions extbridge.Permissions
+		calls       []string
+		want        string
+	}{
+		{"neither", extbridge.Permissions{}, nil,
+			"PermissionDenied PermissionDenied PermissionDenied PermissionDenied PermissionDenied"},
+		{"saved only", extbridge.Permissions{Project: "read"}, []string{"project.searchText"},
+			"ok PermissionDenied ok PermissionDenied PermissionDenied"},
+		{"drafts only", extbridge.Permissions{Documents: "edit"}, []string{"documents.listTabs"},
+			"PermissionDenied ok PermissionDenied PermissionDenied PermissionDenied"},
+		{"both", extbridge.Permissions{Project: "read", Documents: "read"},
+			[]string{"documents.listTabs", "project.searchText", "project.searchDrafts", "project.searchDraftsOptions"},
+			"ok ok ok ok ok"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := open(t, program(source))
+			manifest, err := extbridge.ParseManifest([]byte(testManifest))
+			must(t, err)
+			manifest.API, manifest.Permissions = 4, tc.permissions
+			must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), extbridge.Data(manifest), 0600))
+			must(t, os.WriteFile(filepath.Join(w.root, "sample.txt"), []byte("sample"), 0600))
+			id := w.call("run", extbridge.Run{Command: "go", Allowed: manifest.Digest()})
+			for _, method := range tc.calls {
+				m := w.receive()
+				if m.Kind != extbridge.Call || m.Method != method {
+					t.Fatalf("got %s, error %v, want %s", m.Method, m.Error, method)
+				}
+				w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Data: json.RawMessage(`{"items":[]}`)})
+			}
+			m := w.receive()
+			if m.Method != "ui.notify" {
+				t.Fatalf("unexpected call after allowed reads: %s, error %v", m.Method, m.Error)
+			}
+			var notice extbridge.Notice
+			must(t, json.Unmarshal(m.Data, &notice))
+			w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+			if end := w.receive(); end.Kind != extbridge.Reply || end.ID != id || end.Error != nil || notice.Text != tc.want {
+				t.Fatalf("got %q, error %v, want %q", notice.Text, end.Error, tc.want)
+			}
+		})
+	}
+}
+
+func TestProjectFileReadLimits(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "sample.txt")
+	for _, tc := range []struct {
+		name string
+		data []byte
+		code string
+	}{
+		{"empty", nil, ""},
+		{"exact UTF-8 byte limit", bytes.Repeat([]byte("🦆"), extbridge.MaxText/4), ""},
+		{"over limit", bytes.Repeat([]byte("x"), extbridge.MaxText+1), extbridge.TooLarge},
+		{"invalid UTF-8", []byte{'a', 0xff}, extbridge.InvalidArgument},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			must(t, os.WriteFile(path, tc.data, 0600))
+			v, err := readProjectFile(root, json.RawMessage(`{"path":"sample.txt"}`))
+			if tc.code == "" {
+				must(t, err)
+				if v != string(tc.data) {
+					t.Fatal("file content changed")
+				}
+			} else if err == nil || extbridge.AsError(err).Code != tc.code || v != nil {
+				t.Fatalf("expected %s without partial data, got %v", tc.code, err)
+			}
+		})
+	}
+}
+
 func TestProjectFiles(t *testing.T) {
 	w := open(t, program(`
 		const code = async (p: string) => { try { return await project.readFile(p) } catch (e) { return e instanceof QuackError ? e.code : String(e) } }

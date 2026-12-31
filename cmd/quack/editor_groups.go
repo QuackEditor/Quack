@@ -27,6 +27,7 @@ type groupNode struct {
 }
 
 type editorGroup struct {
+	diagnostics         diagnosticState
 	tabs                []*tab
 	selected            *tab
 	area, add, maximize box

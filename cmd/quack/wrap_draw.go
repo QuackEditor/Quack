@@ -25,10 +25,10 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	kind, _ := d.languageFor(a.paneName(d))
 	var problems map[int]*diagnosticRow
 	var colors map[int]*semanticLine
-	if a.lsp != nil && a.lsp.diagnostics.doc == d && a.lsp.diagnostics.version == d.version {
+	if diagnostics := a.paneDiagnostics(d); diagnostics != nil {
 		lo, _ := w.index.source(first)
 		hi, _ := w.index.source(last)
-		problems = a.lsp.diagnostics.visible(a.plainSourceLine(lo), a.plainSourceLine(hi), d.indent.size())
+		problems = diagnostics.visible(a.plainSourceLine(lo), a.plainSourceLine(hi), d.indent.size())
 		colors = a.semanticRows(d)
 	}
 	q := a.search.text

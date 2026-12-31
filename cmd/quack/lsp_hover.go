@@ -15,6 +15,8 @@ const (
 // There is at most one hover in flight. Moving away drops its result
 // without interrupting the shared server, even during cold startup.
 type hoverState struct {
+	group           *editorGroup
+	area            box
 	doc             *document
 	version, ticket uint64
 	due, leave      time.Time
@@ -219,6 +221,10 @@ func (a *app) scheduleHover(x, y int) {
 	if h.anchor.has(x, y) {
 		return
 	}
+	h.group = a.passive
+	if h.group != nil {
+		h.area = h.group.area
+	}
 	h.doc, h.version = a.doc(), a.doc().version
 	h.due = time.Now().Add(hoverDelay)
 }
@@ -240,24 +246,55 @@ func (a *app) tickHoverCard(c *hoverCard, now time.Time) {
 	}
 }
 
+// A delayed reply belongs to the view that requested it, even when two
+// groups share a document. Keep the popup's own scroll motion intact.
+func (a *app) withHoverSource(visit func()) {
+	h := &a.lsp.hover
+	g := h.group
+	if g == nil {
+		visit()
+		return
+	}
+	if a.grouped() && g != a.groups.focus && g.area == h.area && g.selected != nil &&
+		g.selected.doc == h.doc && a.groups.root.node(g) != nil {
+		a.withGroupView(g, func(*document) { visit() })
+		return
+	}
+	a.dismissHover()
+}
+
 func (a *app) tickHover(now time.Time) {
-	c := a.lsp
-	h := &c.hover
+	h := &a.lsp.hover
 	if h.doc == nil {
 		return
 	}
+	if !h.leave.IsZero() && !now.Before(h.leave) {
+		a.dismissHover()
+		resume := func() {
+			if a.editorRegion(a.mx, a.my) == editorText {
+				a.scheduleHover(a.mx, a.my)
+			}
+		}
+		if a.grouped() {
+			if g, _ := a.groups.at(a.mx, a.my); g != nil && g != a.groups.focus {
+				a.withGroup(g, func(*document) { resume() })
+				return
+			}
+		}
+		resume()
+		return
+	}
+	a.withHoverSource(func() { a.tickSourceHover(now) })
+}
+
+func (a *app) tickSourceHover(now time.Time) {
+	c := a.lsp
+	h := &c.hover
 	if h.doc != a.doc() || h.doc.version != h.version || !a.canHover() {
 		a.dismissHover()
 		return
 	}
 	a.tickHoverCard(h.card, now)
-	if !h.leave.IsZero() && !now.Before(h.leave) {
-		a.dismissHover()
-		if a.editorRegion(a.mx, a.my) == editorText {
-			a.scheduleHover(a.mx, a.my)
-		}
-		return
-	}
 	if h.pending != nil {
 		select {
 		case res := <-h.pending:
@@ -308,6 +345,12 @@ func (a *app) hoverDiagnostics(symbol box) {
 	visual := list.index(y)
 	line := a.sourceLine(visual)
 	row := a.lsp.diagnostics.rows[line]
+	if a.passive != nil {
+		row = nil
+		if state := a.paneDiagnostics(a.doc()); state != nil {
+			row = state.rows[line]
+		}
+	}
 	if row != nil && a.editorRegion(x, y) == editorText {
 		lens := row.lens.has(x, y)
 		if lens {
@@ -576,6 +619,10 @@ func (a *app) hoverMouse(e event) bool {
 }
 
 func (a *app) drawHover() {
+	a.withHoverSource(a.drawSourceHover)
+}
+
+func (a *app) drawSourceHover() {
 	h := &a.lsp.hover
 	if h.refresh && h.doc != nil && h.due.IsZero() && (h.anchor.w == 0 || h.anchor.has(a.mx, a.my)) {
 		_, anchor, _ := a.symbolAt(a.mx, a.my)

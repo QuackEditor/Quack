@@ -135,6 +135,34 @@ func (a *app) syncDiagnostics(now time.Time, delay time.Duration) {
 	}()
 }
 
+// Diagnostic hit boxes use window coordinates. Each inactive view needs
+// its own geometry, even when two panes show the same document.
+func (a *app) paneDiagnostics(d *document) *diagnosticState {
+	if a.lsp == nil {
+		return nil
+	}
+	current := &a.lsp.diagnostics
+	if current.doc != d || current.version != d.version {
+		current = nil
+	}
+	if a.passive == nil {
+		return current
+	}
+	state := &a.passive.diagnostics
+	items := a.session.problems.shown[a.activeName()]
+	if current != nil {
+		items = current.items
+	}
+	if len(items) == 0 {
+		*state = diagnosticState{}
+		return nil
+	}
+	if state.doc != d || state.version != d.version || len(items) != len(state.items) || &items[0] != &state.items[0] {
+		*state = diagnosticState{doc: d, version: d.version, items: items}
+	}
+	return state
+}
+
 // Expand multiline ranges only over the visible rows. Cache the UTF-16
 // conversion until the document, diagnostics, indentation or viewport changes.
 func (d *diagnosticState) visible(first, last, size int) map[int]*diagnosticRow {

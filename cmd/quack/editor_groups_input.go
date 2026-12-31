@@ -399,18 +399,21 @@ func (a *app) groupMouse(e event) bool {
 			})
 			a.paint = true
 		case evMouse:
-			if a.win != nil {
-				icon := cursorArrow
-				a.withGroup(g, func(*document) {
-					switch a.editorRegion(e.x, e.y) {
-					case editorText:
-						if !a.inGutter(e.x) {
-							icon = cursorText
+			icon := cursorArrow
+			a.withGroup(g, func(*document) {
+				switch a.editorRegion(e.x, e.y) {
+				case editorText:
+					if !a.inGutter(e.x) {
+						icon = cursorText
+						if a.prefs.EnableLSP && !e.settled {
+							a.scheduleHover(e.x, e.y)
 						}
-					case editorHexOpen:
-						icon = cursorHand
 					}
-				})
+				case editorHexOpen:
+					icon = cursorHand
+				}
+			})
+			if a.win != nil {
 				a.win.pointer(icon)
 			}
 			a.paint = true

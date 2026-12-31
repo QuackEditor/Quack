@@ -213,8 +213,8 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	firstRow := s.index(topBar - 1)
 	var problems map[int]*diagnosticRow
 	var colors map[int]*semanticLine
-	if a.lsp != nil && a.lsp.diagnostics.doc == d && a.lsp.diagnostics.version == d.version {
-		problems = a.lsp.diagnostics.visible(sourceLine(firstRow), sourceLine(s.index(topBar+s.height)), size)
+	if diagnostics := a.paneDiagnostics(d); diagnostics != nil {
+		problems = diagnostics.visible(sourceLine(firstRow), sourceLine(s.index(topBar+s.height)), size)
 		colors = a.semanticRows(d)
 	}
 	kind, _ := d.languageFor(a.paneName(d))

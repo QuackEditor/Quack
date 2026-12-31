@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -897,6 +899,77 @@ func TestHoverCapturesPointerAcrossSplit(t *testing.T) {
 	a.drawBehindPopups(func() {
 		if a.mx != n.axis() || a.my != y {
 			t.Fatal("pointer still hidden after dismissal")
+		}
+	})
+}
+
+func TestHoverInactiveGroup(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h, a.focused, a.prefs.EnableLSP = 1400, 700, true, true
+	a.open("a.go")
+	a.splitEditor(false)
+	a.open("b.go")
+	a.layoutGroups()
+	approveTestServers(a)
+	left, right := a.groups.root.first.leaf, a.groups.focus
+	active := a.doc()
+	c := a.languageClient()
+	defer a.stopLSP()
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	c.input = json.NewEncoder(writer)
+	c.replies = make(chan lspbridge.Reply, 1)
+	move := event{kind: evMouse}
+	a.withGroup(left, func(*document) {
+		move.x, move.y = a.codeX()+7*a.cw, a.editorList().origin()+a.lh/2
+	})
+	a.mouse(move)
+	h := &c.hover
+	if h.group != left || h.due.IsZero() {
+		t.Fatal("inactive view did not schedule hover", move, left.area, a.mx, a.my)
+	}
+	a.tickHover(h.due)
+	if h.pending == nil || !h.anchor.has(move.x, move.y) {
+		t.Fatal("no request for hovered word", h.anchor)
+	}
+	var q lspbridge.Request
+	must(t, json.NewDecoder(reader).Decode(&q))
+	if q.Name != "a.go" || q.Offset != 6 || q.Action != lspbridge.Hover {
+		t.Fatal("wrong hover target", q)
+	}
+	c.replies <- lspbridge.Reply{HoverContent: lspbridge.HoverContent{Hover: "world"}}
+	for until := time.Now().Add(2 * time.Second); h.pending != nil && time.Now().Before(until); {
+		time.Sleep(time.Millisecond)
+		a.tickHover(time.Now())
+	}
+	if h.card == nil || h.card.text != "world" || a.doc() != active || a.groups.focus != right || a.passive != nil {
+		t.Fatal("missing hover or changed focus")
+	}
+	a.joinGroups()
+	a.tickHover(time.Now())
+	if h.card != nil {
+		t.Fatal("hover survived removal of source pane")
+	}
+}
+
+func TestHoverGroupDiagnosticGeometry(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 1400, 700
+	a.splitEditor(false)
+	a.layoutGroups()
+	left := a.groups.root.first.leaf
+	c := a.languageClient()
+	defer a.stopLSP()
+	c.diagnostics = diagnosticState{doc: a.doc(), version: a.doc().version, items: []lspbridge.Diagnostic{{Severity: lspbridge.Warning, Message: "check"}}}
+	focused := a.paneDiagnostics(a.doc()).visible(0, 5, 4)[0]
+	a.withGroup(left, func(d *document) {
+		row := a.paneDiagnostics(d).visible(0, 5, 4)[0]
+		a.mx, a.my = a.codeX(), a.editorList().origin()+2
+		row.lens = box{a.mx, a.my, 40, a.lh}
+		a.hoverDiagnostics(box{})
+		if row == focused || len(c.hover.issues) != 1 || focused.lens.w != 0 {
+			t.Fatal("inactive diagnostic used focused view coordinates")
 		}
 	})
 }

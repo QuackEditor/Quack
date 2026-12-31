@@ -588,6 +588,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
+	lastTask   buildTask
 	Groups     *savedGroup `json:",omitempty"`
 	groups     *editorGroups
 	peers      chan syncPeer

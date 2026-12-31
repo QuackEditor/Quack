@@ -44,4 +44,6 @@ func (p *unixPTY) Close() error {
 	return err
 }
 
+func (p *unixPTY) exitCode() int { return p.cmd.ProcessState.ExitCode() }
+
 func (p *unixPTY) shellPID() int { return p.cmd.Process.Pid }

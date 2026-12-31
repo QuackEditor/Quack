@@ -144,6 +144,23 @@ The terminal uses the editor’s code font, size, line height and theme. ANSI ac
 
 Set `QUACK_TERM_HISTORY` before launching Quack to keep between 1 and 100,000 physical rows per session. The default is 10,000. When reading history, Quack keeps the same text in view through width changes until the corresponding line is evicted. Typing returns to live output. Reflow applies to scrollback. Programs drawing a live grid are responsible for repainting after a resize. See the [terminal measurements](../scripts/benchmark/terminal/README.md) for CPU and memory trade-offs.
 
+### Project tasks
+
+Press **Ctrl+Shift+B** or choose **Run Task**. Pick a task and confirm the command to run it in a dedicated terminal tab at the project root. **Ctrl+F5** runs the last confirmed command again, replacing the previous tab for that task. Use **Stop Task** or close the tab to cancel a running task. Quack does not run tasks on project open. Commands operate on saved files and can execute project code, so only run tasks you trust. Task execution is disabled in restricted and SSH projects.
+
+Quack lists root Makefile targets, Go build/test/vet for a Go module, Cargo commands, and package.json scripts using npm or Bun. Discovery reads manifests without executing them. To add your own commands, include a **tasks** object in `.quack/settings.json`. Each array contains an executable followed by separate arguments. Paths with spaces need no extra quoting.
+
+```json
+{
+  "tasks": {
+    "Check editor": ["go", "test", "./cmd/quack", "-run", "TestFind"],
+    "Build": ["make", "all"]
+  }
+}
+```
+
+Ctrl-click a location in task output to open the corresponding project file. Quack also collects up to 500 locations per run in Problems, including diagnostics like `src/main.go:12:8: undefined name` and `src/app.ts(4,9): error TS123`. Rerunning the task clears its previous diagnostics.
+
 ## Remote folders over SSH
 
 Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.

@@ -2,12 +2,13 @@
 // implementation nor the terminal emulator is linked into the editor.
 package termbridge
 
-const Version = 2
+const Version = 3
 const Palette = 1 << 25
 const Overscan = 6
 const MaxText = 4 << 20
 
 type Request struct {
+	Task                    []string
 	Background              bool // Open without sending screen rows.
 	EndX, EndY              int
 	ID, Serial              int
@@ -18,6 +19,8 @@ type Request struct {
 	Ctrl, Shift, Alt        bool
 }
 type Frame struct {
+	TaskIssue                          *TaskLocation
+	TaskDone                           bool
 	MetadataOnly                       bool // Only Title, Directory and ShellPID are populated.
 	ShellPID                           int
 	Reconnect                          string

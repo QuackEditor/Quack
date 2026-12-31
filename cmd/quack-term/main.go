@@ -122,7 +122,7 @@ func serveEditor(reader io.Reader, writer io.Writer) {
 
 func launch(q tb.Request) (terminalPTY, error) {
 	dir := q.Dir
-	var args []string
+	args := q.Task
 	if len(q.SSH) > 0 {
 		// Transport the POSIX path as data, independent of the remote login shell.
 		encoded := base64.StdEncoding.EncodeToString([]byte(dir))
@@ -150,6 +150,9 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 	if err != nil {
 		return err
 	}
+	if len(q.Task) > 0 {
+		p = &taskPTY{terminalPTY: p, send: send}
+	}
 	history := 10000
 	if n, err := strconv.Atoi(os.Getenv("QUACK_TERM_HISTORY")); err == nil && n > 0 && n <= 100000 {
 		history = n
@@ -158,6 +161,7 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 	clip := make(chan string, 4)
 	var term engine = newEngine(p, q.Cols, q.Rows, history, changes, clip)
 	defer term.Close()
+	done := term.Done()
 	pid := 0
 	if shell, ok := p.(interface{ shellPID() int }); ok && len(q.SSH) == 0 {
 		pid = shell.shellPID()
@@ -201,12 +205,28 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-term.Done():
+		case <-done:
 			f := term.frame()
 			f.ShellPID = pid
 			f.Serial = serial
 			send(f)
-			return errors.New("Process exited")
+			if len(q.Task) == 0 {
+				return errors.New("Process exited")
+			}
+			// Keep the final buffer available for scrollback and copy.
+			term.Close()
+			done = nil
+			status := "finished"
+			if child, ok := p.(*taskPTY).terminalPTY.(interface{ exitCode() int }); ok {
+				if code := child.exitCode(); code == 0 {
+					status = "passed"
+				} else if code > 0 {
+					status = "exit " + strconv.Itoa(code)
+				} else {
+					status = "stopped"
+				}
+			}
+			send(tb.Frame{TaskDone: true, Title: status})
 		case <-timer:
 			timer = nil
 		case <-changes:
@@ -231,7 +251,7 @@ func serve(ctx context.Context, q tb.Request, requests <-chan tb.Request, send f
 				fallthrough
 			case "resize":
 				if validSize(r) {
-					if w, h := term.Size(); w != r.Cols || h != r.Rows {
+					if w, h := term.Size(); done != nil && (w != r.Cols || h != r.Rows) {
 						if err := term.Resize(r.Cols, r.Rows); err != nil {
 							return err
 						}

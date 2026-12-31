@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
@@ -44,6 +45,10 @@ type termSection struct {
 	active *termPane
 }
 type termPane struct {
+	taskStatus                    string
+	task                          string
+	finished, changed             bool
+	issues                        map[string][]lspbridge.Diagnostic
 	header, close                 box
 	id                            int
 	area                          box
@@ -440,6 +445,17 @@ func (a *app) pollTerminals() {
 
 func (a *app) drainTerminalFrames() {
 	t := a.term
+	defer func() {
+		for _, section := range t.sections {
+			for _, p := range section.tabs {
+				if p.changed {
+					a.session.problems.publish(taskProblemID(p.task), p.issues)
+					p.changed = false
+					a.paint = true
+				}
+			}
+		}
+	}()
 	for range cap(t.frames) {
 		select {
 		case f := <-t.frames:
@@ -450,6 +466,12 @@ func (a *app) drainTerminalFrames() {
 					}
 					oldTitle := p.frame.Title
 					switch {
+					case f.TaskIssue != nil:
+						a.taskProblem(p, *f.TaskIssue)
+					case f.TaskDone:
+						p.finished = true
+						p.taskStatus = f.Title
+						a.paint = true
 					case f.MetadataOnly:
 						p.frame.Title, p.frame.Directory, p.frame.ShellPID = f.Title, f.Directory, f.ShellPID
 					case f.Error != "":

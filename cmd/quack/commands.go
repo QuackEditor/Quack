@@ -149,6 +149,9 @@ const (
 	stashWork
 	listStashes
 	newTab
+	runTask
+	runLastTask
+	cancelTask
 	toggleTerminal
 	newTerm
 	localTerm
@@ -338,6 +341,9 @@ var commands = []command{
 	{"Go to Symbol", "", 0, goSymbol},
 	{"Show Problems Panel", "", 0, showProblemsPanel},
 	{"Show Output Panel", "", 0, showOutputPanel},
+	{"Run Task", "B", ctrl | shift, runTask},
+	{"Run Last Task", "F5", ctrl, runLastTask},
+	{"Stop Task", "", 0, cancelTask},
 	{"Toggle Terminal", "`", ctrl, toggleTerminal},
 	{"New Terminal", "", 0, newTerm},
 	{"New Local Terminal", "", 0, localTerm},
@@ -376,6 +382,9 @@ func (a *app) commandAvailable(c command) bool {
 	if c.id >= nextGroup && c.id <= joinEditors {
 		return a.grouped()
 	}
+	if c.id >= runTask && c.id <= cancelTask {
+		return a.session != nil && !a.restricted() && a.remote == nil
+	}
 	if c.id == toggleZen {
 		return a.canZen()
 	}
@@ -387,7 +396,7 @@ func (c command) available(d *document) bool {
 		return true
 	}
 	switch c.id {
-	case toggleFullscreen, toggleZen, toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+	case runTask, runLastTask, cancelTask, toggleFullscreen, toggleZen, toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
 		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
@@ -550,6 +559,8 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
+	case runTask, runLastTask, cancelTask:
+		a.taskCommand(c.id)
 	case toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm:
 		a.terminalCommand(c.id)
 	case showProblemsPanel:

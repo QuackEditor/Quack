@@ -764,6 +764,19 @@ func (a *app) replayFrame() {
 	a.win.present()
 }
 
+// Mouse events stop at a popup, but the views underneath also check the
+// pointer while painting. Hide it from those views until the popup draws.
+func (a *app) drawBehindPopups(draw func()) {
+	x, y := a.mx, a.my
+	card := a.activeHoverCard()
+	if card != nil && (card.panel.has(x, y) || a.hoverDrag() || card.copyDown != 0) ||
+		a.assist != nil && (a.assist.panel.has(x, y) || a.drag == "completionScroll") {
+		a.mx, a.my = -1, -1
+		defer func() { a.mx, a.my = x, y }()
+	}
+	draw()
+}
+
 func (a *app) drawScene() {
 	if a.zen && !a.settingsWindow() && (!a.canZen() || a.leftPanelFocused() || a.focus == "terminal") {
 		a.zen = false
@@ -799,18 +812,20 @@ func (a *app) drawScene() {
 		a.settingsView()
 		a.drawSettingsNotice()
 	} else {
-		a.drawChrome(chrome)
-		if a.assist != nil && len(held) == 0 {
-			a.assist.anchor = box{}
-			a.assist.panel = box{}
-		}
-		a.drawEditor(held)
-		a.drawGroupDrop()
-		if !a.zen {
-			a.drawWebSide()
-			a.drawHandles()
-		}
-		a.overlay()
+		a.drawBehindPopups(func() {
+			a.drawChrome(chrome)
+			if a.assist != nil && len(held) == 0 {
+				a.assist.anchor = box{}
+				a.assist.panel = box{}
+			}
+			a.drawEditor(held)
+			a.drawGroupDrop()
+			if !a.zen {
+				a.drawWebSide()
+				a.drawHandles()
+			}
+			a.overlay()
+		})
 		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()

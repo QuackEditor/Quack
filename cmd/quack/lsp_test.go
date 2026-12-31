@@ -869,3 +869,34 @@ func TestHoverAcrossGroups(t *testing.T) {
 		t.Fatal("copy button unreachable over the web sidebar", button)
 	}
 }
+
+func TestHoverCapturesPointerAcrossSplit(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.palette, a.scale = 1400, 800, &themes[0], 1
+	a.splitEditor(false)
+	a.layoutGroups()
+	n := a.groups.root
+	c := scrollHover(t, a, 12)
+	c.panel.x = n.axis() - c.panel.w/2
+	y := c.panel.y + hoverPadY + 2
+	for _, x := range []int{n.axis() - 20, n.axis()} {
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		a.list = nil
+		a.full()
+		a.drawBehindPopups(func() {
+			if a.mx != -1 || a.my != -1 {
+				t.Fatal("pointer leaked through hover", a.mx, a.my)
+			}
+			a.drawGroupDividers(n)
+		})
+		if len(a.list) != 1 || a.mx != x || a.my != y {
+			t.Fatal("divider highlighted or popup lost pointer", len(a.list), a.mx, a.my)
+		}
+	}
+	a.dismissHover()
+	a.drawBehindPopups(func() {
+		if a.mx != n.axis() || a.my != y {
+			t.Fatal("pointer still hidden after dismissal")
+		}
+	})
+}

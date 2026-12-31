@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +41,113 @@ func TestSyncCredentials(t *testing.T) {
 		t.Fatal("credential leaked")
 	}
 }
+
+func TestSyncAskpass(t *testing.T) {
+	exe, err := os.Executable()
+	must(t, err)
+	prompts := make(chan authPrompt, 1)
+	path, stop, err := askSocket(t.Context(), "origin", prompts)
+	must(t, err)
+	defer stop()
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Dir(path))
+		must(t, err)
+		if info.Mode().Perm()&0077 != 0 {
+			t.Fatal("authentication socket directory is not private")
+		}
+	}
+	for _, tc := range []struct{ question, kind string }{
+		{"Username for 'https://private@example.invalid':", "Username"},
+		{"Password for 'https://private@example.invalid':", "Password or token"},
+		{"Enter passphrase for key '/private/key':", "Key passphrase"},
+		{"Verification code for private:", "Verification code"},
+		{"Are you sure you want to continue connecting (yes/no)?", ""},
+		{"Unrecognized private question", ""},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		cmd := exec.CommandContext(ctx, exe, tc.question)
+		cmd.Env = append(os.Environ(), "QUACK_TEST_ASKPASS="+path)
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		done := make(chan error, 1)
+		go func() { done <- cmd.Run() }()
+		var hint string
+		select {
+		case p := <-prompts:
+			hint = p.hint
+			p.reply <- "fixture-response"
+			err = <-done
+		case err = <-done:
+		}
+		cancel()
+		if tc.kind == "" {
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1 || hint != "" || out.Len() != 0 {
+				t.Fatal("unexpected question prompted the user or received a response")
+			}
+			continue
+		}
+		must(t, err)
+		if hint != "origin · "+tc.kind || strings.TrimSpace(out.String()) != "fixture-response" {
+			t.Fatalf("expected only the generic %s prompt and its response", tc.kind)
+		}
+	}
+}
+
+func TestSyncCredentialCancellation(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	original := contents(d.root)
+	prompts := make(chan authPrompt, 1)
+	a.syncUI.prompts = prompts
+	for _, action := range []string{"queued", "interrupted", "escape", "submit"} {
+		t.Run(action, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			a.syncUI.cancel = cancel
+			reply := make(chan string, 1)
+			prompts <- authPrompt{ctx: ctx, hint: "origin · Password or token", reply: reply}
+			if action == "queued" {
+				cancel()
+				a.pollCredentials()
+				if a.picker != nil || len(prompts) != 0 || len(reply) != 0 {
+					t.Fatal("cancelled prompt was displayed or answered")
+				}
+				return
+			}
+			a.pollCredentials()
+			if a.picker == nil || a.picker.auth == nil || a.picker.field.text != "" {
+				t.Fatal("expected a fresh credential field")
+			}
+			const text = "fixture entry"
+			a.typed(text)
+			press(a, "A", ctrl)
+			press(a, "X", ctrl)
+			press(a, "P", ctrl)
+			if a.picker == nil || a.picker.auth == nil || a.picker.field.text != text {
+				t.Fatal("editor shortcut acted on the credential field")
+			}
+			want := ""
+			switch action {
+			case "interrupted":
+				cancel()
+				a.pollCredentials()
+			case "escape":
+				press(a, "Escape", 0)
+			case "submit":
+				want = text
+				press(a, "Return", 0)
+			}
+			if a.picker != nil || len(reply) != 1 || <-reply != want || (ctx.Err() == nil) != (action == "submit") {
+				t.Fatal("incorrect credential submission or cancellation")
+			}
+			if a.doc() != d || d.dirty() || contents(d.root) != original {
+				t.Fatal("credential input reached the document")
+			}
+		})
+	}
+}
+
 func TestSyncFetch(t *testing.T) {
 	root, run := syncFixture(t)
 	s := snapshotFor(t, root)
@@ -85,6 +197,37 @@ func TestSyncTransferProgress(t *testing.T) {
 	io.WriteString(&log, strings.Repeat("x", 10000))
 	if len(log.tail) > 8192 || len(progress) > 0 {
 		t.Fatal("unbounded output")
+	}
+}
+
+func TestSyncTransferMessagePrivacy(t *testing.T) {
+	const private = "https://user:fixture-token@example.invalid/repo\x1b[31m"
+	for _, tc := range []struct{ diagnostic, reason string }{
+		{"authentication failed", "sign-in needed"},
+		{"host key verification failed", "verify the SSH host key"},
+		{"rejected (non-fast-forward)", "remote branch changed"},
+		{"rejected (already exists)", "another tag"},
+		{"rejected", "server rejected"},
+		{"unexpected reply", "connection failed"},
+	} {
+		msg := transferError(t.Context(), "origin", []byte(tc.diagnostic+"\n"+private)).Error()
+		if !strings.HasPrefix(msg, "origin · "+tc.reason) || strings.Contains(msg, "fixture-token") || strings.ContainsAny(msg, "\n\x1b") {
+			t.Errorf("expected a safe message for %s", tc.diagnostic)
+		}
+	}
+	progress := make(chan string, 1)
+	log := transferLog{remote: "origin", progress: progress}
+	for _, n := range []string{"-1", "101", "12" + private} {
+		_, err := io.WriteString(&log, "Receiving objects: "+n+"% "+private)
+		must(t, err)
+		if len(progress) != 0 {
+			t.Fatal("invalid progress reached the window")
+		}
+	}
+	_, err := io.WriteString(&log, private+" Receiving objects: 100% "+private)
+	must(t, err)
+	if len(progress) != 1 || <-progress != "100% · Receiving objects · origin" {
+		t.Fatal("progress should contain only the percentage, phase and remote name")
 	}
 }
 

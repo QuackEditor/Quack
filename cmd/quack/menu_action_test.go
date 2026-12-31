@@ -186,6 +186,40 @@ func TestRemoteURLs(t *testing.T) {
 	}
 }
 
+func TestRemoteCredentialDisplay(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	s := syncSnapshot{URLs: "remote.origin.url\nhttps://private-token@example.invalid:8443/org/repo\x00" +
+		"remote.origin.url\nssh://git:private%40token@[::1]:2200/group/repo\x00" +
+		"remote.origin.url\nhttps://user:private@example.invalid/org/a@b\x00"}
+	want := []string{"https://example.invalid:8443/org/repo", "ssh://git@[::1]:2200/group/repo", "https://example.invalid/org/a@b"}
+	var changes [][]string
+	edit := func() {
+		t.Helper()
+		a.remoteMenu(s, "origin", func(args ...string) { changes = append(changes, args) })
+		for i, url := range want {
+			if row := a.picker.menu[i]; row.label != url || row.note != "Copy" {
+				t.Fatalf("remote URL %d was not sanitized for display", i)
+			}
+		}
+		pickMenu(t, a, "Edit URL")
+		if f := a.picker.field; f.text != want[0] || f.anchor != 0 || f.at != len(want[0]) {
+			t.Fatal("expected the first sanitized address selected for editing")
+		}
+	}
+	edit()
+	press(a, "Return", 0)
+	if len(changes) != 0 {
+		t.Fatal("accepting the displayed URL would erase hidden credentials")
+	}
+	edit()
+	const replacement = "https://new.invalid/org/repo"
+	a.typed(replacement)
+	press(a, "Return", 0)
+	if len(changes) != 1 || !slices.Equal(changes[0], []string{"set-url", "origin", replacement}) {
+		t.Fatal("explicit replacement retained data from the old URL")
+	}
+}
+
 func TestAskMenuShowsEverything(t *testing.T) {
 	a := historyApp(t, t.TempDir())
 	prepareStatusPainter(a)

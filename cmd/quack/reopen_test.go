@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -66,6 +69,94 @@ func TestLegacyRecentDrafts(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(base, "qc", sessionID(p.root), "lock")); !os.IsNotExist(err) {
 			t.Fatal("welcome should not open a session")
 		}
+	}
+}
+
+func TestRecentCheckpointScope(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", base)
+	save := func(appName, project, reported string) {
+		t.Helper()
+		dir := filepath.Join(base, appName, sessionID(project))
+		must(t, os.MkdirAll(dir, 0700))
+		data, err := json.Marshal(struct{ DraftRoot string }{reported})
+		must(t, err)
+		must(t, os.WriteFile(filepath.Join(dir, "session.json"), data, 0600))
+	}
+	const current = "ssh://dev@test.invalid/project"
+	const other = "ssh://other@test.invalid/project"
+	const legacy = "ssh://dev@test.invalid/legacy"
+	must(t, rememberProject(current))
+	// A current checkpoint takes precedence over an older draft. A checkpoint
+	// copied into a different project's state directory belongs to neither.
+	save("qc", current, current)
+	save("quack", current, "")
+	save("quack", other, current)
+	save("qe", legacy, legacy)
+	for _, invalid := range []string{"relative", "ssh://user:private@test.invalid/project", "ssh://test.invalid/work/../project"} {
+		save("quack", invalid, invalid)
+	}
+	list, err := loadRecent()
+	must(t, err)
+	if len(list) != 2 || list[0].root != current || list[0].edited || list[1].root != legacy || !list[1].edited {
+		t.Fatal("draft discovery mixed project identities or revived a superseded checkpoint")
+	}
+	save("quack", other, other)
+	list, err = loadRecent()
+	must(t, err)
+	if len(list) != 3 || list[0].edited || !slices.ContainsFunc(list, func(p recentProject) bool { return p.root == other && p.edited }) {
+		t.Fatal("a matching checkpoint did not recover its own project")
+	}
+}
+
+func TestRecentDraftPrivacy(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	a.doc().typeText("private draft ", false)
+	must(t, a.persist())
+	must(t, rememberProject(a.root))
+	before, err := os.ReadFile(a.state)
+	must(t, err)
+	list, err := loadRecent()
+	must(t, err)
+	if len(list) != 1 || !list[0].edited {
+		t.Fatal("missing draft")
+	}
+	must(t, forgetProject(list[0]))
+	other := t.TempDir()
+	must(t, rememberProject(other))
+	list, err = loadRecent()
+	must(t, err)
+	if len(list) != 1 || list[0].root != other || list[0].edited {
+		t.Fatal("opening another project exposed a hidden draft")
+	}
+	state := filepath.Dir(a.state)
+	dir := filepath.Dir(state)
+	for file, want := range map[string]string{"recent.json": other, hiddenFile: a.root} {
+		data, err := os.ReadFile(filepath.Join(dir, file))
+		must(t, err)
+		var roots []string
+		must(t, json.Unmarshal(data, &roots))
+		if !slices.Equal(roots, []string{want}) {
+			t.Fatalf("%s should contain only the intended project path", file)
+		}
+	}
+	if runtime.GOOS != "windows" {
+		for _, path := range []string{dir, state, a.state, filepath.Join(state, "lock"), filepath.Join(dir, "recent.json"), filepath.Join(dir, hiddenFile)} {
+			info, err := os.Stat(path)
+			must(t, err)
+			if info.Mode().Perm()&0077 != 0 {
+				t.Fatalf("%s is accessible to other users", filepath.Base(path))
+			}
+		}
+	}
+	must(t, rememberProject(a.root))
+	after, err := os.ReadFile(a.state)
+	must(t, err)
+	list, err = loadRecent()
+	must(t, err)
+	if !bytes.Equal(before, after) || len(list) != 2 || list[0].root != a.root || !list[0].edited {
+		t.Fatal("hiding or reopening modified the saved draft")
 	}
 }
 

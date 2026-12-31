@@ -409,6 +409,7 @@ function context(id, signal, target) {
       return own("documents.insertSnippet", { text })
     },
     open: (path, position) => own("project.open", { path, position }),
+    showDiff: ({ id, title, files }) => own("ui.showDiff", { id, title, files }),
     async showPage({ title, markdown, actions, tab }) {
       if (tab !== undefined) {
         need(tab && typeof tab.path === "string" && tab.path && (tab.refresh === undefined || native.declared(tab.refresh)), "Provide a tab path and an optional declared refresh command")

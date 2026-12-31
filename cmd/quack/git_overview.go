@@ -25,7 +25,7 @@ const (
 )
 
 type overviewLine struct {
-	sign      byte // ' ', '+', '-', or '@' for the heading of a chunk
+	sign      byte // ' ', '+', '-', '@' for a hunk or ':' for a review note
 	old, line int  // from one, zero on the other side's lines
 	text      string
 }
@@ -36,6 +36,7 @@ type overviewFile struct {
 	disk           os.FileInfo // untracked contents shown in Git Changes
 	lines          []overviewLine
 	added, removed int
+	comments       int
 	left           int    // changed or context lines beyond the limits
 	info           string // instead of lines
 	folded         bool
@@ -67,6 +68,7 @@ type overviewResult struct {
 }
 
 type commitOverview struct {
+	external       bool // read-only extension patch without a local commit
 	title          string
 	count          int
 	kept           bool // held by a tab
@@ -497,7 +499,7 @@ func (o *commitOverview) layout(cols int, wraps map[string]bool) {
 				o.hunks = append(o.hunks, len(o.rows))
 			}
 			// A tab takes at most four cells.
-			if !wrap || f.lines[n].sign == '@' || len(text)+3*strings.Count(text, "\t") <= cols {
+			if !wrap && f.lines[n].sign != ':' || f.lines[n].sign == '@' || len(text)+3*strings.Count(text, "\t") <= cols {
 				o.rows = append(o.rows, row)
 				continue
 			}
@@ -624,6 +626,12 @@ func (a *app) drawOverviewHead(file, y, h int, over bool) {
 			right -= 6
 		}
 	}
+	if f.comments > 0 && right-x > 280 {
+		label := plural(f.comments, "comment")
+		right -= a.width(&a.small, label)
+		a.note(right, mid+4, label, a.blue)
+		right -= 12
+	}
 	count("−", f.removed, a.red)
 	count("+", f.added, a.gitNew)
 	badge := f.kind.badge()
@@ -725,6 +733,20 @@ func (a *app) drawOverview(o *commitOverview) {
 			}
 			continue
 		}
+		if line.sign == ':' {
+			a.fill(x, y, w, s.stride, a.blue.opacity(19))
+			a.fill(text-12, y, 2, s.stride, a.blue)
+			if r.from == 0 {
+				a.note(x+overviewNumberPad, note, "Review", a.blue)
+			}
+			if selected {
+				a.fill(x, y, w, s.stride, a.selection)
+			}
+			a.clip.x, a.clip.w = text, max(0, a.w-text-scrollW)
+			a.patchText(overviewSpot{r.file, r.line}, false, []byte(line.text), r.from, r.to, text, text, y, 4, plainCode)
+			a.clip = pane
+			continue
+		}
 		color := a.dim
 		switch line.sign {
 		case '-':
@@ -779,7 +801,7 @@ func (o *commitOverview) selection() string {
 			continue
 		}
 		for n, line := range f.lines {
-			if line.sign != '@' && o.selected(overviewSpot{i, n}) {
+			if line.sign != '@' && line.sign != ':' && o.selected(overviewSpot{i, n}) {
 				text.WriteString(line.text)
 				text.WriteByte('\n')
 			}
@@ -799,6 +821,12 @@ func (a *app) foldOverview(o *commitOverview, file int) {
 
 // Open a file from its header, or from a line at that line.
 func (a *app) openOverview(o *commitOverview, r overviewRow) {
+	if o.external {
+		if r.line == overviewHead {
+			a.foldOverview(o, r.file)
+		}
+		return
+	}
 	f := &o.files[r.file]
 	line := 0
 	if r.line >= 0 && len(f.lines) > 0 {

@@ -141,6 +141,7 @@ export function activate(): void {
     if (ctx.target) {
       await ctx.previewEdits({ title: "Changes", edits: [{ range: line(0, 0, 1), text: "!" }] })
     } else {
+      await ctx.showDiff({ id: "sample", title: "Sample", files: [{ path: "a.txt", patch: "@@ -1 +1 @@\n-old\n+new" }] })
       await ctx.showPage({ title: "Report", markdown: "# Results", actions: [{ label: "Go", command: "editor" }, { label: "Open", path: "a.txt" }] })
     }
   } })

@@ -123,6 +123,25 @@ declare module "quack" {
     readonly skippedDrafts: number
   }
 
+  /** API 16. A read-only native changes tab. Reuse an ID to replace its contents.
+   * Up to 500 files, 1 MiB of JSON. Paths are labels only. No checkout or disk reads. */
+  export interface ExtensionDiff {
+    readonly id: string
+    readonly title: string
+    readonly files: readonly DiffFile[]
+  }
+
+  export interface DiffFile {
+    readonly path: string
+    readonly previousPath?: string
+    readonly status?: "added" | "modified" | "removed" | "renamed" | "copied"
+    /** Unified hunks starting with @@, without file headers. Up to 3000 rows per file. */
+    readonly patch?: string
+    readonly info?: string
+    /** Zero-based source line. Omit for a file note. Unmatched notes keep their original coordinates. */
+    readonly annotations?: readonly { readonly side?: "old" | "new"; readonly line?: number; readonly author?: string; readonly body: string }[]
+  }
+
   export interface DocumentSymbol {
     readonly name: string
     /** Zero-based source line. */
@@ -266,6 +285,8 @@ declare module "quack" {
      * await ctx.showPage({ title: "Issue 12", markdown: `# ${issue.title}\n\n${issue.body}` })
      */
     showPage(page: ExtensionPage): Promise<void>
+    /** API 16. Open a native, read-only diff with optional line comments. */
+    showDiff(diff: ExtensionDiff): Promise<void>
 
     /** Opens a view of this extension in the sidebar. */
     showView(id: string): Promise<void>
@@ -910,7 +931,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
+  import type { InlineHint, Annotation, CommandTarget, DocumentSymbol, EditPreview, ExtensionPage, ExtensionDiff, GitDiff, GitChange, ProgramTarget, ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -1010,6 +1031,7 @@ declare module "quack/test" {
     output(name: string): string
     readonly shownOutput?: string
     readonly pages: readonly ExtensionPage[]
+    readonly diffs: readonly ExtensionDiff[]
     readonly copied: readonly string[]
     readonly previews: readonly EditPreview[]
     setDiagnostics(items: readonly Problem[]): void

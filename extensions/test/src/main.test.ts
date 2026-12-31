@@ -30,6 +30,7 @@ test("on demand helpers", async () => {
   assert.equal(editor.pages, [])
   editor.answer([])
   await run("helpers")
+  assert.equal(editor.diffs[0]?.id, "sample")
   assert.equal(editor.pages[0]?.actions?.[0], { label: "Go", command: "editor" })
 })
 

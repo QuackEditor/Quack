@@ -12,7 +12,7 @@ const fresh = () => ({
   symbols: [], diagnostics: [], copied: [], previews: [], diff: { patch: "", truncated: false, skippedDrafts: 0 },
   projectStorage: new Map(), drafts: [], changes: [],
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
-  outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
+  outputs: new Map(), notices: [], sounds: [], opened: [], pages: [], diffs: [], refreshed: [], status: null, statusCounts: {}, view: undefined, storage: new Map(),
   git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), streams: new Map(), executed: [], argv: [], targets: [], formats: [], problems: [],
 })
 state = fresh()
@@ -364,6 +364,7 @@ const methods = {
     }
     return selected.sort((a, b) => a - b)
   },
+  "ui.showDiff"({ id, title, files }) { state.diffs.push({ id, title, files }) },
   "ui.actionPage": q => methods["ui.showPage"](q),
   "ui.showPage": ({ title, markdown, actions, tab }) => {
     if (markdown.length > 256 << 10) reject("TooLarge", "A page can have at most 256 KiB")
@@ -424,6 +425,7 @@ const editor = {
   get opened() { return state.opened },
   output(name) { return state.outputs.get(name) || "" },
   get shownOutput() { return state.shownOutput },
+  get diffs() { return state.diffs },
   get pages() { return state.pages },
   get refreshed() { return state.refreshed },
   get statusCounts() { return state.statusCounts },

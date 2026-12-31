@@ -266,6 +266,10 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 			return accounts.serve(ctx, method, data)
 		case method == "project.readFile":
 			return readProjectFile(q.Root, data)
+		case method == "ui.showDiff":
+			if len(data) > extbridge.MaxText {
+				return nil, extbridge.Errorf(extbridge.TooLarge, "Diff exceeds 1 MiB")
+			}
 		case method == "ui.showPage" || method == "ui.actionPage":
 			page, err := renderPage(data)
 			if err != nil {

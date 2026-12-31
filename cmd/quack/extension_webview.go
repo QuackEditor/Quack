@@ -55,7 +55,7 @@ func (a *app) saveWebViews(w *world) {
 	awaitingSelection := slices.ContainsFunc(pending, func(s savedWebView) bool { return s.Active })
 	index := 0
 	for i, t := range a.Tabs {
-		if t.page != nil && t.page.web == nil {
+		if t.diff.external() || t.page != nil && t.page.web == nil {
 			continue
 		}
 		for len(pending) > 0 && pending[0].Index <= index {

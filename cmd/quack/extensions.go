@@ -897,6 +897,8 @@ func (a *app) pickFor(c *extensionClient, r *extensionRun, ask uint64, title str
 
 func (a *app) promptFor(c *extensionClient, r *extensionRun, ask uint64, title, value string) {
 	a.askText(title, value, func(s string) { c.answer(a, r, s) })
+	// ctx.prompt distinguishes an empty answer from cancellation (null).
+	a.picker.allowEmpty = true
 	r.ask, r.picker = ask, a.picker
 	a.picker.cancel = func() { c.answer(a, r, nil) }
 }

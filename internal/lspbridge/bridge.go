@@ -11,15 +11,19 @@ import (
 )
 
 const (
-	Definition     = "definition"
-	TypeDefinition = "typeDefinition"
-	Implementation = "implementation"
-	References     = "references"
-	Rename         = "rename"
-	Hover          = "hover"
-	Diagnostics    = "diagnostics"
-	Semantic       = "semantic"
-	MaxDocument    = 8 << 20
+	Completion      = "completion"
+	Signature       = "signatureHelp"
+	CodeAction      = "codeAction"
+	WorkspaceSymbol = "workspace/symbol"
+	Definition      = "definition"
+	TypeDefinition  = "typeDefinition"
+	Implementation  = "implementation"
+	References      = "references"
+	Rename          = "rename"
+	Hover           = "hover"
+	Diagnostics     = "diagnostics"
+	Semantic        = "semantic"
+	MaxDocument     = 8 << 20
 )
 
 // TypeScriptCommand keeps approval and startup in sync for the native compiler.
@@ -44,6 +48,8 @@ type Request struct {
 	Approved           toolpath.Location `json:",omitzero"`
 	Action, Name, Text string
 	Offset             int               // byte offset in the current draft
+	Query              string            `json:",omitempty"`
+	End                int               `json:",omitempty"`
 	NewName            string            `json:",omitempty"`
 	Drafts             map[string]string `json:",omitempty"`
 	Open               []string          `json:",omitempty"` // tabs without edits, read from disk
@@ -57,9 +63,36 @@ type Request struct {
 	View               *TokenView        `json:",omitempty"`
 }
 
+type CompletionItem struct {
+	Kind                      int
+	Label, Detail, InsertText string
+	TextEdit                  *TextEdit
+	AdditionalTextEdits       []TextEdit
+}
+
+type SignatureHelp struct {
+	Label, Parameter string
+	ParameterStart   int // UTF-8 byte offset within Label
+	Index, Count     int
+}
+
+type Action struct {
+	Title string
+	Edits map[string][]TextEdit
+}
+
+type Symbol struct {
+	Label    string
+	Location Location
+}
+
 type Reply struct {
-	HoverBlocks  markup.Document `json:",omitempty"`
-	HoverContent                 // text and runs from older helpers
+	Completions  []CompletionItem `json:",omitempty"`
+	Signature    *SignatureHelp   `json:",omitempty"`
+	Actions      []Action         `json:",omitempty"`
+	Symbols      []Symbol         `json:",omitempty"`
+	HoverBlocks  markup.Document  `json:",omitempty"`
+	HoverContent                  // text and runs from older helpers
 	Error        string
 	Definitions  []Location
 	Edits        map[string][]TextEdit `json:",omitempty"`

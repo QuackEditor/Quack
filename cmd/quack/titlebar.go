@@ -100,6 +100,8 @@ func (a *app) quickScope() string {
 		return ""
 	case a.quickCompare:
 		return "Compare"
+	case a.quickSymbols:
+		return "Project"
 	case strings.HasPrefix(a.search.text, "@"):
 		return "Symbols"
 	}

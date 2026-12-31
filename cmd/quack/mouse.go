@@ -569,6 +569,9 @@ func (a *app) mouse(e event) {
 			}
 		}
 	}
+	if a.assist != nil && a.assistanceMouse(e) {
+		return
+	}
 	if a.treeMenu == nil && a.commitHint != nil && a.commitHintMouse(e) {
 		return
 	}

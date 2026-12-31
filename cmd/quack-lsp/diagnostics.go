@@ -32,6 +32,7 @@ type diagnosticInbox struct {
 }
 
 type draftDiagnostics struct {
+	raw     []serverDiagnostic
 	version int
 	items   []lspbridge.Diagnostic
 	ready   bool
@@ -72,6 +73,7 @@ func (d *diagnosticInbox) focus(uri string, revision uint64) {
 
 type serverDiagnostic struct {
 	lspbridge.Diagnostic
+	Data json.RawMessage
 	Code any // LSP Diagnostic.code is a string or integer.
 }
 
@@ -119,6 +121,7 @@ func (d *diagnosticInbox) store(uri string, version *int, raw []serverDiagnostic
 	if doc == nil {
 		return
 	}
+	doc.raw = raw
 	doc.items, doc.ready = items, true
 	if doc.wait != nil {
 		close(doc.wait)

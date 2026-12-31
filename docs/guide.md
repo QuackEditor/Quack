@@ -229,7 +229,7 @@ Clicking × or pressing Ctrl+W on an edited tab prompts you to save, discard or 
 | Choose keyboard mode | Ctrl+Shift+M |
 | Open by file name, optionally with a position such as `main.go:27:5` | Ctrl+P, arrows, Enter |
 | Find a declaration in this draft | Ctrl+P, type `@name`, Enter |
-| Show nearby words or request a provider hint without a word prefix | Ctrl+Space |
+| Request completion from the language server, nearby words or a hint provider | Ctrl+Space |
 | Request an inline hint from the project provider | Ctrl+Alt+Space |
 | Accept the current completion and request the next one | Ctrl+Enter |
 | Complete a word and cycle forward or backward through matches | Tab, Shift+Tab |
@@ -549,19 +549,29 @@ Hover over an underlined link to preview its destination in the status bar. Clic
 
 Hold `Ctrl` (`Cmd` on macOS) and hover over a symbol to underline it and show the hand pointer. Click while holding the key to try **Go to Definition**, then **Go to Symbol** for an exact name in the current draft, then **Go to Type Definition**. Quack skips the location you clicked. The local symbol lookup also works with LSP disabled.
 
-Right-click a symbol or search for `LSP` in the palette to use these actions. Availability depends on the language server.
+Search for `LSP` in the palette or right-click a symbol for navigation and editing actions. Availability depends on the language server.
 
 | Action | Shortcut |
 | --- | --- |
+| Autocomplete | `Ctrl+Space` |
+| Signature Help | `Ctrl+Shift+Space` |
+| Quick Fix and Code Actions | `Ctrl+.` |
+| Go to Project Symbol | `Ctrl+T` |
 | Go to Definition | `F12` |
 | Go to Type Definition | `Alt+F12` |
 | Go to Implementation | `Ctrl+F12` |
 | Find References | `Shift+F12` |
 | Rename Symbol | `Ctrl+F2` |
 
-Choose a result to jump within the project and use `Alt+Left` to go back. For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. Quack rejects renames that require file operations or edits outside the project.
+With **Show inline hints** enabled, pause after a word prefix or a dot for suggestions. Scroll through suggestions with the mouse wheel or drag the scrollbar. Click a result to insert it, or use the arrow keys and Tab. Press Esc to dismiss the list. An extension hint provider takes priority over automatic server completions. If an explicit request returns no matches, Quack tries nearby words. Type `(` or `,` for signature help with the active parameter highlighted.
 
-Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Word completion stays local.
+For **Quick Fix and Code Actions**, place the cursor on a diagnostic or select code. Pick an action and review the affected files before applying it to drafts. Quack offers text edits inside the project and skips actions that require server commands or file operations.
+
+**Go to Project Symbol** opens the sidebar with all available symbols for the active language server. Type to filter results as you go, or clear the field to see the full list again. Quack combines server results with local file outlines, including unsaved drafts. Click a result or use the arrow keys and Enter to jump to it. Use `Alt+Left` to go back.
+
+For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. Quack rejects renames that require file operations or edits outside the project.
+
+Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Nearby-word matching stays local.
 
 The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP** and quitting the editor also stop the helper and its server. The setting is saved across launches.
 

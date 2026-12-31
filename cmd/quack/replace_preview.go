@@ -85,6 +85,9 @@ func (p *inlinePreview) match(a *app, hit cursor, rtl hebrewRuns, cells selectio
 // Make room for a hint just as for replacement text. Paint the caret
 // last so it stays at the start of the hint, even before punctuation.
 func (p *inlinePreview) caret(a *app, d *document, x, y int, primary bool) {
+	if primary && a.passive == nil && a.assist != nil && a.assist.origin.doc == d && a.clip.has(x, y) {
+		a.assist.anchor = box{x, y, 1, a.lh}
+	}
 	if primary && len(p.spans) == 0 {
 		if hint, counter := a.inlineHint(d); hint != "" || counter != "" {
 			p.spans = append(p.spans, previewSpan{left: x, right: x, text: hint + counter, hint: true})

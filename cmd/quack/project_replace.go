@@ -106,7 +106,7 @@ func (a *app) openProjectReplace() {
 			query = s
 		}
 	}
-	a.quick, a.quickCompare = false, false
+	a.quick, a.quickCompare, a.quickSymbols = false, false, false
 	a.projectReplace.open = true
 	a.search.set(query)
 	a.search.selectAll()

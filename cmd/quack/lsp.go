@@ -37,6 +37,8 @@ type lspClient struct {
 }
 
 func (a *app) stopLSP() {
+	a.stopSymbolIndex()
+	a.dismissAssistance()
 	if a.lsp != nil {
 		a.dismissHover()
 		if a.lsp.semantic != nil {
@@ -122,12 +124,6 @@ func (c *lspClient) receive(out io.Reader) {
 	}
 }
 
-func (c *lspClient) request(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.exchange(ctx, dir, q)
-}
-
 func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Request) (r lspbridge.Reply, err error) {
 	if err := ctx.Err(); err != nil {
 		return r, err
@@ -171,6 +167,9 @@ var symbolActions = [...]editorAction{
 	{command{"Go to Type Definition", "F12", alt, lspTypeDefinition}, lspbridge.TypeDefinition, iconFile},
 	{command{"Go to Implementation", "F12", ctrl, lspImplementation}, lspbridge.Implementation, iconBranch},
 	{command{"Find References", "F12", shift, lspReferences}, lspbridge.References, iconSearch},
+	{command{"Signature Help", "Space", ctrl | shift, lspSignature}, lspbridge.Signature, iconInfo},
+	{command{"Quick Fix and Code Actions", ".", ctrl, lspActions}, lspbridge.CodeAction, iconCode},
+	{command{"Go to Project Symbol", "T", ctrl, lspSymbols}, lspbridge.WorkspaceSymbol, iconSearch},
 	{command{"Rename Symbol", "F2", ctrl, lspRename}, lspbridge.Rename, iconRename},
 }
 
@@ -224,6 +223,7 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 		s.query.Lookup, s.query.Approved = req.lookup, req.approved
 	}
 	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
+	editing := action == lspbridge.Rename || action == lspbridge.CodeAction
 	total := 0
 	for _, t := range a.Tabs {
 		if t.Name != name && !t.dirty() {
@@ -236,16 +236,16 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 			continue
 		}
 		if t.doc == nil {
-			// Only Rename needs every draft. Recovering edits of a file that
+			// Workspace edits need every draft. Recovering edits of a file that
 			// has changed can be slow, so leave that until the tab is opened.
-			if action != lspbridge.Rename {
+			if !editing {
 				info, err := a.stat(t.Name)
 				if err != nil || t.Size > lspbridge.MaxDocument || info.Size() != t.Size || info.ModTime().UnixNano() != t.Stamp {
 					continue
 				}
 			}
 			if err := a.loadTab(t); err != nil {
-				if action != lspbridge.Rename {
+				if !editing {
 					continue
 				}
 				return s, err
@@ -255,7 +255,7 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 			continue
 		}
 		if t.doc.root.len() > lspbridge.MaxDocument {
-			if action != lspbridge.Rename && t.Name != name {
+			if !editing && t.Name != name {
 				continue
 			}
 			return s, errors.New("LSP supports drafts up to 8 MiB each")
@@ -270,6 +270,10 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 }
 
 func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, error) {
+	// Only materialize drafts when the pipe is available. Typing in the
+	// sidebar can supersede several queued requests during initialization.
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	q := s.query
 	q.Drafts = make(map[string]string)
 	for name, root := range s.roots {
@@ -286,7 +290,12 @@ func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, er
 			q.Drafts[name] = string(buf)
 		}
 	}
-	return c.request(ctx, s.dir, q)
+	// Once sent, finish reading the reply. Cancelling the wire request
+	// on every keystroke would also kill the shared helper.
+	if q.Action == lspbridge.WorkspaceSymbol && ctx.Err() == nil {
+		ctx = c.ctx
+	}
+	return c.exchange(ctx, s.dir, q)
 }
 
 func (a *app) askLSP(id commandID) {
@@ -301,6 +310,24 @@ func (a *app) askLSPAt(id commandID, at int) {
 	}
 	a.dismissHover()
 	d := a.doc()
+	switch id {
+	case lspSignature:
+		a.requestAssistance(lspbridge.Signature, true)
+		return
+	case lspSymbols:
+		a.clearSearch()
+		a.closeHistory()
+		a.closeGitView()
+		a.quick, a.quickSymbols, a.focus = true, true, "search"
+		a.scheduleSearch()
+		return
+	case lspActions:
+		if !d.main().empty() && at >= d.main().lo() && at <= d.main().hi() {
+			at = d.main().lo()
+		}
+		a.queryLSP(lspbridge.CodeAction, at, "", nil)
+		return
+	}
 	if id == lspRename {
 		span := symbolSpan(d.root, at, true)
 		if span.empty() {
@@ -339,6 +366,12 @@ func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
 		}
 		return
 	}
+	if method == lspbridge.CodeAction {
+		s.query.End = at
+		if selection := a.doc().main(); selection.lo() == at {
+			s.query.End = selection.hi()
+		}
+	}
 	c := a.languageClient()
 	a.asyncScan(func(ctx context.Context) func() {
 		r, err := s.run(ctx, c)
@@ -365,6 +398,19 @@ func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
 				a.message("LSP · " + err.Error())
 			case r.Error != "":
 				a.message("LSP · " + r.Error)
+			case method == lspbridge.CodeAction:
+				if len(r.Actions) == 0 {
+					a.message("No applicable code edits here")
+					return
+				}
+				names := make([]string, len(r.Actions))
+				for i, v := range r.Actions {
+					names[i] = v.Title
+				}
+				a.choices("Quick fix and code actions", names, func(i int) {
+					action := r.Actions[i]
+					a.reviewWorkspaceEdits(s, action.Edits, action.Title, "Code action", "Applied")
+				})
 			case method == lspbridge.Rename:
 				a.reviewRename(s, r.Edits)
 			default:

@@ -207,7 +207,7 @@ func (a *app) canHover() bool {
 	if a.lsp != nil && a.lsp.hover.card != nil {
 		row = &a.lsp.hover.card.row
 	}
-	return a.commitHint == nil && a.focused && (!a.symbolHeld || a.keepHover()) && (a.drag == "" || a.hoverDrag()) && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
+	return a.assist == nil && a.commitHint == nil && a.focused && (!a.symbolHeld || a.keepHover()) && (a.drag == "" || a.hoverDrag()) && a.settings == nil && a.dialog == "" && !a.popupOpen() &&
 		a.scanning == nil && !a.movingExcept(row) && a.lspAvailable() && a.doc().root.len() <= lspbridge.MaxDocument
 }
 

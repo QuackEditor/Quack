@@ -42,7 +42,7 @@ func commandRecency() map[string]int {
 
 func rememberCommand(c command) {
 	switch c.id {
-	case tabNumber, recentCommands, toggleLSP, toggleSemantic, lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
+	case tabNumber, recentCommands, toggleLSP, toggleSemantic, lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols:
 		return
 	}
 	// Re-read under the lock so another window's choices survive.

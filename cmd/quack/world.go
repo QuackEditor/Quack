@@ -40,14 +40,15 @@ type world struct {
 }
 
 type savedSearch struct {
-	Text     string
-	Quick    bool `json:",omitempty"`
-	Options  matchOptions
-	Folder   []byte   `json:",omitempty"`
-	Row      position `json:",omitempty"`
-	Selected int
-	Path     []byte `json:",omitempty"` // of the selected result
-	Pos      int    `json:",omitempty"`
+	Text           string
+	Quick          bool `json:",omitempty"`
+	ProjectSymbols bool `json:",omitempty"`
+	Options        matchOptions
+	Folder         []byte   `json:",omitempty"`
+	Row            position `json:",omitempty"`
+	Selected       int
+	Path           []byte `json:",omitempty"` // of the selected result
+	Pos            int    `json:",omitempty"`
 }
 
 type savedFind struct {
@@ -166,7 +167,7 @@ func (a *app) captureWorld() *world {
 		w.TreeTop = t.row
 	}
 	if a.searchOpen() && !a.quickCompare {
-		s := &savedSearch{Text: a.search.text, Quick: a.quick, Options: a.options, Folder: []byte(a.options.Folder), Row: a.resultRow, Selected: a.resultSelect}
+		s := &savedSearch{Text: a.search.text, Quick: a.quick, ProjectSymbols: a.quickSymbols, Options: a.options, Folder: []byte(a.options.Folder), Row: a.resultRow, Selected: a.resultSelect}
 		s.Options.Folder = ""
 		if i := a.resultSelect; i >= 0 && i < len(a.results) {
 			s.Path, s.Pos = []byte(a.results[i].path), a.results[i].pos
@@ -256,6 +257,7 @@ func (a *app) restoreWorld(w *world) {
 	if s := w.Search; s != nil {
 		a.search.restore(s.Text)
 		a.quick = s.Quick
+		a.quickSymbols = s.Quick && s.ProjectSymbols
 		a.options = s.Options
 		if folder := string(s.Folder); folder != "" && filepath.IsLocal(folder) {
 			row := a.TreeRow

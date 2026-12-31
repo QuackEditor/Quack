@@ -34,7 +34,11 @@ type app struct {
 	comparison     *comparison
 	lastComparison compareSpec
 	quickCompare   bool
+	quickSymbols   bool
+	symbolIndex    *projectSymbolIndex
 	macros         macroState
+	assist         *assistance
+	assistWork     <-chan func()
 	completion     *wordCompletion
 	wordLookup     <-chan func()
 	options        matchOptions
@@ -870,7 +874,7 @@ func (a *app) searchMode() bool { return a.quick || a.search.text != "" }
 
 // Keep the tree for empty Quick Open until the project has a history.
 func (a *app) wantsResults() bool {
-	return a.quickCompare || a.search.text != "" || a.quick && len(a.QuickFiles) > 0
+	return a.quickSymbols || a.quickCompare || a.search.text != "" || a.quick && len(a.QuickFiles) > 0
 }
 
 func (a *app) stopSearch() {
@@ -890,16 +894,21 @@ func (a *app) stopSearch() {
 	a.paint = true
 }
 func (a *app) clearSearch() {
+	a.stopSymbolIndex()
 	a.stopSearch()
 	a.previousResults = resultList{}
 	a.search = input{}
 	a.setSearchFolder("")
 	a.quick = false
 	a.quickCompare = false
+	a.quickSymbols = false
 	a.projectReplace.open = false
 	a.focus = "code"
 }
 func (a *app) scheduleSearch() {
+	if !a.quickSymbols {
+		a.stopSymbolIndex()
+	}
 	if !a.wantsResults() {
 		a.previousResults = resultList{}
 		a.stopSearch()
@@ -933,6 +942,10 @@ func (a *app) runSearch() {
 	a.startSearch = time.Time{}
 	a.nextSpin = time.Now().Add(100 * time.Millisecond)
 	a.spinnerFrame = 0
+	if a.quickSymbols {
+		a.searchProjectSymbols()
+		return
+	}
 	if a.quick && !a.quickCompare && strings.HasPrefix(a.search.text, "@") {
 		a.showSymbols()
 		return
@@ -1009,6 +1022,10 @@ func (a *app) jump(i int) {
 	if a.quickCompare {
 		a.clearSearch()
 		a.startCompare(compareSpec{compareFile, v.path})
+		return
+	}
+	if a.quickSymbols {
+		a.jumpProjectSymbol(v)
 		return
 	}
 	if a.quick && v.preview != "" {
@@ -1193,6 +1210,9 @@ func (a *app) tick() {
 		a.pollWeb()
 		a.web.advanceIndicators(time.Now())
 	}
+	if a.assist != nil || a.assistWork != nil {
+		a.pollAssistance(time.Now())
+	}
 	if a.completion != nil || a.wordLookup != nil {
 		a.pollWordHint()
 	}
@@ -1337,6 +1357,9 @@ func (a *app) animating() bool {
 func (a *app) wait() int {
 	if a.paint || a.web.repaint || a.macros.replay != nil {
 		return 0
+	}
+	if a.assist != nil && !a.assist.due.IsZero() {
+		return 16
 	}
 	if a.wrapWork != nil || a.animating() {
 		return 1

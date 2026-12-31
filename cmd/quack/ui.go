@@ -168,7 +168,9 @@ func (a *app) drawSearch() {
 	}
 	if a.quick {
 		ph, short, icon, tint = "Quick open", "Open", iconQuickOpen, a.blue
-		if a.quickCompare {
+		if a.quickSymbols {
+			ph, short = "Search symbols", "Symbols"
+		} else if a.quickCompare {
 			ph, short = "Compare with file", "Compare"
 		}
 	}
@@ -794,6 +796,10 @@ func (a *app) drawScene() {
 		a.drawSettingsNotice()
 	} else {
 		a.drawChrome(chrome)
+		if a.assist != nil && len(held) == 0 {
+			a.assist.anchor = box{}
+			a.assist.panel = box{}
+		}
 		a.drawEditor(held)
 		a.drawGroupDrop()
 		if !a.zen {
@@ -804,6 +810,7 @@ func (a *app) drawScene() {
 		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()
+			a.drawAssistance()
 		}
 		a.drawTabGhost()
 		a.clipWindow()

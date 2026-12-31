@@ -393,7 +393,7 @@ func (a *app) shortcutApplies(c command) bool {
 	switch c.id {
 	case mergeUseCurrent, mergeUseIncoming, mergeUseBoth:
 		return code && a.syncUI.editor != nil
-	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
+	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols:
 		return code && a.prefs.EnableLSP && a.lspAvailable()
 	case acceptCompletion:
 		if a.syncUI.editor != nil {

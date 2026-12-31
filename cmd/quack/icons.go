@@ -96,6 +96,8 @@ const (
 	iconPalette
 	iconEditor
 	iconMouse
+	iconPreferences
+	iconCode
 	iconWrench
 	iconExtension
 	iconIdea
@@ -299,6 +301,19 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		if id == iconCollapseAll {
 			stroke(-4, 1.5, 1, 1.5)
 		}
+	case iconPreferences:
+		for i, cx := range []float64{2, -3, 1} {
+			cy := float64(i*5 - 5)
+			stroke(-7, cy, cx-2, cy)
+			stroke(cx+2, cy, 7, cy)
+			cover(func(x, y float64) float64 {
+				return math.Abs(math.Hypot(x-coord(cx), y-coord(cy))-1.8*s) - pen/2
+			})
+		}
+	case iconCode:
+		stroke(-4, -4, -8, 0, -4, 4)
+		stroke(4, -4, 8, 0, 4, 4)
+		stroke(2, -7, -2, 7)
 	case iconGear:
 		cover(func(x, y float64) float64 {
 			x, y = x-center, y-center

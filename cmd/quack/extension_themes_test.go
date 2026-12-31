@@ -191,7 +191,7 @@ func TestInstalledThemeDismissal(t *testing.T) {
 		"tab":     func(a *app) { press(a, "Tab", 0) },
 		"rescan":  (*app).checkThemes,
 		"vim":     func(a *app) { a.prefs.KeyboardMode = vimMode; press(a, "Escape", 0) },
-		"group":   func(a *app) { a.showSettings(editorSettings) },
+		"group":   func(a *app) { a.showCategory(editorPreferences) },
 		"close":   (*app).toggleSettings,
 	} {
 		t.Run(name, func(t *testing.T) {

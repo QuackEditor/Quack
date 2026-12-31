@@ -99,7 +99,7 @@ func (a *app) hoverAppearance(id setting) {
 		return
 	}
 	s.logoHover = 0
-	if !s.open && s.group == appearanceSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(logoAccents)) {
+	if !s.open && s.group == preferencesSettings && id >= firstLogoColor && id < firstLogoColor+setting(len(logoAccents)) {
 		s.logoHover = id
 	}
 	if id == s.previewHover {
@@ -118,7 +118,7 @@ func (a *app) hoverAppearance(id setting) {
 		s.previewHover, s.beforeHover = 0, nil
 		a.paint = true
 	}
-	if s.group != appearanceSettings || a.drag != "" || a.picker != nil {
+	if s.group != preferencesSettings || a.drag != "" || a.picker != nil {
 		return
 	}
 	var next *palette

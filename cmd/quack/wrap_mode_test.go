@@ -10,7 +10,7 @@ import (
 func TestWordWrapSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := settingsApp(600)
-	a.showSettings(editorSettings)
+	a.showCategory(editorPreferences)
 	a.settingsView()
 	if a.prefs.WordWrap != wrapAuto {
 		t.Fatal("expected Auto by default")

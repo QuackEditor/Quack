@@ -483,7 +483,7 @@ func (a *app) welcomeEvent(e event) int {
 	case evWindow:
 		switch e.button {
 		case windowClose:
-			a.quit = true
+			a.closeWindow()
 		case focusGained:
 			if !a.focused && w.pending == nil && w.refresh == nil {
 				// Another window may have saved or edited a project.

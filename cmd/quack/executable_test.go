@@ -100,7 +100,7 @@ func TestExecutableSettings(t *testing.T) {
 	a := manifestApp(t, serverExtension)
 	prepareStatusPainter(a)
 	a.toggleSettings()
-	a.showSettings(projectSettings)
+	a.showCategory(gitTools)
 	a.changeSetting(toolSetting)
 	submit := func(value string) { t.Helper(); a.picker.field.set(value); press(a, "Return", 0) }
 	wait := func() { t.Helper(); waitExtensions(t, a, "path menu", func() bool { return a.picker != nil }) }
@@ -120,7 +120,7 @@ func TestExecutableSettings(t *testing.T) {
 	pickMenu(t, a, "Search paths ·")
 	a.picker.field.set("discard")
 	press(a, "Escape", 0)
-	if a.settings == nil || a.settings.group != projectSettings || a.picker == nil || a.picker.submit != nil {
+	if a.settings == nil || a.settings.preferences.category != gitTools || a.picker == nil || a.picker.submit != nil {
 		t.Fatal("Escape left executable settings")
 	}
 	pickMenu(t, a, "Search paths · ~/.orz/bin")

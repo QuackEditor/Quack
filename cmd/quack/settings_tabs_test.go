@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func settingsApp(w int) *app {
 	a := scrollApp()
@@ -46,31 +49,52 @@ func TestSettingsGroups(t *testing.T) {
 		a := settingsApp(w)
 		a.cadence.discrete = true // shows Adaptive power
 		a.prefs.EnableLSP = true
-		seen := make(map[setting]settingsGroup)
-		for g := settingsGroup(0); g < settingsGroups; g++ {
-			a.showSettings(g)
+		seen := make(map[setting]preferenceCategory)
+		check := func() {
 			a.settingsView()
 			end := a.pageScroll().origin() + a.settings.height
 			for _, c := range a.settings.controls {
 				if c.x < 0 || c.x+c.w > a.w || c.y+c.h > end {
-					t.Fatal("control outside its page", w, g, c, end)
+					t.Fatal("control outside its page", w, a.settings.group, c, end)
 				}
-				if other, ok := seen[c.id]; ok {
-					t.Fatal("setting in two groups", c.id, other, g)
-				}
-				seen[c.id] = g
 			}
 		}
-		for id, want := range map[setting]settingsGroup{
-			slantSlider: appearanceSettings, curveSlider: appearanceSettings, firstTheme: appearanceSettings, interfaceFamily: appearanceSettings, fontFamily: appearanceSettings, sizeUp: appearanceSettings, heightUp: appearanceSettings,
-			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, firstWordWrap: editorSettings,
-			indentGuides: editorSettings, inlineHints: editorSettings, smoothCaretBlink: editorSettings, hideFindOnBlur: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
-			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
-			toolSetting: projectSettings, openedFilesSetting: projectSettings, wholeProjectSetting: projectSettings,
-			loadFolderSetting: extensionsSettings, enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
+		for i := range preferenceCategories {
+			category := preferenceCategory(i)
+			a.showCategory(category)
+			check()
+			for _, c := range a.settings.controls {
+				if c.id.preferenceNav() || c.id == sampleCode || c.id == sampleNotes {
+					continue
+				}
+				if other, ok := seen[c.id]; ok {
+					t.Fatal("setting in two categories", c.id, other, category)
+				}
+				seen[c.id] = category
+			}
+		}
+		for id, want := range map[setting]preferenceCategory{
+			firstTheme: themeFonts, interfaceFamily: themeFonts, fontFamily: themeFonts, sizeUp: themeFonts, heightUp: themeFonts, fontLigatures: themeFonts,
+			slantSlider: interfaceTabs, curveSlider: interfaceTabs, firstLogoColor: themeFonts, autoStatusColor: interfaceTabs,
+			showNumbers: editorPreferences, showCurrent: editorPreferences, firstWordWrap: editorPreferences, indentGuides: editorPreferences, smoothCaretBlink: editorPreferences, hideFindOnBlur: editorPreferences, showMinimap: editorPreferences, mapWider: editorPreferences,
+			bounceEdges: editorPreferences, scrollPastEnd: editorPreferences, speedSlider: editorPreferences, smoothSlider: editorPreferences, powerSlider: editorPreferences,
+			openedFilesSetting: codeAssistance, wholeProjectSetting: codeAssistance, inlineHints: codeAssistance, hintProviderSetting: codeAssistance, enableLSP: codeAssistance, semanticHighlighting: codeAssistance,
+			toolSetting: gitTools, autoFetchSetting: gitTools, avatarSetting: gitTools, clearCaches: gitTools,
 		} {
 			if got, ok := seen[id]; !ok || got != want {
 				t.Fatal("missing or misplaced setting", w, id, got, ok)
+			}
+		}
+		for g, ids := range map[settingsGroup][]setting{
+			shortcutSettings:   {firstKeyboard, presetSetting, shortcutFilter, firstShortcut},
+			extensionsSettings: {installMenuSetting, extensionFilter},
+		} {
+			a.showSettings(g)
+			check()
+			for _, id := range ids {
+				if !slices.ContainsFunc(a.settings.controls, func(c settingControl) bool { return c.id == id }) {
+					t.Fatal("missing control", w, g, id)
+				}
 			}
 		}
 	}
@@ -87,42 +111,42 @@ func TestSettingsTabs(t *testing.T) {
 		return b.x + b.w/2, b.y + b.h/2
 	}
 	s.focus, s.scroll = sizeUp, 40
-	x, y := middle(scrollingSettings)
+	x, y := middle(shortcutSettings)
 	a.mouse(event{kind: evMouse, x: x, y: y})
 	if a.win.cursor != cursorHand {
 		t.Fatal("tab cursor")
 	}
 	a.clickAt(x, y)
-	if s.group != scrollingSettings || s.focus != 0 || s.scroll != 0 || a.drag != "" {
+	if s.group != shortcutSettings || s.focus != shortcutFilter || s.scroll != 0 || a.drag != "" {
 		t.Fatal("click did not open the group", s.group, s.focus, s.scroll)
 	}
 	a.settingsView()
 
 	// Middle clicks and drags close and move the editor's tabs. These stay.
 	before := s.tabs
-	x, y = middle(editorSettings)
+	x, y = middle(extensionsSettings)
 	for _, button := range []int{2, 3} {
 		a.mouse(event{kind: evDown, x: x, y: y, button: button})
 		a.mouse(event{kind: evUp, x: x, y: y, button: button})
 	}
-	if a.settings != s || s.group != scrollingSettings || a.treeMenu != nil {
+	if a.settings != s || s.group != shortcutSettings || a.treeMenu != nil {
 		t.Fatal("other buttons changed the tabs")
 	}
-	x, y = middle(scrollingSettings)
+	x, y = middle(shortcutSettings)
 	a.mouse(event{kind: evDown, x: x, y: y, button: 1})
 	a.mouse(event{kind: evMouse, x: x - 200, y: y})
 	a.settingsView()
 	a.mouse(event{kind: evUp, x: x - 200, y: y, button: 1})
-	if s.tabs != before || s.group != scrollingSettings || a.tabRow.drag != nil {
+	if s.tabs != before || s.group != shortcutSettings || a.tabRow.drag != nil {
 		t.Fatal("dragging moved a tab")
 	}
 
 	// An open font menu takes the click, as it does over other controls.
-	a.showSettings(appearanceSettings)
+	a.showSettings(preferencesSettings)
 	s.open, s.menu = true, box{40, 200, 200, 90}
-	x, y = middle(projectSettings)
+	x, y = middle(extensionsSettings)
 	a.clickAt(x, y)
-	if s.open || s.group != appearanceSettings {
+	if s.open || s.group != preferencesSettings {
 		t.Fatal("click outside the menu also switched groups")
 	}
 }
@@ -134,13 +158,14 @@ func TestSettingsTabKeys(t *testing.T) {
 		e    event
 		want settingsGroup
 	}{
-		{event{key: "Tab", ctrl: true}, editorSettings},
-		{event{key: "Tab", ctrl: true, shift: true}, appearanceSettings},
+		{event{key: "Tab", ctrl: true}, shortcutSettings},
+		{event{key: "Tab", ctrl: true, shift: true}, preferencesSettings},
 		{event{key: "Tab", ctrl: true, shift: true}, extensionsSettings},
-		{event{key: "Tab", ctrl: true}, appearanceSettings},
-		{event{key: "4", ctrl: true}, scrollingSettings},
-		{event{key: "9", ctrl: true}, scrollingSettings},
-		{event{key: "2", ctrl: true}, editorSettings},
+		{event{key: "Tab", ctrl: true}, preferencesSettings},
+		{event{key: "3", ctrl: true}, extensionsSettings},
+		{event{key: "4", ctrl: true}, extensionsSettings},
+		{event{key: "9", ctrl: true}, extensionsSettings},
+		{event{key: "2", ctrl: true}, shortcutSettings},
 	} {
 		a.key(tt.e)
 		if s.group != tt.want {
@@ -154,11 +179,11 @@ func TestSettingsTabKeys(t *testing.T) {
 	if f := a.settingsField(); f == nil || f.text != "" {
 		t.Fatal("typed into the filter")
 	}
-	a.key(event{key: "2", ctrl: true})
+	a.key(event{key: "1", ctrl: true})
 	a.settingsView()
 	// Tab alone still walks through the controls of the open group.
 	a.key(event{key: "Tab"})
-	if s.group != editorSettings || s.focus != showNumbers {
+	if s.group != preferencesSettings || s.focus != preferenceFilter {
 		t.Fatal("Tab", s.group, s.focus)
 	}
 }
@@ -196,19 +221,15 @@ func TestSettingsTabsInNarrowWindow(t *testing.T) {
 func TestFindBlurLayout(t *testing.T) {
 	for _, w := range []int{540, 1100} {
 		a := settingsApp(w)
-		a.showSettings(editorSettings)
+		a.showCategory(editorPreferences)
 		a.settingsView()
 		controls := map[setting]box{}
 		for _, c := range a.settings.controls {
 			controls[c.id] = c.box
 		}
 		m, step, find := controls[showMinimap], controls[mapWider], controls[hideFindOnBlur]
-		if w == 1100 {
-			if find.y != m.y || find.x < step.x+step.w {
-				t.Fatal("expected find toggle beside minimap width", m, step, find)
-			}
-		} else if find.x != m.x || find.y < m.y+m.h {
-			t.Fatal("expected find toggle below minimap", m, find)
+		if m.w == 0 || step.w == 0 || find.w == 0 || find.y < m.y+m.h || step.x+step.w > m.x || m.y != step.y {
+			t.Fatal("minimap controls must align above the find toggle", m, step, find)
 		}
 	}
 }
@@ -217,18 +238,19 @@ func TestAppearanceOrder(t *testing.T) {
 	a := themePickerApp(t)
 	press(a, "Escape", 0)
 	a.settingsView()
-	previous := a.pageScroll().origin() + a.settings.top() + a.previewHeight()
-	for _, id := range []setting{interfaceFamily, fontFamily, themeFamily, firstTheme, firstLogoColor, autoStatusColor, slantSlider, curveSlider} {
-		var y int
-		for _, c := range a.settings.controls {
-			if c.id == id {
-				y = c.y
-			}
+	ys := map[setting]int{}
+	for _, c := range a.settings.controls {
+		ys[c.id] = c.y
+	}
+	if ys[themeFamily] != ys[firstTheme] {
+		t.Fatal("theme gallery split across rows", ys)
+	}
+	previous := a.pageScroll().origin() + a.settings.top() + a.previewHeight(false)
+	for _, id := range []setting{firstTheme, firstLogoColor, fontFamily, interfaceFamily, heightDown, fontLigatures} {
+		if ys[id] <= previous {
+			t.Fatal("unexpected appearance order", id, ys)
 		}
-		if y <= previous {
-			t.Fatalf("control %d at %d after %d", id, y, previous)
-		}
-		previous = y
+		previous = ys[id]
 	}
 }
 
@@ -278,6 +300,8 @@ func TestFontPickerSearch(t *testing.T) {
 func TestTabAppearancePreview(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := settingsApp(1200)
+	a.showCategory(interfaceTabs)
+	a.settingsView()
 	s := a.settings
 	s.scroll = position(a.pageScroll().limit())
 	a.settingsView()
@@ -311,7 +335,7 @@ func TestTabAppearancePreview(t *testing.T) {
 	if first.x+first.w != next.x {
 		t.Fatal("square tabs overlap", first, next)
 	}
-	if hit, ok := s.tabAt(next.x, tabTop); !ok || hit != editorSettings {
+	if hit, ok := s.tabAt(next.x, tabTop); !ok || hit != shortcutSettings {
 		t.Fatal("square corner should select its own tab")
 	}
 	drag(curveSlider, 1)
@@ -337,21 +361,21 @@ func TestSettingsValueDoubleClick(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	for _, tc := range []struct {
-		group  settingsGroup
+		group  preferenceCategory
 		less   setting
 		change func(*preferences)
 	}{
-		{appearanceSettings, interfaceDown, func(p *preferences) { p.InterfaceSize = 17.5 }},
-		{appearanceSettings, sizeDown, func(p *preferences) { p.FontSize = 18 }},
-		{appearanceSettings, heightDown, func(p *preferences) { p.LineHeight = 180 }},
-		{appearanceSettings, scaleDown, func(p *preferences) { p.Scale = 125 }},
-		{appearanceSettings, slantDown, func(p *preferences) { p.TabSlantAngle = 0 }},
-		{appearanceSettings, curveDown, func(p *preferences) { p.TabCurveRadius = 100 }},
-		{editorSettings, mapNarrower, func(p *preferences) { p.MinimapWidth = 128 }},
-		{scrollingSettings, speedDown, func(p *preferences) { p.ScrollSpeed = 5 }},
-		{scrollingSettings, smoothDown, func(p *preferences) { p.SmoothFactor = 0.9 }},
-		{scrollingSettings, powerDown, func(p *preferences) { p.AdaptivePower = 2 }},
-		{projectSettings, fetchLess, func(p *preferences) { p.FetchMinutes = 30 }},
+		{themeFonts, interfaceDown, func(p *preferences) { p.InterfaceSize = 17.5 }},
+		{themeFonts, sizeDown, func(p *preferences) { p.FontSize = 18 }},
+		{themeFonts, heightDown, func(p *preferences) { p.LineHeight = 180 }},
+		{interfaceTabs, scaleDown, func(p *preferences) { p.Scale = 125 }},
+		{interfaceTabs, slantDown, func(p *preferences) { p.TabSlantAngle = 0 }},
+		{interfaceTabs, curveDown, func(p *preferences) { p.TabCurveRadius = 100 }},
+		{editorPreferences, mapNarrower, func(p *preferences) { p.MinimapWidth = 128 }},
+		{editorPreferences, speedDown, func(p *preferences) { p.ScrollSpeed = 5 }},
+		{editorPreferences, smoothDown, func(p *preferences) { p.SmoothFactor = 0.9 }},
+		{editorPreferences, powerDown, func(p *preferences) { p.AdaptivePower = 2 }},
+		{gitTools, fetchLess, func(p *preferences) { p.FetchMinutes = 30 }},
 	} {
 		a := settingsApp(1100)
 		a.h = 1100
@@ -360,7 +384,7 @@ func TestSettingsValueDoubleClick(t *testing.T) {
 		want := a.prefs
 		tc.change(&a.prefs)
 		must(t, a.prefs.save())
-		a.showSettings(tc.group)
+		a.showCategory(tc.group)
 		a.settingsView()
 		var minus, plus box
 		for _, c := range a.settings.controls {
@@ -393,11 +417,11 @@ func TestSettingsValueDoubleClick(t *testing.T) {
 func TestSettingsValueBounds(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := settingsApp(540)
-	a.showSettings(editorSettings)
+	a.showCategory(editorPreferences)
 	a.prefs.MinimapWidth = 128
 	a.settingsView()
-	if len(a.settings.values) != 1 {
-		t.Fatal("expected one enabled stepper")
+	if len(a.settings.values) == 0 || a.settings.values[0].id != mapNarrower {
+		t.Fatal("missing minimap stepper")
 	}
 	b := a.settings.values[0]
 	double := func(x int) {
@@ -418,5 +442,102 @@ func TestSettingsValueBounds(t *testing.T) {
 	double(b.x + b.w/2)
 	if a.prefs.MinimapWidth != 128 || a.prefs.Minimap {
 		t.Fatal("disabled stepper accepted a double click")
+	}
+}
+
+func TestSettingsBounds(t *testing.T) {
+	for _, test := range []struct {
+		parent, area box
+		scale        scale
+		want         box
+	}{
+		{box{200, 100, 1200, 800}, box{0, 0, 1920, 1080}, 1, box{288, 148, 1024, 704}},
+		{box{-2600, 0, 1500, 1000}, box{-1920, 36, 1920, 1044}, 1.5, box{-1920, 36, 1536, 1044}},
+		{box{500, 100, 500, 700}, box{0, 40, 800, 540}, 2, box{0, 40, 800, 540}},
+	} {
+		if got := settingsBounds(test.parent, test.area, test.scale); got != test.want {
+			t.Fatal(got, test)
+		}
+	}
+}
+
+func TestPreferenceSearch(t *testing.T) {
+	for _, w := range []int{540, 1024} {
+		a := settingsApp(w)
+		s := a.settings
+		a.showCategory(gitTools)
+		a.key(event{ctrl: true, key: "F"})
+		a.typed("map width")
+		a.settingsView()
+		if s.focus != preferenceFilter || len(s.preferences.rows) != 1 || s.preferences.rows[0].id != showMinimap {
+			t.Fatal("filter across categories", w, s.preferences.rows)
+		}
+		a.key(event{key: "Return"})
+		if s.focus != showMinimap {
+			t.Fatal("first result", w, s.focus)
+		}
+		a.key(event{ctrl: true, key: "F"})
+		a.typed("missing preference")
+		a.settingsView()
+		if len(s.preferences.rows) != 0 {
+			t.Fatal("stale results", s.preferences.rows)
+		}
+		a.key(event{key: "Escape"})
+		a.settingsView()
+		if s.preferences.category != gitTools || s.preferences.query.text != "" || s.preferences.rows[0].id != autoFetchSetting {
+			t.Fatal("lost original category", w, s.preferences.category)
+		}
+		a.typed("code font")
+		a.settingsView()
+		a.key(event{key: "Return"})
+		a.key(event{key: "Return"})
+		if !s.open || s.family != fontFamily || a.settingsField() != &s.keys.filter {
+			t.Fatal("font picker", s.focus)
+		}
+		a.typed("mono")
+		a.key(event{key: "Escape"})
+		if s.preferences.query.text != "code font" || s.open {
+			t.Fatal("picker replaced preference search")
+		}
+		a.key(event{ctrl: true, key: "F"})
+		a.typed("monokai")
+		a.settingsView()
+		a.key(event{key: "Return"})
+		if s.focus != firstTheme+1 {
+			t.Fatal("did not find theme", s.focus)
+		}
+	}
+}
+
+func TestPreferenceNavigation(t *testing.T) {
+	a := settingsApp(1024)
+	s := a.settings
+	a.key(event{key: "Tab"})
+	a.key(event{key: "Tab"})
+	a.key(event{key: "Down"})
+	a.key(event{key: "Return"})
+	if s.preferences.category != interfaceTabs {
+		t.Fatal("keyboard category", s.focus)
+	}
+	a.settingsView()
+	for _, c := range s.controls {
+		if c.id == firstCategory+setting(codeAssistance) {
+			a.clickAt(c.x+12, c.y+12)
+			break
+		}
+	}
+	a.prefs.EnableLSP = false
+	a.settingsView()
+	if s.preferences.category != codeAssistance || slices.ContainsFunc(s.controls, func(c settingControl) bool { return c.id == semanticHighlighting }) {
+		t.Fatal("disabled highlighting should not be interactive")
+	}
+	a.w = 540
+	a.settingsView()
+	if a.preferenceRail() != 0 || a.settingsHit(40, a.barHeight()+20) != preferenceFilter {
+		t.Fatal("compact filter obscured")
+	}
+	a.changeSetting(categorySetting)
+	if a.picker == nil || len(a.picker.all) != len(preferenceCategories) {
+		t.Fatal("compact category list missing")
 	}
 }

@@ -208,7 +208,7 @@ The **.\*** icon beside them, or Alt+R in the project search field, reads the pr
 
 Find stays below the code. As the editor narrows, **Whole word** and then **Match case** switch to icons. Typing selects the first match in the file. When space allows, the field shows your position, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
-Click the pin beside **X** to keep Find or Replace open while you edit and switch tabs. Pinning turns off **Hide find/replace on blur** in **Settings → Editor**. Click the pin again to turn it back on. Ctrl+F returns to the search field. Click **X** or press Esc to close the panel.
+Click the pin beside **X** to keep Find or Replace open while you edit and switch tabs. Pinning turns off **Hide find and replace on blur** in **Settings → Preferences → Editor**. Click the pin again to turn it back on. Ctrl+F returns to the search field. Click **X** or press Esc to close the panel.
 
 Expand the chevron for Replace. As you type, the editor strikes through each match and shows its replacement in green on the right. Leave the replacement empty to preview a deletion. Click **Replace** to change the selected match and advance. If you move off a match, the button changes to **Find next**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Alt+R`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
 
@@ -291,9 +291,9 @@ As you type, the rest of the nearest matching word appears in gray at the cursor
 
 Press Ctrl+Enter to accept the visible hint and immediately request another at the new cursor position. If you have already cycled with Tab, Ctrl+Enter keeps your current choice and starts a fresh list.
 
-Press Esc to hide the hint until you type again. You can turn off **Inline hints** in **Settings → Editor** and keep using Tab and Ctrl+Space.
+Press Esc to hide the hint until you type again. You can turn off **Show inline hints** in **Settings → Preferences → Code assistance** and keep using Tab and Ctrl+Space.
 
-To use an extension, choose **Settings → Project tools → Inline hint provider** and approve its permissions. Document read access covers open documents, including unsaved edits. Review the network hosts the extension can contact. Choose **Local words only** to stop provider requests.
+To use an extension, choose **Settings → Preferences → Code assistance → Hint provider** and approve its permissions. Document read access covers open documents, including unsaved edits. Review the network hosts the extension can contact. Choose **Local words only** to stop provider requests.
 
 The selected provider runs after a short pause or when you press Ctrl+Alt+Space, even on a blank line. While you wait, local hints still work. A provider can suggest several lines or show a replacement with removed text struck through. Tab applies the whole suggestion and freezes the list. Late results cannot change it. One Undo restores the original text and cursor.
 
@@ -319,9 +319,9 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 ### Word wrap
 
-Choose **Off**, **On** or **Auto** under **Settings → Editor → Word wrap**. **Auto** wraps files Quack identifies as Plain text or Markdown, including README files, reStructuredText and AsciiDoc. It leaves code unwrapped. **Auto** is the default. When you upgrade from the old two-way switch, **Off** becomes **Auto** and **On** stays on. Choosing **Off** in the new settings keeps wrapping off.
+Choose **Off**, **On** or **Auto** under **Settings → Preferences → Editor → Word wrap**. **Auto** wraps files Quack identifies as Plain text or Markdown, including README files, reStructuredText and AsciiDoc. It leaves code unwrapped. **Auto** is the default. When you upgrade from the old two-way switch, **Off** becomes **Auto** and **On** stays on. Choosing **Off** in the new settings keeps wrapping off.
 
-Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project across restarts, even if you change the default. **Use Default Word Wrap** clears the choice for one file. **Settings → Project tools → Clear caches** clears all file wrap choices in the current project.
+Press **Alt+Z**, click the wrap icon beside the line ending in the status bar, or choose **Toggle Word Wrap** in the command palette. The underline shows when wrapping is on. Quack remembers your choice for that file in the project across restarts, even if you change the default. **Use Default Word Wrap** clears the choice for one file. **Settings → Preferences → Git & tools → Clear caches** clears all file wrap choices in the current project.
 
 Wrapping fits text to the pane without adding line breaks to saved or copied text. Markdown and plain text continue at the left edge. Code can also break after punctuation. Continuations use the line’s leading whitespace plus one indentation level, capped at half the available width. A long word can break between characters.
 
@@ -442,7 +442,7 @@ The editor, file tree and search results scroll in pixels. Quack follows one axi
 
 Page Up and Page Down move one page from the caret with a one-row overlap, even if you’ve scrolled the caret out of view. If the new position is already visible, the view stays still. Hold Shift to extend the selection. Each press counts, even while the view is moving.
 
-When the caret moves out of view, the editor scrolls smoothly to bring it back. This works horizontally, vertically and in both directions together. Click the scrollbar track or the minimap to scroll to a position, or drag the handle to follow the pointer. All these actions use **Smooth factor**. Set it to **1.00** or set **Scroll speed** to **0.00** for immediate movement.
+When the caret moves out of view, the editor scrolls smoothly to bring it back. This works horizontally, vertically and in both directions together. Click the scrollbar track or the minimap to scroll to a position, or drag the handle to follow the pointer. All these actions use **Scroll response**. Set it to **1.00** or set **Scroll speed** to **0.00** for immediate movement.
 
 Click a scrollbar arrow to scroll smoothly by one row. Hold it for 400 ms to keep scrolling, then release the button or move off the arrow to stop.
 
@@ -472,11 +472,11 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 
 [Extensions](extensions.md#language-servers) can add servers for other languages. Click the language in the status bar to allow one in the project.
 
-Use **Settings → Project tools** → [Executables and search paths](extensions.md#executables-and-search-paths) to select a server or toolchain per project. Only a server’s own extra folders are prepended to its PATH. Changing the settings restarts the server on demand.
+Use **Settings → Preferences → Git & tools** → [Executables and search paths](extensions.md#executables-and-search-paths) to select a server or toolchain per project. Only a server’s own extra folders are prepended to its PATH. Changing the settings restarts the server on demand.
 
 For Go, Quack also checks the inherited `GOBIN`, the first `GOPATH` entry’s `bin` folder or the default `~/go/bin` after PATH. Add any custom directory set only through `go env -w` yourself.
 
-For TypeScript 7 or newer, Quack offers the project's `node_modules/.bin/tsc` first. Choose it and confirm **Allow for this project** to use the native server. If a previously approved `typescript-language-server` fails to initialize, click the language name and choose **Retry** to see local choices. An explicit path takes precedence. You can change it under **Project tools**.
+For TypeScript 7 or newer, Quack offers the project's `node_modules/.bin/tsc` first. Choose it and confirm **Allow for this project** to use the native server. If a previously approved `typescript-language-server` fails to initialize, click the language name and choose **Retry** to see local choices. An explicit path takes precedence. You can change it under **Git & tools**.
 
 Open a trusted local project folder, click the language name in the status bar and turn on **Enable LSP**. This preference applies to all supported languages. You can also change it in Settings or the command palette (`Ctrl+Shift+P`). Quack asks you to approve each server executable for that folder, including built-in servers such as `gopls`. Review the path and choose **Allow for this project**. If you deny the request, click the language name and choose **Allow…** to review it again. Quack remembers each approval and checks the path and symlink target before launch. If either changes, use **Retry** in the language menu to review the new executable. Allow time for the server to index the project.
 
@@ -504,7 +504,7 @@ When an extension produces output, **Output** appears beside **Problems**. Run *
 
 The file tree marks files with diagnostics and shows problems inside collapsed folders. Look for a squiggle under the file name on its tab. The minimap shows Git changes on the left and problems on the right.
 
-Choose **Settings → Project tools → LSP diagnostics** to control which files appear in Problems. **Opened files** is the default. Quack sends the active file first, then the other tabs handled by the same server, including unsaved edits. **Whole project** also checks closed files in the background. Servers that push their own reports control their timing and how much of the workspace they cover. Problems published directly by extensions are independent of this setting.
+Choose **Settings → Preferences → Code assistance → Check for problems** to control which files appear in Problems. **Opened files** is the default. Quack sends the active file first, then the other tabs handled by the same server, including unsaved edits. **Whole project** also checks closed files in the background. Servers that push their own reports control their timing and how much of the workspace they cover. Problems published directly by extensions are independent of this setting.
 
 For TypeScript and JavaScript, **Whole project** uses the compiler's file list. Quack starts at the project's `tsconfig.json` or `jsconfig.json` and follows project references. If the folder has no root config, Quack uses the top-level configs in its subfolders. The compiler resolves `extends`, `files`, `include`, `exclude` and imports. An excluded file can still be part of the program through an import. Open tabs are always checked. With no config, only open tabs are checked. For older versions using `typescript-language-server`, install `typescript` in the project for closed-file checks.
 
@@ -644,7 +644,7 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 ### Author avatars
 
-**Settings → Project tools → Git avatars** controls the graph, search results, file history, commit details and blame. Hover over an author in blame to see the name and email recorded in Git.
+**Settings → Preferences → Git & tools → Author avatars** controls the graph, search results, file history, commit details and blame. Hover over an author in blame to see the name and email recorded in Git.
 
 - **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
 - **Disabled** hides avatars and makes no avatar requests.
@@ -668,7 +668,7 @@ If the host has no picture, Quack sends a [SHA-256 hash of the normalized email]
 
 Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 
-To refresh an outdated picture, open **Settings → Project tools**, click **Clear caches** and press `Ctrl+,` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
+To refresh an outdated picture, open **Settings → Preferences → Git & tools**, click **Clear caches** and press `Ctrl+,` to return to Git. With **Remote avatars** enabled, Quack looks up visible authors again without losing your place in history.
 
 ### Search history
 
@@ -918,24 +918,29 @@ Quack runs comparisons in the background. For tracked files larger than 32 MiB, 
 
 ## Settings
 
-Click the gear beside Minimize or press `Ctrl+,` to open Settings. Press `Ctrl+,` again or click **Back to editor** to resume editing.
+Click the gear or press `Ctrl+,` to open the Settings window. Close it or press `Ctrl+,` again to return to the editor. Changes are saved as you make them.
 
-The tabs in the title bar group the settings. Click one, press `Ctrl+Tab` or `Ctrl+Shift+Tab` for the next or previous, or `Ctrl+1` through `Ctrl+6` to pick one by position.
+Use `Ctrl+1` for **Preferences**, `Ctrl+2` for **Shortcuts** and `Ctrl+3` for **Extensions**. Use `Ctrl+Tab` or `Ctrl+Shift+Tab` to cycle through them.
+
+In **Preferences**, type to find a setting across categories or press `Ctrl+F` to focus the search field. Press Enter to focus a result and Esc to clear the search. On small displays a category menu replaces the sidebar.
+
+| Preferences | Settings |
+| --- | --- |
+| **Theme & fonts** | Built-in and installed themes, logo color, fonts, sizes, line height and ligatures |
+| **Interface & tabs** | Scale, status bar color and tab shape |
+| **Editor** | Line numbers, highlighting, indent guides, minimap, word wrap, caret, Find and scrolling |
+| **Code assistance** | Inline hints, provider, language servers, semantic highlighting and diagnostic scope |
+| **Git & tools** | Git auto-fetch, avatars, executables, search paths and caches |
+
+Use **Shortcuts** to choose a keyboard mode, preset or [shortcut for each command](#custom-shortcuts). **Extensions** lets you [find, install and update extensions](extensions.md#use-an-extension) and manage project permissions.
 
 Double-click a slider or the value between the minus and plus buttons to restore that setting’s default.
 
-| Tab | Settings |
-| --- | --- |
-| **Appearance** | Color theme, logo and status bar colors, tab shape, fonts and sizes, scale and line height |
-| **Editor** | Line numbers, current line highlight, ligatures, word wrap, indent guides, caret, minimap and whether Find closes on blur |
-| **Shortcuts** | Keyboard mode, shortcut presets and a [shortcut for each command](#custom-shortcuts) |
-| **Scrolling** | Overscroll, scrolling past the last line, speed and smoothing |
-| **Project tools** | Executables and search paths, language servers, diagnostic scope, semantic highlighting, Git auto-fetch, avatars and clearing caches |
-| **Extensions** | [Find, install and update extensions](extensions.md#use-an-extension) and manage project permissions |
+In **Theme & fonts**, hover over a theme or duck to preview it. Click to keep your choice. The logo colors below the themes follow the selected palette.
 
-In **Appearance → Tabs**, drag **Slant angle** or **Curve radius** to preview the shape in the Settings tab bar. Set both to zero for square tabs. The sides can tilt up to 45°. At 100% radius, the top and bottom curves meet halfway down each side.
+In **Interface & tabs**, drag **Slant angle** or **Curve radius** to preview the shape in the Settings tab bar. Set both to zero for square tabs. The sides can tilt up to 45°. At 100% radius, the top and bottom curves meet halfway down each side.
 
-Turn on **Appearance → Color status bar by project** to give each project a color based on its folder name. Folders with the same name get the same automatic color.
+Turn on **Interface & tabs → Color status bar by project** to give each project a color based on its folder name. Folders with the same name get the same automatic color.
 
 Click the palette beside the keyboard mode icon to toggle automatic coloring for all projects. The button shows **Automatic** when enabled. Turn it off to restore the saved project color (**Manual**) or the theme color (**Off**).
 
@@ -959,7 +964,7 @@ Quack samples up to 1,024 lines and the first 100 columns of each line in the ba
 
 **Scroll speed** sets the distance. At the default **1.00**, a wheel step at normal speed moves 64 logical pixels. Try **0.50** for half the distance or **2.00** for twice as far. Set it to **0.00** for one immediate line per wheel step. Native pixel gestures still follow your fingers at zero.
 
-**Smooth factor** sets how quickly the view reaches its target. Lower values ease in more gradually. The default is **0.30**. Set it to **1.00** for immediate movement at your chosen speed.
+**Scroll response** sets how quickly the view reaches its target. Lower values ease in more gradually. The default is **0.30**. Set it to **1.00** for immediate movement at your chosen speed.
 
 **Adaptive power** appears after Quack receives whole wheel steps. At **1.00**, the first step moves at 0.10× speed. Steps 30 ms apart move at normal speed. Quicker swipes can reach 3×. Higher powers make the difference between slow and fast swipes more pronounced. Set power to **0.00** for fixed speed. Fractional wheel input and native pixel gestures bypass this adjustment automatically.
 
@@ -975,7 +980,7 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI.
 
-**Settings → Appearance → Scale** makes everything larger or smaller, from 75% to 400%. It applies immediately to this window and to windows you open later, as far as the display has room. **Auto** follows the desktop and is one of the steps: at 100% on macOS and Wayland, which already scale the window themselves, otherwise at the desktop's scale. `QUACK_SCALE=1.5 ./quack .` overrides the setting for one launch and the windows opened from it.
+**Settings → Preferences → Interface & tabs → Interface scale** makes everything larger or smaller, from 75% to 400%. It applies immediately to this window and to windows you open later, as far as the display has room. **Auto** follows the desktop and is one of the steps: at 100% on macOS and Wayland, which already scale the window themselves, otherwise at the desktop's scale. `QUACK_SCALE=1.5 ./quack .` overrides the setting for one launch and the windows opened from it.
 
 Quack uses system fonts. Settings lists installed fonts from system font folders on macOS and Windows or via `fc-list` on Linux and the BSDs. **Code font** lists only monospace fonts. A saved font takes precedence. On Linux and the BSDs, the default code font tries `QUACK_FONT`, earlier font overrides, JetBrains Mono in your user font directory, Fira Code, DejaVu Sans Mono and finally the Fontconfig monospace match. Set `QUACK_FONT` to a monospace TTF file if your font lives elsewhere. Older Go Mono selections use an installed copy or fall back to **Default**. The default interface font is DejaVu Sans, the system sans-serif match or the code font. Titles use the bold file of the interface font. Quack thickens fonts that have none, including variable fonts.
 

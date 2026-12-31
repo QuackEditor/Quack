@@ -414,7 +414,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 						a.mx, a.my = -1, -1
 					}
 				case windowClose:
-					a.quit = true
+					a.closeWindow()
 				}
 			case evKey, evKeyUp:
 				if ev.kind == evKey && ev.ctrl && ev.alt && ev.shift && ev.key == "D" && a.canAttack(ev) {

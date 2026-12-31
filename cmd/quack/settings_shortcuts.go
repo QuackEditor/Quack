@@ -15,12 +15,12 @@ const (
 )
 
 const (
-	shortcutRow = 40
-	recordingH  = 22 // the hint below a row that waits for keys
-	rowButton   = 22 // as tall as the top of a key and its border
-	noShortcut  = "Not set"
-	modeH       = 50 // the keyboard mode and its gap
-	filterGap   = 12
+	shortcutRow       = 40
+	recordingH        = 22 // the hint below a row that waits for keys
+	rowButton         = 22 // as tall as the top of a key and its border
+	noShortcut        = "Not set"
+	shortcutFilterTop = 112
+	filterGap         = 44
 )
 
 type shortcutPage struct {
@@ -49,8 +49,11 @@ func shortcutSetting(i int, part setting) setting {
 // The filter, while it has the focus.
 func (a *app) settingsField() *input {
 	s := a.settings
-	if s == nil || s.keys.recording != 0 {
+	if s == nil || a.picker != nil || s.keys.recording != 0 {
 		return nil
+	}
+	if !s.open && s.group == preferencesSettings && s.focus == preferenceFilter {
+		return &s.preferences.query
 	}
 	if s.open || s.group == shortcutSettings && s.focus == shortcutFilter || s.browsing() && s.focus == extensionFilter {
 		return &s.keys.filter
@@ -61,11 +64,14 @@ func (a *app) settingsField() *input {
 // Start filtering on the first letter, except where Vim uses it to move.
 func (a *app) settingsText() (handled bool) {
 	s := a.settings
-	if s == nil {
+	if s == nil || a.picker != nil {
 		return false
 	}
 	if s.keys.recording != 0 {
 		return true
+	}
+	if s.group == preferencesSettings && !s.open && s.focus == 0 && a.prefs.KeyboardMode != vimMode {
+		s.focus = preferenceFilter
 	}
 	if s.browsing() && s.focus == 0 && a.prefs.KeyboardMode != vimMode {
 		s.focus = extensionFilter
@@ -81,6 +87,14 @@ func (a *app) filterSettings() {
 	a.stopScroll()
 	if s.open {
 		a.filterChoices()
+		return
+	}
+	if s.group == preferencesSettings {
+		a.hoverAppearance(0)
+		s.scroll = 0
+		s.controls = s.controls[:0]
+		s.values = s.values[:0]
+		a.paint = true
 		return
 	}
 	// Keep the filter where it is and show the best matches below it.
@@ -189,7 +203,16 @@ func (a *app) changeShortcut(id setting) {
 // Ctrl+F returns to the filter, also in Vim and Emacs, which move with it.
 func (a *app) findShortcut(e event) bool {
 	s := a.settings
-	if s == nil || s.group != shortcutSettings && !s.browsing() || s.open || a.settingsField() != nil || e.stroke() != "Ctrl+F" {
+	if s == nil || s.open || a.picker != nil || e.stroke() != "Ctrl+F" {
+		return false
+	}
+	if s.group == preferencesSettings {
+		s.focus = preferenceFilter
+		s.preferences.query.selectAll()
+		a.paint = true
+		return true
+	}
+	if s.group != shortcutSettings && !s.browsing() || a.settingsField() != nil {
 		return false
 	}
 	s.focus = shortcutFilter
@@ -260,19 +283,10 @@ func (a *app) shortcutKey(e event) bool {
 	return true
 }
 
-func (c settingsColumn) presetRows() int {
-	if c.w < 640 {
-		return 2
-	}
-	return 1
-}
-
 func (a *app) filterHeight() int { return max(38, a.fieldLine()+10) }
 
-func (c settingsColumn) filterTop() int { return modeH + 26 + c.presetRows()*46 + 6 }
-
 func (a *app) shortcutsHeight(c settingsColumn) int {
-	return c.filterTop() + a.filterHeight() + filterGap + max(1, len(a.matchingShortcuts()))*shortcutRow + recordingH
+	return shortcutFilterTop + a.filterHeight() + filterGap + max(1, len(a.matchingShortcuts()))*shortcutRow + recordingH
 }
 
 func (a *app) keyboardModeSetting(c settingsColumn) {
@@ -288,14 +302,14 @@ func (a *app) keyboardModeSetting(c settingsColumn) {
 }
 
 func (a *app) shortcutSettings(c settingsColumn) {
-	s, gap := a.settings, c.gap()
+	s := a.settings
 	k := &s.keys
 	page := c.y
-	k.filterTop = s.top() + c.filterTop() - 8
+	k.filterTop = s.top() + shortcutFilterTop - 8
 
 	// The filter stays below the title bar while the rows scroll behind it.
 	top := a.barHeight()
-	field := box{c.x, page + c.filterTop(), c.w, a.filterHeight()}
+	field := box{c.x, page + shortcutFilterTop, c.w, a.filterHeight()}
 	stuck := field.y < top+8
 	k.listTop = 0
 	if stuck {
@@ -306,31 +320,27 @@ func (a *app) shortcutSettings(c settingsColumn) {
 	a.control(shortcutFilter, field)
 
 	a.keyboardModeSetting(c)
-	c.y += modeH
-	a.label(&a.strong, c.x, c.y+14, "Preset", a.fg)
-	note := "Your own changes stay on top of any preset."
+	c.y += 52
+	w := min(264, c.w/2)
+	a.label(&a.strong, c.x, c.y+14, "Shortcut preset", a.fg)
+	note := "Your changes override this preset."
 	if a.prefs.customKeys() {
-		note = "Your own changes come first, then " + a.prefs.KeyboardMode + ", then the preset."
+		note = "Your changes override " + a.prefs.KeyboardMode + " and this preset."
 	}
-	a.note(c.x+66, c.y+14, a.fitName(&a.small, note, c.w-66), a.dim)
-	c.y += 26
-	perRow := (len(shortcutPresets) + c.presetRows() - 1) / c.presetRows()
-	for i, name := range shortcutPresets {
-		left := i % perRow * (c.w + gap) / perRow
-		right := (i%perRow+1)*(c.w+gap)/perRow - gap
-		b := box{c.x + left, c.y + i/perRow*46, right - left, 38}
-		id := firstPreset + setting(i)
-		a.actionButton(b, presetTitle(name), chosenAction(name == a.prefs.Shortcuts), a.control(id, b), s.pressed == id)
-	}
+	a.note(c.x, c.y+34, a.fitName(&a.small, note, c.w-w-12), a.dim)
+	a.settingsDropdown(box{c.x + c.w - w, c.y, w, 38}, presetSetting, presetTitle(a.prefs.Shortcuts))
 
 	rows := a.matchingShortcuts()
-	c.y = page + c.filterTop() + field.h + filterGap
+	c.y = page + shortcutFilterTop + field.h + filterGap
 	clip := a.clip
 	if stuck {
 		a.clip = box{0, k.listTop, a.w, a.h - k.listTop}
 	}
 	if len(rows) == 0 {
 		a.text(c.x+2, c.y+24, "No matching commands", a.dim)
+	}
+	if len(rows) > 0 {
+		a.settingsHeading(settingsColumn{x: c.x, y: c.y - 34, w: c.w}, "Command", "Shortcut")
 	}
 	for _, i := range rows {
 		a.shortcutRow(i, c)
@@ -359,7 +369,6 @@ func (a *app) shortcutSettings(c settingsColumn) {
 	a.shiftY = shift
 }
 
-// Names end where the keys begin, so each shortcut sits beside its command.
 // Your own shortcuts have keys in the accent color.
 func (a *app) shortcutRow(i int, c settingsColumn) {
 	s := a.settings
@@ -367,8 +376,10 @@ func (a *app) shortcutRow(i int, c settingsColumn) {
 	keys := c.x + c.w*44/100
 	mid := c.y + shortcutRow/2 - 1
 	visible := c.y <= a.h && c.y+shortcutRow+recordingH >= a.barHeight()
-	name := a.fitName(&a.ui, a.keymap().commands[i].name, keys-c.x-18)
-	drawName := func() { a.text(keys-18-a.width(&a.ui, name), mid+5, name, a.fg) }
+	drawName := func() {
+		a.topLine(c.x, c.y, c.w, a.pane.mix(a.border, 150))
+		a.text(c.x, mid+5, a.fitName(&a.ui, a.keymap().commands[i].name, keys-c.x-18), a.fg)
+	}
 	labels := a.shortcutsFor(i)
 	_, custom := a.keymap().custom[a.keymap().commands[i].name]
 	room := c.x + c.w - keys
@@ -392,7 +403,8 @@ func (a *app) shortcutRow(i int, c settingsColumn) {
 	if label == "" {
 		width = a.keyWidth(noShortcut)
 	}
-	over := a.control(id, box{c.x, c.y, keys + width - c.x, shortcutRow})
+	keys = c.x + c.w - width
+	over := a.control(id, box{c.x, c.y, c.w, shortcutRow})
 	if !visible {
 		return // still reachable with Tab
 	}

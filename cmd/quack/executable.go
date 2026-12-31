@@ -108,7 +108,7 @@ func (r toolRequest) authorized() (string, error) {
 		return "", extbridge.Errorf(extbridge.NotFound, err.Error())
 	}
 	if loc != r.approved {
-		return "", extbridge.Errorf(extbridge.PermissionDenied, "Review "+r.name+" in Project tools")
+		return "", extbridge.Errorf(extbridge.PermissionDenied, "Review "+r.name+" in Preferences → Git & tools")
 	}
 	return loc.Path, nil
 }

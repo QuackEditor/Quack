@@ -600,20 +600,21 @@ def test(driver, exe, root, rec, log):
                     d.click(w-70, 21)  # settings gear to the left of the duck
                 else:
                     d.key("ctrl+comma")
-                # Enumerating system fonts may take several seconds on a cold VM.
-                wait_for(lambda: changed(editor, rec.frame(d), code, 5000),
-                         "settings did not appear")
-                screen(d, "12-settings")
-                d.click(w//2 - min(w-48,810)//8, 460)
+                d.settings_window(True)
+                screen(d, "12-settings", expect=lambda f: changed(editor, f, code, 5000),
+                       retry=True, reason="settings did not appear")
+                d.type("monokai")
+                screen(d, "12-filtered")
+                d.key("Return")  # focus the matching theme
+                d.key("Return")  # apply it
                 settings = root / "config/quack/settings.json"
                 wait_for(lambda: settings.is_file() and
                          json.loads(settings.read_text())["Theme"] == "Monokai",
                          "theme was not persisted")
                 screen(d, "12-selected")
-                if mac:
-                    d.click(w-70, 21)
-                else:
-                    d.key("ctrl+comma")
+                d.key("ctrl+comma")
+                d.settings_window(False)
+                require((d.w,d.h) == (w,h), "settings resized the editor")
                 theme = screen(d, "13-monokai", reason="theme did not render", retry=mac,
                                expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
                 d.click(left, 58)

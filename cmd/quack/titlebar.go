@@ -55,6 +55,9 @@ func (a *app) titleInset() int {
 }
 
 func (a *app) backBox() box {
+	if a.settingsWindow() {
+		return box{x: a.titleInset() + 10}
+	}
 	w := 155
 	if a.settings.tabs.narrow {
 		w = 46
@@ -295,7 +298,7 @@ func (b barLayout) hit(x, y int) barButton {
 
 func (a *app) drawButtons() {
 	topBar := a.barHeight()
-	if a.welcome == nil {
+	if a.welcome == nil || a.settingsWindow() {
 		a.drawLogo()
 	}
 	hover := noButton
@@ -557,7 +560,7 @@ func (a *app) releaseButton(x, y int) {
 	case maximizeButton:
 		a.win.toggleMaximize()
 	case closeButton:
-		a.quit = true
+		a.closeWindow()
 	case saveButton, saveAllButton:
 		a.saveFiles(id == saveAllButton)
 	}

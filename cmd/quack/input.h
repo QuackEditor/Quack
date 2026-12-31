@@ -24,6 +24,10 @@ static Input pollInput(int timeout, SDL_Window *win, Frame *frame, QuackTouchpad
     SDL_Event e;
     if (!SDL_WaitEventTimeout(&e, timeout)) return r;
     if (e.type == SDL_EVENT_USER + 1) return (Input){.kind = -1};
+    // A settings dialog shares the event queue with its parent. In particular
+    // the parent's focus loss and button release don't belong to the dialog.
+    SDL_Window *source = SDL_GetWindowFromEvent(&e);
+    if (source && source != win && e.type != SDL_EVENT_DROP_FILE) return (Input){.kind = -1};
     r.kind = e.type;
     r.mod = SDL_GetModState();
     if (e.type >= SDL_EVENT_WINDOW_FIRST && e.type <= SDL_EVENT_WINDOW_LAST) {

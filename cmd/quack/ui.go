@@ -34,7 +34,12 @@ func (a *app) layoutSidebars() {
 	a.reserveWebSide()
 }
 
-func (a *app) windowWidth() int { return a.w + a.web.width }
+func (a *app) windowWidth() int {
+	if a.settingsWindow() {
+		return a.w
+	}
+	return a.w + a.web.width
+}
 
 // Follow the window at the chosen share. Limits only affect the width on
 // screen, so a small window doesn't change the share for a larger one.
@@ -745,7 +750,7 @@ func (a *app) replayFrame() {
 }
 
 func (a *app) drawScene() {
-	if a.zen && (!a.canZen() || a.leftPanelFocused() || a.focus == "terminal") {
+	if a.zen && !a.settingsWindow() && (!a.canZen() || a.leftPanelFocused() || a.focus == "terminal") {
 		a.zen = false
 	}
 	chrome, held := a.heldChrome(), a.heldEditor()
@@ -758,15 +763,17 @@ func (a *app) drawScene() {
 	if a.scale != a.win.pixelScale {
 		a.fonts()
 	}
-	a.layoutSidebars()
-	// The dock now has its final grid. Start visible shells while the
-	// editor builds its draw list. Background tabs wait for the usual tick.
-	if a.termVisible() && a.term.restoring && a.term.resumeThrough == 0 && a.settings == nil && !a.terminalPlacementPending() {
-		a.openSavedTerminals(true)
+	if !a.settingsWindow() {
+		a.layoutSidebars()
+		// The dock now has its final grid. Start visible shells while the
+		// editor builds its draw list. Background tabs wait for the usual tick.
+		if a.termVisible() && a.term.restoring && a.term.resumeThrough == 0 && a.settings == nil && !a.terminalPlacementPending() {
+			a.openSavedTerminals(true)
+		}
+		a.layoutWeb()
+		a.bindEditor()
+		a.syncFind()
 	}
-	a.layoutWeb()
-	a.bindEditor()
-	a.syncFind()
 	a.full()
 	if a.welcome == nil || a.win.pondProgram == 0 {
 		a.fill(0, 0, a.w, a.h, a.bg)
@@ -811,6 +818,21 @@ func (a *app) drawScene() {
 }
 
 func (a *app) render() {
+	// Commit changes to the editor behind Settings, keeping hover previews
+	// local to the dialog. Its controls are painted last for caret replay.
+	if s := a.settings; s != nil && s.refreshParent && !a.popupOpen() && s.previewHover == 0 {
+		s.refreshParent = false
+		a.win.drawParent(func() {
+			x, y := a.mx, a.my
+			a.mx, a.my = -1, -1
+			a.settings = nil
+			a.drawScene()
+			a.flush(true)
+			a.win.present()
+			a.settings = s
+			a.mx, a.my = x, y
+		})
+	}
 	a.drawScene()
 	a.flush(true)
 	if !a.hasCaret {

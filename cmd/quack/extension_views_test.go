@@ -521,7 +521,7 @@ func TestExtensionSettings(t *testing.T) {
 	}
 	draw := func() {
 		a.settings.controls = nil
-		a.extensionSettings(settingsColumn{x: 100, y: 100, w: 760, columns: 2})
+		a.extensionSettings(settingsColumn{x: 100, y: 100, w: 760})
 	}
 	draw()
 	press := func(id setting) {
@@ -536,6 +536,7 @@ func TestExtensionSettings(t *testing.T) {
 			a.settingsMouse(event{kind: kind, button: 1, x: b.x + 5, y: b.y + 5, clicks: 1})
 		}
 	}
+	press(firstInstalled + expandControl)
 	press(firstInstalled + permissionsControl)
 	if a.settings == nil || a.picker == nil || !slices.ContainsFunc(a.picker.menu, func(m menuAction) bool { return m.label == a.extensions.installed[0].Permissions.Describe()[0] }) {
 		t.Fatal("the permissions are not shown")
@@ -562,6 +563,7 @@ func TestExtensionSettings(t *testing.T) {
 	if a.Extensions["test.ext"] != "" {
 		t.Fatal("still allowed")
 	}
+	press(firstInstalled + extensionControls + expandControl)
 	press(firstInstalled + extensionControls + removeControl)
 	waitExtensions(t, a, "the removal", func() bool { return a.extensions.scanning == nil })
 	if len(a.extensions.installed) != 1 || a.settings == nil {
@@ -642,8 +644,8 @@ func TestExtensionFolderPicker(t *testing.T) {
 		t.Helper()
 		calls = 0
 		pickExtensionFolder = func(*app, context.Context) (string, error) { calls++; return name, err }
-		a.changeExtensionSetting(loadFolderSetting)
-		a.changeExtensionSetting(loadFolderSetting) // a second click opens no other one
+		a.chooseExtensionFolder()
+		a.chooseExtensionFolder() // a second click opens no other one
 		waitExtensions(t, a, "the picker", func() bool { return a.extensions.chosen == nil && a.extensions.scanning == nil })
 		if calls != 1 || a.settings == nil {
 			t.Fatal(calls, "left Settings")
@@ -687,10 +689,11 @@ func TestExtensionTextWraps(t *testing.T) {
 	a.strong = a.small
 	a.markdownFonts = &markdownFonts{body: a.small, meta: a.small, strong: a.strong, section: a.strong}
 	v := a.extensions.installed[0]
+	a.settings = &settingsPage{group: extensionsSettings, discovery: discoveryPage{expanded: v.ID}}
 	v.Description = strings.Repeat("Many words about this extension. ", 40) + strings.Repeat("x", 300) + " end"
 	v.source.URL = "https://example.com/x.git"
 	for _, w := range []int{800, 640, 500, 300} {
-		c := settingsColumn{w: w, columns: 1}
+		c := settingsColumn{w: w}
 		row := a.extensionRow(v, c)
 		all := strings.ReplaceAll(strings.Join(row.notes, ""), " ", "")
 		if !strings.Contains(all, strings.ReplaceAll(v.Description, " ", "")) || strings.Contains(all, "…") {
@@ -705,12 +708,12 @@ func TestExtensionTextWraps(t *testing.T) {
 			t.Fatal(w, "the version is not beside a short name")
 		}
 		// The page has room for every line.
-		if h := a.extensionsHeight(c); h < c.extensionsTop()+row.top+(len(row.name)+len(row.notes))*row.step+toggleH {
+		if h := a.extensionsHeight(c); h < a.extensionsTop()+row.top+(len(row.name)+len(row.notes))*row.step+40 {
 			t.Fatal(w, "the page is too short", h)
 		}
 	}
 	v.Name = strings.Repeat("W", 60)
-	c := settingsColumn{w: 300, columns: 1}
+	c := settingsColumn{w: 300}
 	for ; a.extensionRow(v, c).about != ""; v.Name += "W" {
 	}
 	if row := a.extensionRow(v, c); !strings.HasPrefix(row.notes[0], "v1.0.0") {

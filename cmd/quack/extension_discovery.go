@@ -15,13 +15,14 @@ const (
 )
 
 type discoveryPage struct {
-	detail  string
-	copied  string
-	back    position
-	lines   markup.Document
-	zoom    setting // expanded gallery thumbnail
-	loading <-chan markup.Document
-	readme  *markdownLayout
+	expanded string
+	detail   string
+	copied   string
+	back     position
+	lines    markup.Document
+	zoom     setting // expanded gallery thumbnail
+	loading  <-chan markup.Document
+	readme   *markdownLayout
 }
 
 func (s *settingsPage) browsing() bool {
@@ -38,7 +39,7 @@ func (a *app) showListing(id string) {
 	}
 	s.focus = 0
 	s.controls = nil
-	s.discovery = discoveryPage{detail: id, back: s.discovery.back}
+	s.discovery = discoveryPage{detail: id, expanded: s.discovery.expanded, back: s.discovery.back}
 	a.paint = true
 }
 
@@ -104,7 +105,7 @@ func (row extensionMatch) focus(a *app) setting {
 	if a.extensions.catalog.byID[v.ID].sameRepo(v) {
 		return id + detailsControl
 	}
-	return id + permissionsControl
+	return id + expandControl
 }
 
 func (a *app) matchingListings() []extensionMatch {
@@ -150,14 +151,9 @@ func (a *app) matchingListings() []extensionMatch {
 func (a *app) extensionToolbar(c settingsColumn, count int) {
 	s := a.settings
 	k := &s.keys
-	w := min(134, (c.w-c.gap()-24)/2)
-	y := c.y + c.extensionsTop() - extensionsTop
-	install := box{c.x + c.w - w - 24, y, w + 24, 38}
-	load := box{install.x - c.gap() - w, y, w, 38}
-	field := box{c.x, c.y, c.w, 38}
-	if y == c.y {
-		field.w = load.x - c.x - c.gap()
-	}
+	h := a.filterHeight()
+	install := box{c.x + c.w - 134, c.y, 134, h}
+	field := box{c.x, c.y, c.w - 134 - c.gap(), h}
 	k.filterTop = s.top() - 8
 	k.filterBox = box{field.x + 36, field.y + 3, field.w - 84, field.h - 6}
 	a.control(extensionFilter, field)
@@ -167,11 +163,10 @@ func (a *app) extensionToolbar(c settingsColumn, count int) {
 		edge = a.blue
 	}
 	a.well(field, actionRadius, edge, focused)
-	a.icon(iconSearch, field.x+19, field.y+19, a.dim)
+	a.icon(iconSearch, field.x+19, field.y+h/2, a.dim)
 	a.inputBox(&k.filter, k.filterBox, "Search extensions", focused)
-	a.noteRight(field.x+field.w-14, field.y+23, strconv.Itoa(count), a.dim)
-	a.extensionActionButton(load, loadFolderSetting, iconFolderOpen, "Load folder", plainAction)
-	a.extensionActionButton(install, installSetting, iconBranch, "Install from Git", plainAction)
+	a.noteRight(field.x+field.w-14, field.y+h/2+4, strconv.Itoa(count), a.dim)
+	a.extensionActionButton(install, installMenuSetting, iconPlus, "Install…", plainAction)
 }
 
 // Measurement and painting walk the same ordered rows. Search and scroll
@@ -183,7 +178,7 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 	if paint {
 		a.extensionToolbar(c, len(rows))
 	}
-	c.y += c.extensionsTop()
+	c.y += a.extensionsTop()
 	note := ""
 	switch {
 	case a.remote != nil:
@@ -226,7 +221,12 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 				title := [...]string{"Updates", "Installed", "Available"}[row.group]
 				a.prepareMarkdownFonts()
 				left := a.label(&a.markdownFonts.section, c.x, c.y+a.extensionPx(21), title, a.fg) + 12
-				if left < c.x+c.w {
+				if row.group != notInstalled && a.session != nil && a.root != "" && a.remote == nil {
+					end := a.noteRight(c.x+c.w-14, c.y+a.extensionPx(20), "Allow in this project", a.dim)
+					if left < end-12 {
+						a.topLine(left, c.y+a.extensionPx(14), end-left-12, a.border)
+					}
+				} else if left < c.x+c.w {
 					a.topLine(left, c.y+a.extensionPx(14), c.x+c.w-left, a.border)
 				}
 			}
@@ -236,6 +236,14 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 			c.y += a.listingCard(c, x.catalog.entries[row.index], row.focus(a), paint) + 12
 		} else {
 			v := x.installed[row.index]
+			if a.settings == nil || a.settings.discovery.expanded != v.ID {
+				h := max(66, a.extensionPx(46)+19)
+				if paint {
+					a.installedSummary(c, row.index, v, h, row.group == availableUpdate)
+				}
+				c.y += h
+				continue
+			}
 			t := a.extensionRow(v, c)
 			if paint {
 				a.installedRow(c, row.index, v, t, row.group == availableUpdate)

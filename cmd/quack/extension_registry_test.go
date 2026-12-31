@@ -243,8 +243,12 @@ func TestRegistryToolbar(t *testing.T) {
 			}
 			got = append(got, c.id)
 		}
-		if !slices.Equal(got, []setting{extensionFilter, loadFolderSetting, installSetting}) {
+		if !slices.Equal(got, []setting{extensionFilter, installMenuSetting}) {
 			t.Fatal(got)
+		}
+		a.changeExtensionSetting(installMenuSetting)
+		if a.picker == nil || len(a.picker.menu) != 2 || a.picker.menu[0].label != "Load folder" || a.picker.menu[1].label != "Install from Git" {
+			t.Fatal("missing installation actions")
 		}
 	}
 }
@@ -454,11 +458,26 @@ func TestRegistryCardTargets(t *testing.T) {
 			if group == availableUpdate {
 				want = "v0.9.0 · v1.0.0 available"
 			}
-			if row := a.extensionRow(v, settingsColumn{w: 800, columns: 1}); row.about != want {
+			if row := a.extensionRow(v, settingsColumn{w: 800}); row.about != want {
 				t.Fatalf("card version = %q, want %q", row.about, want)
 			}
 		}
 		a.settingsView()
+		if group != notInstalled {
+			for _, c := range a.settings.controls {
+				if c.id == cardID && c.h >= 120 {
+					t.Fatal("expected compact row", c)
+				}
+				if c.id == firstInstalled+expandControl {
+					a.clickAt(c.x+12, c.y+12)
+					break
+				}
+			}
+			if a.settings.discovery.expanded != e.ID {
+				t.Fatal("could not expand", group)
+			}
+			a.settingsView()
+		}
 		var card box
 		found := false
 		for _, c := range a.settings.controls {

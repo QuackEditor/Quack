@@ -194,8 +194,10 @@ func (a *app) drawGroupTabs(g *editorGroup, b box) {
 	}
 	hover := g.hit(a, a.mx, a.my)
 	for _, hit := range g.hits {
+		front := g.tabs[hit.idx] == g.selected
 		a.drawFileTab(hit, tabLook{
-			selected: g == a.groups.focus && g.tabs[hit.idx] == g.selected,
+			selected: front && g == a.groups.focus,
+			inactive: front && g != a.groups.focus,
 			hover:    hit.idx == hover && !a.popupOpen() && a.groups.drag == nil,
 		})
 	}

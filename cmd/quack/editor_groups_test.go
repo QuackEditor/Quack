@@ -86,12 +86,13 @@ func TestEditorGroupTabFocus(t *testing.T) {
 		}
 		focused := g == a.groups.focus
 		for _, hit := range g.hits {
-			want := tabLook{selected: focused && g.tabs[hit.idx] == g.selected}
+			front := g.tabs[hit.idx] == g.selected
+			want := tabLook{selected: focused && front, inactive: !focused && front}
 			if got := g.titles[hit.idx].look; got != want {
 				t.Fatalf("tab %d in focused=%v group: got %+v, want %+v", hit.idx, focused, got, want)
 			}
 		}
-		var marked, tinted bool
+		var marked, tinted, neutral, joined bool
 		for _, q := range a.list {
 			if q.color == a.blue && int(q.h) == a.px(2) {
 				marked = true
@@ -99,6 +100,15 @@ func TestEditorGroupTabFocus(t *testing.T) {
 			if q.color == a.blue.opacity(45) {
 				tinted = true
 			}
+			if q.color == a.fg.opacity(28) {
+				neutral = true
+			}
+			if q.color == a.bg && int(q.y+q.h) == a.drawY(b.y+b.h) {
+				joined = true
+			}
+		}
+		if !joined || neutral == focused {
+			t.Fatalf("tab meets editor=%v, neutral gradient=%v, group focused=%v", joined, neutral, focused)
 		}
 		if marked != focused || tinted != focused {
 			t.Fatalf("tab marker=%v, gradient=%v, group focused=%v", marked, tinted, focused)

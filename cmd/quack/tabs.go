@@ -34,6 +34,7 @@ func (t tabArea) closeBox() box {
 
 type tabLook struct {
 	selected, hover bool
+	inactive        bool // Front tab of an unfocused editor group.
 }
 
 type tabTitle struct {
@@ -474,12 +475,16 @@ func (profile tabProfile) masks(dpi scale, bar int) *image.Alpha {
 	return img
 }
 
-// Draw an empty tab and return the color for its label. The selected tab runs
-// into the page below, so it takes that color.
+// Both front tab styles run into the page below, so they take its color.
 func (p *painter) tabFace(profile tabProfile, b box, page ink, look tabLook) ink {
 	base, tint, text := p.pane, p.fg.opacity(19), p.dim
 	if look.selected {
 		base, tint, text = page, p.blue.opacity(45), p.fg
+	} else if look.inactive {
+		base, tint = page, p.fg.opacity(28)
+		if look.hover {
+			tint, text = p.fg.opacity(35), p.fg
+		}
 	} else if look.hover {
 		base, tint, text = p.hover, p.fg.opacity(23), p.fg
 	}
@@ -520,7 +525,7 @@ func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, look tabLo
 		p.emit(d.x+d.w-right, d.y, right, h, m.x+m.w-right, v, c)
 	}
 	height := d.h
-	if !look.selected {
+	if !look.selected && !look.inactive {
 		height-- // leave the last device pixel for the divider
 	}
 	layer(0, height, base)

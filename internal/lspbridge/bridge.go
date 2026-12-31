@@ -64,6 +64,7 @@ type Request struct {
 }
 
 type CompletionItem struct {
+	Kind                      int
 	Label, Detail, InsertText string
 	TextEdit                  *TextEdit
 	AdditionalTextEdits       []TextEdit

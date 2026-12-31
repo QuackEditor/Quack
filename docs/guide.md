@@ -563,7 +563,7 @@ Search for `LSP` in the palette or right-click a symbol for navigation and editi
 | Find References | `Shift+F12` |
 | Rename Symbol | `Ctrl+F2` |
 
-With **Show inline hints** enabled, pause after a word prefix or a dot for suggestions. Use the arrow keys to select a result, Tab to insert it or Esc to dismiss. An extension hint provider takes priority over automatic server completions. If an explicit request returns no matches, Quack tries nearby words. Type `(` or `,` for signature help with the active parameter highlighted.
+With **Show inline hints** enabled, pause after a word prefix or a dot for suggestions. Scroll through suggestions with the mouse wheel or drag the scrollbar. Click a result to insert it, or use the arrow keys and Tab. Press Esc to dismiss the list. An extension hint provider takes priority over automatic server completions. If an explicit request returns no matches, Quack tries nearby words. Type `(` or `,` for signature help with the active parameter highlighted.
 
 For **Quick Fix and Code Actions**, place the cursor on a diagnostic or select code. Pick an action and review the affected files before applying it to drafts. Quack offers text edits inside the project and skips actions that require server commands or file operations.
 

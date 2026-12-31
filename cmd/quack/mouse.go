@@ -504,9 +504,6 @@ func (a *app) mouse(e event) {
 	a.extensions.input = time.Now()
 	a.bindEditor()
 	a.syncFind()
-	if a.assist != nil && a.assistanceMouse(e) {
-		return
-	}
 	a.setSymbolModifier(e)
 	resizing := a.panelResizePress(e)
 	if !resizing && e.kind == evDown && a.focus == "commit" && a.gitView != nil && a.dialog == "" && a.settings == nil && !a.popupOpen() {
@@ -571,6 +568,9 @@ func (a *app) mouse(e event) {
 				e.kind = evMouse
 			}
 		}
+	}
+	if a.assist != nil && a.assistanceMouse(e) {
+		return
 	}
 	if a.treeMenu == nil && a.commitHint != nil && a.commitHintMouse(e) {
 		return

@@ -621,6 +621,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.picker != nil {
 			return a.commandLayout().scrollbar()
 		}
+	case "completionScroll":
+		if a.assist != nil {
+			return a.completionList(a.assist)
+		}
 	case "hoverScroll":
 		if c := a.selectableCard(); c != nil {
 			return a.hoverList(c).withTrack(c.track())
@@ -995,6 +999,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 	var d *document
 	card, merge := a.activeHoverCard(), a.merging()
 	switch {
+	case a.assist != nil && len(a.assist.items) > 0 && a.assist.panel.has(e.x, e.y):
+		s = a.completionList(a.assist)
 	case a.treeMenu != nil && a.treeMenu.dropdown != nil:
 		s = a.treeMenuLayout().scroll
 	case card != nil && (a.commitHint == nil || card.panel.has(e.x, e.y)):

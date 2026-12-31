@@ -140,3 +140,88 @@ func TestSignatureCodeRendering(t *testing.T) {
 		t.Fatal("signature did not wrap in pane", h.panel)
 	}
 }
+
+func TestAssistanceCompletionScroll(t *testing.T) {
+	a := keyApp(t, regularMode, "fmt.")
+	approveTestServers(a)
+	a.focus, a.prefs.EnableLSP = "code", true
+	a.w, a.h, a.Font = 1000, 620, 16
+	a.prefs.SmoothFactor = .25
+	a.prefs.FontLigatures = false
+	prepareStatusPainter(a)
+	a.code = a.small
+	for r, g := range a.code.glyphs {
+		g.dy, g.at.x = -10, 900
+		a.code.glyphs[r] = g
+	}
+	a.doc().set(point(4))
+	a.completeWord()
+	h := a.assist
+	if h == nil {
+		t.Fatal("missing completion")
+	}
+	h.anchor = box{500, 150, 1, 25}
+	for i := 0; i < 36; i++ {
+		h.items = append(h.items, lspbridge.CompletionItem{Kind: 3, Label: "Print", Detail: "func(n int)", InsertText: "Print"})
+	}
+	a.drawAssistance()
+	s := a.completionList(h)
+	track := h.track(s)
+	if track.w == 0 || s.pageRows() != 7 {
+		t.Fatal("missing track", track)
+	}
+	colors := map[ink]bool{}
+	for _, q := range a.list {
+		if q.u == 900 {
+			colors[q.color] = true
+		}
+	}
+	if !colors[a.function] || !colors[a.teal] {
+		t.Fatal("missing function or type color", colors)
+	}
+	x, y := h.panel.x+18, s.top()+s.stride-3
+	e := event{kind: evWheel, x: x, y: y, dy: -.5, continuous: true}
+	a.mouse(e)
+	if s.offset() != 0 || !a.scrolling() || s.destination() != 32 {
+		t.Fatal("wheel did not queue a smooth step", s.destination())
+	}
+	now := a.wheel.input
+	a.animateScroll(now)
+	a.drawAssistance()
+	if s.offset() != 8 || h.selected != 1 {
+		t.Fatal("hover did not follow animated list", s.offset(), h.selected)
+	}
+	a.animateScroll(now.Add(time.Second))
+	top, height := s.thumb()
+	tx := track.x + track.w/2
+	a.mouse(event{kind: evDown, x: tx, y: top + height/2, button: 1})
+	if a.drag != "completionScroll" {
+		t.Fatal("thumb did not capture", a.drag)
+	}
+	a.mouse(event{kind: evMouse, x: x, y: track.y + track.h + 40})
+	a.mouse(event{kind: evUp, x: x, y: track.y + track.h + 40, button: 1})
+	a.animateScroll(a.wheel.input.Add(time.Second))
+	if a.drag != "" || s.offset() != s.limit() || a.doc().row != 0 || a.assist != h {
+		t.Fatal("drag did not reach end", s.offset(), a.drag)
+	}
+	a.mouse(event{kind: evDown, x: tx, y: track.y + 2, button: 1})
+	a.mouse(event{kind: evUp, x: tx, y: track.y + 2, button: 1})
+	a.animateScroll(a.arrow.start.Add(time.Second))
+	if s.offset() != s.limit()-s.stride {
+		t.Fatal("up arrow did not scroll one row", s.offset())
+	}
+	a.drawAssistance()
+	if h.selected != s.index(s.top()) {
+		t.Fatal("hidden keyboard selection after dragging", h.selected)
+	}
+	a.key(event{key: "Up"})
+	a.drawAssistance()
+	if h.selected != s.index(s.top())-1 {
+		t.Fatal("stationary pointer stole keyboard selection", h.selected)
+	}
+	a.mouse(e)
+	a.key(event{key: "Escape"})
+	if a.scrolling() || a.cadence.pos != nil || a.assist != nil {
+		t.Fatal("dismissed list retained motion")
+	}
+}

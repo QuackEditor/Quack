@@ -37,7 +37,7 @@ type lspClient struct {
 }
 
 func (a *app) stopLSP() {
-	a.assist = nil
+	a.dismissAssistance()
 	if a.lsp != nil {
 		a.dismissHover()
 		if a.lsp.semantic != nil {

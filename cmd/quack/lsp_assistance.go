@@ -10,19 +10,42 @@ import (
 // A newer keystroke replaces the pending request. Never cancel an in-flight
 // RPC for typing: it shares the helper process with diagnostics and hover.
 type assistance struct {
-	origin          extensionOrigin
-	method          string
-	manual          bool
-	due             time.Time
-	items           []lspbridge.CompletionItem
-	signature       *lspbridge.SignatureHelp
-	selected, first int
-	anchor, panel   box
+	origin                   extensionOrigin
+	method                   string
+	manual                   bool
+	due                      time.Time
+	items                    []lspbridge.CompletionItem
+	signature                *lspbridge.SignatureHelp
+	selected                 int
+	row                      position
+	mouseSelect, trackScroll bool
+	anchor, panel            box
+}
+
+func (a *app) dismissAssistance() {
+	h := a.assist
+	if h == nil {
+		return
+	}
+	if a.wheel.pos == &h.row {
+		a.wheel = wheelMotion{}
+	}
+	if a.cadence.pos == &h.row {
+		a.stopWheel()
+	}
+	if a.arrow.pos == &h.row {
+		a.arrow = arrowMotion{}
+	}
+	if a.drag == "completionScroll" {
+		a.drag = ""
+	}
+	a.assist = nil
+	a.paint = true
 }
 
 func (a *app) assistTyping(d *document) {
 	previous := a.assist
-	a.assist = nil
+	a.dismissAssistance()
 	if !a.prefs.EnableLSP || !a.prefs.InlineHints || !canComplete(d) || a.focus != "code" || a.prefs.KeyboardMode == vimMode && a.keys.vim.mode != insert {
 		return
 	}
@@ -58,6 +81,7 @@ func (a *app) requestAssistance(method string, manual bool) bool {
 	if !manual {
 		due = due.Add(150 * time.Millisecond)
 	}
+	a.dismissAssistance()
 	a.assist = &assistance{origin: a.extensionOrigin(), method: method, manual: manual, due: due}
 	a.paint = true
 	return true
@@ -81,8 +105,7 @@ func (a *app) pollAssistance(now time.Time) {
 		return
 	}
 	if !a.currentAssist(h) {
-		a.assist = nil
-		a.paint = true
+		a.dismissAssistance()
 		return
 	}
 	if a.assistWork != nil || h.due.IsZero() || now.Before(h.due) {
@@ -124,7 +147,7 @@ func (a *app) finishAssistance(h *assistance, r lspbridge.Reply) {
 		}
 		return
 	}
-	a.assist = nil
+	a.dismissAssistance()
 	if !h.manual {
 		return
 	}
@@ -164,7 +187,7 @@ func (a *app) acceptAssistance(h *assistance) {
 	if !a.currentAssist(h) || len(h.items) == 0 {
 		return
 	}
-	a.assist = nil
+	a.dismissAssistance()
 	d := a.doc()
 	ops, ok := completionChanges(d, h.items[h.selected])
 	if !ok {
@@ -182,8 +205,7 @@ func (a *app) assistanceKey(e event) bool {
 		return false
 	}
 	if e.key == "Escape" {
-		a.assist = nil
-		a.paint = true
+		a.dismissAssistance()
 		return true
 	}
 	if len(h.items) == 0 || h.panel.w == 0 || e.ctrl || e.alt || e.command || e.shift {
@@ -195,7 +217,11 @@ func (a *app) assistanceKey(e event) bool {
 		if e.key == "Up" {
 			step = -1
 		}
+		h.mouseSelect, h.trackScroll = false, false
+		a.stopWheel()
+		a.arrow = arrowMotion{}
 		h.selected = (h.selected + step + len(h.items)) % len(h.items)
+		a.revealRow(a.completionList(h), h.selected, 0)
 		a.paint = true
 	case "Tab", "Return", "Keypad Enter":
 		if e.key != "Tab" && !h.manual && h.selected == 0 {
@@ -208,36 +234,62 @@ func (a *app) assistanceKey(e event) bool {
 	return true
 }
 
+func (a *app) completionList(h *assistance) scrollList {
+	return scrollList{pos: &h.row, stride: a.assistRow(), height: max(0, h.panel.h-10), header: h.panel.y + 5, count: len(h.items), motion: &a.wheel}
+}
+
+func (h *assistance) track(s scrollList) box {
+	if s.limit() == 0 {
+		return box{}
+	}
+	return box{h.panel.x + h.panel.w - scrollW - 2, s.top(), scrollW, s.height}
+}
+
 func (a *app) assistanceMouse(e event) bool {
 	h := a.assist
 	if !a.currentAssist(h) {
 		return false
 	}
 	if h.panel.has(e.x, e.y) && len(h.items) > 0 {
-		if e.kind == evMouse || e.kind == evDown {
-			if a.win != nil {
-				a.win.pointer(cursorArrow)
-			}
-			h.selected = min(len(h.items)-1, h.first+max(0, e.y-h.panel.y-5)/a.assistRow())
-			if e.kind == evDown && e.button == 1 {
-				a.acceptAssistance(h)
-			}
-			a.paint = true
-			return true
+		s := a.completionList(h)
+		track := h.track(s)
+		a.mx, a.my = e.x, e.y
+		if a.win != nil {
+			a.win.pointer(cursorArrow)
 		}
-		if e.kind == evWheel {
-			if e.dy > 0 {
-				h.selected = max(0, h.selected-1)
-			} else {
-				h.selected = min(len(h.items)-1, h.selected+1)
+		a.paint = true
+		h.mouseSelect = e.y >= s.top() && e.y < s.top()+s.height && (track.w == 0 || e.x < track.x)
+		switch e.kind {
+		case evWheel:
+			if s.limit() > 0 {
+				h.trackScroll = true
+				a.scroll(e)
 			}
-			a.paint = true
-			return true
+		case evDown:
+			if e.button == 1 {
+				if track.has(e.x, e.y) {
+					h.trackScroll = true
+					a.stopScroll()
+					a.dragButton = e.button
+					a.startDrag(s, e.y, "completionScroll")
+				} else if h.mouseSelect && e.y >= s.origin() && s.index(e.y) < s.count {
+					h.selected = s.index(e.y)
+					a.acceptAssistance(h)
+				}
+			}
+		case evMouse:
+			if h.mouseSelect {
+				h.selected = min(s.count-1, s.index(e.y))
+			}
 		}
+		return true
+	}
+	if e.kind == evMouse && (h.mouseSelect || h.panel.has(a.mx, a.my)) {
+		h.mouseSelect = false
+		a.paint = true
 	}
 	if e.kind == evDown || e.kind == evWheel {
-		a.assist = nil
-		a.paint = true
+		a.dismissAssistance()
 	}
 	return false
 }
@@ -262,7 +314,7 @@ func (a *app) drawAssistance() {
 		return
 	}
 	left, right := a.editorLeft(), a.editorEdge()
-	width := min(480, right-left-12)
+	width := min(max(480, 60*a.cw), right-left-12)
 	if width < 64 {
 		return
 	}
@@ -272,19 +324,81 @@ func (a *app) drawAssistance() {
 	}
 	h.panel = b
 	a.panel(b, 9)
-	h.first = max(0, min(h.first, h.selected, len(h.items)-n), h.selected-n+1)
-	for i, v := range h.items[h.first : h.first+n] {
-		y := b.y + 5 + i*row
-		if i+h.first == h.selected {
-			a.fill(b.x+5, y, b.w-10, row, a.bg.mix(a.blue, 60))
+	s := a.completionList(h)
+	s.bound()
+	track := h.track(s)
+	if track.w > 0 {
+		a.drawScrollbar(s, track.x+track.w, a.drag == "completionScroll" || track.has(a.mx, a.my))
+	}
+	a.clip = box{b.x + 5, s.top(), b.w - 10 - track.w, s.height}
+	defer a.full()
+	parent := a.shiftY
+	a.shiftY = s.shift(a.scale)
+	defer func() { a.shiftY = parent }()
+	if h.mouseSelect {
+		h.selected = min(s.count-1, s.index(a.my))
+	} else if h.trackScroll {
+		// Keep keyboard acceptance on a visible result when scrolling the track.
+		h.selected = clamp(h.selected, s.index(s.top()), min(s.count-1, s.index(s.top()+s.height-1)))
+	}
+	d := h.origin.doc
+	kind, _ := d.languageFor(a.activeName())
+	state := a.codeSyntax(d, kind, 0)
+	tab := d.indent.size()
+	for i := s.index(s.top()); i < s.count; i++ {
+		y := s.origin() + i*row
+		if y >= s.top()+s.height {
+			break
 		}
-		label := a.fitName(&a.ui, v.Label, b.w-26)
-		x := a.text(b.x+12, y+row/2+5, label, a.fg) + 14
-		if room := b.x + b.w - x - 12; room > 25 {
-			detail := strings.ReplaceAll(v.Detail, "\n", " ")
-			a.note(x, y+row/2+4, a.fitLabel(&a.small, detail, room, ellipsisEnd), a.dim)
+		if i == h.selected {
+			a.fill(a.clip.x, y, a.clip.w, row, a.bg.mix(a.blue, 60))
+		}
+		v := h.items[i]
+		baseline := y + (row-a.lh)/2 + a.codeBaseline(a.Font)
+		x := b.x + 12
+		end := b.x + b.w - track.w - 12
+		x = a.completionText(v.Label, x, end, baseline, tab, state, v.Kind) + 2*a.cw
+		if x+3*a.cw <= end && v.Detail != "" {
+			a.completionText(v.Detail, x, end, baseline, tab, state, 0)
 		}
 	}
+}
+
+// Clip by code cells so a long declaration cannot overlap the track.
+func (a *app) completionText(value string, x, end, baseline, tab int, state syntax, kind int) int {
+	data := []byte(value)
+	cols := (end - x) / a.cw
+	used := 0
+	for i := 0; i < len(data); {
+		if data[i] == '\n' || data[i] == '\r' {
+			data[i] = ' '
+		}
+		n, w, _ := displayUnit(data[i:])
+		if data[i] == '\t' {
+			w = tab
+		}
+		if used+w > cols || used+w == cols && i+n < len(data) {
+			data = append(data[:i], "…"...)
+			used++
+			break
+		}
+		used += w
+		i += n
+	}
+	// A bare identifier lacks the call or declaration context the lexer
+	// would have in the file. Use the server's CompletionItemKind there.
+	if kind != 0 && jsIdent(data) == len(data) {
+		switch kind {
+		case 2, 3, 4: // method, function, constructor
+			a.plainCodeText(data, x, x, baseline, tab, a.function)
+			return x + used*a.cw
+		case 7, 8, 13, 22, 25: // class, interface, enum, struct, type parameter
+			a.plainCodeText(data, x, x, baseline, tab, a.teal)
+			return x + used*a.cw
+		}
+	}
+	a.codeText(data, x, x, baseline, tab, state, true)
+	return x + used*a.cw
 }
 
 // Use the same cell grid, soft breaks and lexer as the document. Mark the

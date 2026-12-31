@@ -596,6 +596,27 @@ func TestWorldWebTabs(t *testing.T) {
 	}
 }
 
+func TestExtensionCrashRestoresWebSide(t *testing.T) {
+	a := webSideApp(t)
+	holdExtensionHost(t)
+	x := &a.extensions
+	x.active = map[string]bool{"test.chat": true}
+	x.restarted = time.Now().Add(-time.Minute)
+	a.extensionsStopped(x.client, "crash after a stable minute")
+	if x.paused || x.client == nil {
+		t.Fatal("should restart automatically")
+	}
+	answerQuack(t, a, x.client, extbridge.Reactivate, nil)
+	answerWebSideReopen(t, a)
+	a.extensionsStopped(x.client, "crashed again")
+	if !x.paused || !a.pendingWebSide() {
+		t.Fatal("lost the sidebar while paused")
+	}
+	a.finishCommands(true) // Restart from the crash dialog
+	answerQuack(t, a, x.client, extbridge.Reactivate, nil)
+	answerWebSideReopen(t, a)
+}
+
 func TestReloadExtensionWebSide(t *testing.T) {
 	a := webSideApp(t)
 	x := &a.extensions

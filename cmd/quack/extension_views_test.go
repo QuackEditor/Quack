@@ -254,12 +254,15 @@ func TestExtensionViewRapidClicks(t *testing.T) {
 func TestExtensionViewWithoutHost(t *testing.T) {
 	a, c := openTestView(t)
 	v := a.extensions.view
+	holdExtensionHost(t)
 	a.extensionsStopped(c, "it broke")
-	if !v.rows[0].bad || a.extensions.crashes["test.ext"] != 1 {
-		t.Fatal(viewLabels(v), a.extensions.crashes)
+	if a.extensions.client == nil || a.extensions.client == c || a.picker != nil {
+		t.Fatal("expected automatic recovery")
 	}
-	c = connectExtension(a)
-	a.key(event{kind: evKey, key: "Return"})
+	c = a.extensions.client
+	if q := answerQuack(t, a, c, extbridge.Reactivate, nil); q.Command != "" {
+		t.Fatal("replayed command")
+	}
 	answerQuack(t, a, c, extbridge.ListItems, testItems)
 	if len(v.rows) != 2 || v.rows[0].bad {
 		t.Fatal(viewLabels(v))

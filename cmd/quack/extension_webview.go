@@ -138,6 +138,9 @@ func (a *app) preloadWebViews() {
 
 func (a *app) reopenFrom(scan *extensionScan) {
 	x := &a.extensions
+	if x.paused {
+		return
+	}
 	// Limit concurrent requests for packaged HTML. Each completion
 	// calls back here to start the next page.
 	for i := 0; i < min(4, len(x.reopen)); {
@@ -147,7 +150,7 @@ func (a *app) reopenFrom(scan *extensionScan) {
 			continue
 		}
 		ext := scan.byID(s.Extension)
-		if ext == nil || !a.extensionAllowed(ext) || a.remote != nil || webHelper() == "" {
+		if ext == nil || x.disabled[s.Extension] || !a.extensionAllowed(ext) || a.remote != nil || webHelper() == "" {
 			a.dropWebView(i)
 			continue
 		}

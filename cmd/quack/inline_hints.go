@@ -99,7 +99,7 @@ func (a *app) pollHints(now time.Time) {
 	}
 	h.due = time.Time{}
 	h.deadline = now.Add(hintTimeout)
-	if x.crashes[h.provider.ID] >= extensionCrashes {
+	if x.paused || x.disabled[h.provider.ID] {
 		a.cancelHints()
 		return
 	}

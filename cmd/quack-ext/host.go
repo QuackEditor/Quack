@@ -33,6 +33,10 @@ func newHost(out io.Writer) *host {
 
 func (h *host) send(m extbridge.Message) error {
 	b, err := extbridge.Encode(m)
+	if err != nil && m.Kind == extbridge.Reply {
+		// Complete the outstanding request even when its result cannot travel.
+		b, err = extbridge.Encode(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Method: m.Method, Error: extbridge.AsError(err)})
+	}
 	if err != nil {
 		return err
 	}
@@ -55,7 +59,7 @@ func (h *host) serve(in io.Reader) error {
 		switch m.Kind {
 		case extbridge.Call:
 			var q extbridge.Run
-			known := m.Method == extbridge.WebMessage || m.Method == extbridge.ProvideHints || m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
+			known := m.Method == extbridge.Reactivate || m.Method == extbridge.WebMessage || m.Method == extbridge.ProvideHints || m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
 			if !known || json.Unmarshal(m.Data, &q) != nil {
 				h.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Error: extbridge.Errorf(extbridge.InvalidArgument, "unknown call "+m.Method)})
 				continue
@@ -159,6 +163,10 @@ func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 		h.mu.Unlock()
 		if !active {
 			x.finish(id, nil, extbridge.Errorf(extbridge.Cancelled, "The request was cancelled"))
+			return
+		}
+		if method == extbridge.Reactivate {
+			x.finish(id, nil, nil)
 			return
 		}
 		x.run(id, method, q, done)

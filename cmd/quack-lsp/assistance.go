@@ -97,15 +97,32 @@ func signatureHelp(raw json.RawMessage) (*lspbridge.SignatureHelp, error) {
 	if sig.ActiveParameter != nil {
 		p = *sig.ActiveParameter
 	}
-	if p >= 0 && p < len(sig.Parameters) {
-		label := sig.Parameters[p].Label
-		if json.Unmarshal(label, &h.Parameter) != nil {
-			var span []int
-			if json.Unmarshal(label, &span) == nil && len(span) == 2 {
-				units := utf16.Encode([]rune(sig.Label))
-				if span[0] >= 0 && span[0] < span[1] && span[1] <= len(units) {
-					h.Parameter = string(utf16.Decode(units[span[0]:span[1]]))
+	if p < 0 || p >= len(sig.Parameters) {
+		return h, nil
+	}
+	// String labels follow declaration order. Offset labels identify the
+	// exact occurrence even when several parameters have the same type.
+	label := sig.Parameters[p].Label
+	if json.Unmarshal(label, &h.Parameter) == nil {
+		at := strings.IndexByte(sig.Label, '(') + 1
+		for _, param := range sig.Parameters[:p] {
+			var name string
+			if json.Unmarshal(param.Label, &name) == nil {
+				if n := strings.Index(sig.Label[at:], name); n >= 0 {
+					at += n + len(name)
 				}
+			}
+		}
+		if n := strings.Index(sig.Label[at:], h.Parameter); n >= 0 {
+			h.ParameterStart = at + n
+		}
+	} else {
+		var span []int
+		if json.Unmarshal(label, &span) == nil && len(span) == 2 {
+			units := utf16.Encode([]rune(sig.Label))
+			if span[0] >= 0 && span[0] < span[1] && span[1] <= len(units) {
+				h.ParameterStart = len(string(utf16.Decode(units[:span[0]])))
+				h.Parameter = string(utf16.Decode(units[span[0]:span[1]]))
 			}
 		}
 	}

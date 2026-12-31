@@ -71,6 +71,7 @@ type CompletionItem struct {
 
 type SignatureHelp struct {
 	Label, Parameter string
+	ParameterStart   int // UTF-8 byte offset within Label
 	Index, Count     int
 }
 

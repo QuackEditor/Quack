@@ -54,3 +54,12 @@ func TestAssistanceProjectEdits(t *testing.T) {
 		t.Fatal(fixes)
 	}
 }
+
+func TestSignatureParameterPosition(t *testing.T) {
+	for _, params := range []string{`[{"label":"int"},{"label":"int"}]`, `[{"label":[2,5]},{"label":[7,10]}]`} {
+		h, err := signatureHelp([]byte(`{"activeParameter":1,"signatures":[{"label":"f(int, int)","parameters":` + params + `}]}`))
+		if err != nil || h == nil || h.Parameter != "int" || h.ParameterStart != 7 {
+			t.Fatal(h, err)
+		}
+	}
+}

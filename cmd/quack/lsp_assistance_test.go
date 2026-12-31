@@ -100,3 +100,43 @@ func TestAssistanceLocalFallback(t *testing.T) {
 		t.Fatal("missing nearby word picker")
 	}
 }
+
+func TestSignatureCodeRendering(t *testing.T) {
+	a := keyApp(t, regularMode, "package main")
+	a.w, a.h = 1000, 620
+	prepareStatusPainter(a)
+	a.code.glyphs = make(map[rune]glyph)
+	for r, g := range a.small.glyphs {
+		g.dy, g.at.x = -10, 900
+		a.code.glyphs[r] = g
+	}
+	a.prefs.FontLigatures = false
+	h := &assistance{origin: a.extensionOrigin(), anchor: box{400, 310, 1, 25}, signature: &lspbridge.SignatureHelp{Label: "Println(n int, ok bool) error", Parameter: "ok bool", ParameterStart: 15, Count: 1}}
+	for _, cw := range []int{8, 13} {
+		a.cw, a.lh, a.Font = cw, 2*cw, float64(cw+5)
+		a.list = nil
+		a.drawSignature(h)
+		if h.panel.w != len(h.signature.Label)*cw+24 || h.panel.h != a.lh+14 {
+			t.Fatal("incorrect code dimensions", h.panel)
+		}
+		colors := map[ink]bool{}
+		marked := false
+		for _, q := range a.list {
+			if q.u == 900 && q.w == 7 && q.h == 12 {
+				colors[q.color] = true
+			}
+			if q.color == a.blue && q.h == 1 && int(q.x) == h.panel.x+12+15*cw && int(q.w) == 7*cw {
+				marked = true
+			}
+		}
+		if len(colors) < 2 || !marked {
+			t.Fatalf("missing syntax or parameter emphasis: %v, %v", colors, marked)
+		}
+	}
+	a.w = a.Width + 230
+	a.list = nil
+	a.drawSignature(h)
+	if h.panel.h <= a.lh+14 || h.panel.x < a.Width || h.panel.x+h.panel.w > a.w {
+		t.Fatal("signature did not wrap in pane", h.panel)
+	}
+}

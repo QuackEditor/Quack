@@ -250,46 +250,28 @@ func (a *app) drawAssistance() {
 		return
 	}
 	a.full()
+	if h.signature != nil {
+		a.drawSignature(h)
+		return
+	}
 	row := a.assistRow()
 	top, bottom := a.editorTop(), a.editorFloor()
 	above, below := h.anchor.y-top, bottom-h.anchor.y-h.anchor.h
-	n := min(7, max(1, len(h.items)), (max(above, below)-10)/row)
+	n := min(7, len(h.items), (max(above, below)-10)/row)
 	if n < 1 {
 		return
 	}
 	left, right := a.editorLeft(), a.editorEdge()
 	width := min(480, right-left-12)
-	if sig := h.signature; sig != nil {
-		width = min(width, a.width(&a.ui, sig.Label+completionCounter(sig.Index, sig.Count))+24)
-	}
 	if width < 64 {
 		return
 	}
 	b := box{max(left+6, min(h.anchor.x-10, right-width-6)), h.anchor.y + h.anchor.h, width, n*row + 10}
-	if below < b.h || h.signature != nil && above >= b.h {
+	if below < b.h {
 		b.y = h.anchor.y - b.h
 	}
 	h.panel = b
 	a.panel(b, 9)
-	if s := h.signature; s != nil {
-		label := s.Label + completionCounter(s.Index, s.Count)
-		y := b.y + 5 + row/2 + 5
-		x := b.x + 11
-		if a.width(&a.ui, label) <= b.w-22 {
-			if before, after, ok := strings.Cut(label, s.Parameter); ok && s.Parameter != "" {
-				baseline := a.drawY(y)
-				pen := a.labelFrom(&a.ui, x, 0, baseline, before, a.fg)
-				pen = a.labelFrom(&a.ui, x, pen, baseline, s.Parameter, a.blue)
-				a.labelFrom(&a.ui, x, pen, baseline, after, a.fg)
-				return
-			}
-		} else if s.Parameter != "" {
-			arg := a.fitName(&a.ui, s.Parameter, (b.w-32)/3)
-			x = a.text(x, y, arg, a.blue) + 14
-		}
-		a.text(x, y, a.fitName(&a.ui, label, b.x+b.w-x-10), a.fg)
-		return
-	}
 	h.first = max(0, min(h.first, h.selected, len(h.items)-n), h.selected-n+1)
 	for i, v := range h.items[h.first : h.first+n] {
 		y := b.y + 5 + i*row
@@ -302,5 +284,72 @@ func (a *app) drawAssistance() {
 			detail := strings.ReplaceAll(v.Detail, "\n", " ")
 			a.note(x, y+row/2+4, a.fitLabel(&a.small, detail, room, ellipsisEnd), a.dim)
 		}
+	}
+}
+
+// Use the same cell grid, soft breaks and lexer as the document. Mark the
+// argument behind the glyphs so its type and default value keep their colors.
+func (a *app) drawSignature(h *assistance) {
+	sig := h.signature
+	left, right := a.editorLeft()+6, a.editorEdge()-6
+	above, below := h.anchor.y-a.editorTop(), a.editorFloor()-h.anchor.y-h.anchor.h
+	const padX, padY = 12, 7
+	d := h.origin.doc
+	rules := wrapRules{cols: min(90, (right-left-2*padX)/a.cw), tab: d.indent.size(), code: true}
+	limit := min(8, (max(above, below)-2*padY)/a.lh)
+	if rules.cols < 2 || limit < 1 {
+		return
+	}
+	text := []byte(sig.Label + completionCounter(sig.Index, sig.Count))
+	for i, c := range text {
+		if c == '\r' || c == '\n' {
+			text[i] = ' '
+		}
+	}
+	start := sig.ParameterStart
+	if start < 0 || start > len(sig.Label) || !strings.HasPrefix(sig.Label[start:], sig.Parameter) {
+		start = strings.Index(sig.Label, sig.Parameter)
+	}
+	end := start + len(sig.Parameter)
+	var rows []int
+	width, active := 0, 0
+	for at := 0; at < len(text); {
+		next := at + rules.cut(text[at:], 0)
+		if at <= start && start < next {
+			active = len(rows)
+		}
+		width = max(width, displayCells(text[at:next], rules.tab))
+		rows = append(rows, at)
+		at = next
+	}
+	if len(rows) == 0 {
+		return
+	}
+	n := min(limit, len(rows))
+	first := min(max(0, active-n/2), len(rows)-n)
+	rows = append(rows, len(text))
+	w := min(width, rules.cols)*a.cw + 2*padX
+	b := box{max(left, min(h.anchor.x-padX, right-w)), h.anchor.y + h.anchor.h, w, n*a.lh + 2*padY}
+	if above >= b.h {
+		b.y = h.anchor.y - b.h
+	}
+	h.panel = b
+	a.panel(b, 9)
+	a.clip = b
+	defer a.full()
+	kind, _ := d.languageFor(a.activeName())
+	state := a.codeSyntax(d, kind, 0)
+	state.advance(text[:rows[first]], true)
+	x := b.x + padX
+	for i := first; i < first+n; i++ {
+		lo, hi := rows[i], rows[i+1]
+		y := b.y + padY + (i-first)*a.lh
+		if from, to := max(lo, start), min(hi, end); start >= 0 && from < to {
+			at := x + displayCells(text[lo:from], rules.tab)*a.cw
+			span := displayCells(text[from:to], rules.tab) * a.cw
+			a.fill(at, y, span, a.lh, a.bg.mix(a.blue, 60))
+			a.bottomLine(at, y+a.lh, span, a.blue)
+		}
+		state = a.codeText(text[lo:hi], x, x, y+a.codeBaseline(a.Font), rules.tab, state, i == 0)
 	}
 }

@@ -23,6 +23,9 @@ func TestExtensionServerProcess(t *testing.T) {
 	r := bufio.NewReader(os.Stdin)
 	s := server{in: os.Stdout}
 	seen := []serverDiagnostic{{Diagnostic: lspbridge.Diagnostic{Message: "runtime " + os.Getenv("JAVA_HOME") + " " + os.Getenv("PATH")}}}
+	if _, present := os.LookupEnv("QUACK_SAMPLE_TOKEN"); !present && os.Getenv("QUACK_SAMPLE_LABEL") == "ok=1" {
+		seen = append(seen, serverDiagnostic{Diagnostic: lspbridge.Diagnostic{Message: "filtered environment"}})
+	}
 	for {
 		m, err := readMessage(r)
 		if err != nil {
@@ -57,6 +60,8 @@ func TestExtensionServer(t *testing.T) {
 	dir, root := t.TempDir(), t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("QUACK_EXTENSION_EXE", os.Args[0])
+	t.Setenv("QUACK_SAMPLE_TOKEN", "fixture")
+	t.Setenv("QUACK_SAMPLE_LABEL", "ok=1")
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	script := "#!/bin/sh\nexec \"$QUACK_EXTENSION_EXE\" -test.run=^TestExtensionServerProcess$\n"
 	for _, name := range []string{"pondls", "pyright-langserver"} {
@@ -109,6 +114,9 @@ func TestExtensionServer(t *testing.T) {
 				}
 			}
 		}
+		if len(events) > 0 && !strings.Contains(problems, "filtered environment") {
+			t.Errorf("%s: server inherited a sample credential or lost the ordinary setting", name)
+		}
 		return events, problems
 	}
 	pond := lspbridge.Server{
@@ -149,6 +157,45 @@ func TestExtensionServer(t *testing.T) {
 	changed.Languages = map[string][]string{"python": {".py"}}
 	if events, problems := ask("a.py", &changed); len(events) != 2 || events[1].Name != "pyright-langserver" || strings.Contains(problems, "depth") || !strings.Contains(problems, "runtime python ") || strings.Contains(problems, "jdk17") {
 		t.Fatal("replaced a built-in server", events)
+	}
+}
+
+func TestLanguageServerRequiresCurrentApproval(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell launcher and symlinks")
+	}
+	dir := t.TempDir()
+	p := project{root: t.TempDir()}
+	defer p.close()
+	for _, name := range []string{"original", "replacement"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(dir, "server")
+	if err := os.Symlink("original", link); err != nil {
+		t.Fatal(err)
+	}
+	lookup := toolpath.Lookup{Override: link}
+	approved, err := lookup.Resolve(p.root, "gopls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("replacement", link); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.go", "a.pond"} {
+		q := lspbridge.Request{Action: lspbridge.Diagnostics, Name: name, Lookup: lookup, Approved: approved}
+		if name == "a.pond" {
+			q.Server = &lspbridge.Server{Group: "test.pond/ls", Command: []string{"pondls"}, Languages: map[string][]string{"pond": {".pond"}}}
+		}
+		_, err := p.query(t.Context(), q)
+		if err == nil || !strings.Contains(err.Error(), "Executable changed") || p.active != nil || p.status.PID != 0 {
+			t.Fatalf("%s: expected a new executable review, got %v, status %+v", name, err, p.status)
+		}
 	}
 }
 

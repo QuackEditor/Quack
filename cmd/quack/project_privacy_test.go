@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,7 +9,44 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
+
+func TestSessionExcludesTerminalAndOutputContents(t *testing.T) {
+	a := extensionApp(t)
+	x := a.extensions.installed[0]
+	a.session.capture = a.captureWorld
+	a.TerminalClipboard = true
+	channel := a.logs.channel(x, "Build")
+	channel.add(parseOutput("private-log-line", nil))
+	a.logs.visible = true
+	pane := &termPane{
+		id: 7, cols: 80, rows: 24,
+		start: tb.Request{Dir: "/remote/work", SSH: []string{"private-ssh-argument"}, Text: "private-command"},
+		frame: tb.Frame{Title: "private-window-title", Clipboard: "private-clipboard", Reconnect: "private-frame-socket"},
+		lines: [][]tb.Run{{{Text: "private-shell-output"}}},
+	}
+	section := &termSection{active: pane, tabs: []*termPane{pane}}
+	a.term = &terminalPanel{reconnect: "private-live-socket", current: section, sections: []*termSection{section}}
+	must(t, a.persist())
+	data, err := os.ReadFile(a.state)
+	must(t, err)
+	if bytes.Contains(data, []byte("private-")) {
+		t.Fatal("saved transient terminal or program data in the session")
+	}
+	var saved session
+	must(t, json.Unmarshal(data, &saved))
+	if saved.OutputPanel == nil || saved.OutputPanel.Extension != x.ID || saved.OutputPanel.Channel != "Build" {
+		t.Fatal("lost the selected output channel")
+	}
+	if !saved.TerminalClipboard || saved.World == nil || saved.World.Terminals == nil || len(saved.World.Terminals.Sections) != 1 {
+		t.Fatal("lost terminal preference or layout")
+	}
+	tabs := saved.World.Terminals.Sections[0].Tabs
+	if len(tabs) != 1 || tabs[0].ID != 7 || tabs[0].Local || string(tabs[0].Dir) != "/remote/work" {
+		t.Fatal("lost the remote tab or working directory")
+	}
+}
 
 func TestRestrictedProjectLaunch(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

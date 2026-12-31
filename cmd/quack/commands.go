@@ -117,6 +117,9 @@ const (
 	lspImplementation
 	lspReferences
 	lspRename
+	lspSignature
+	lspActions
+	lspSymbols
 	toggleSemantic
 	toggleGitView
 	toggleLineBlame
@@ -426,10 +429,10 @@ func (c command) available(d *document) bool {
 }
 
 func (a *app) commandKey(e event) bool {
-	if a.prefs.EnableLSP && a.focus == "code" && (e.key == "F12" || e.key == "F2" && e.ctrl) && a.lspAvailable() {
+	if a.prefs.EnableLSP && a.focus == "code" && (e.ctrl || e.key == "F12") {
 		for _, action := range symbolActions {
 			k := action.event()
-			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift {
+			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift && a.lspAvailable() {
 				a.askLSP(action.id)
 				return true
 			}
@@ -592,7 +595,7 @@ func (a *app) runCommand(c command) {
 			a.message("LSP disabled")
 		}
 		a.applyPreferences(p)
-	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename:
+	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols:
 		a.askLSP(c.id)
 	case existingKey:
 		a.shortcutAction(c.event())

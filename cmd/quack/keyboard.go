@@ -87,6 +87,9 @@ func (a *app) key(e event) {
 	a.bindEditor()
 	a.syncFind()
 	a.wrapWork = nil
+	if a.assist != nil && a.assistanceKey(e) {
+		return
+	}
 	if e.key == "Escape" {
 		a.cancelHints()
 	}

@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 // Keep the original prefix and ranking while Tab replaces just the suffix
@@ -103,6 +105,7 @@ func canComplete(d *document) bool {
 
 func (a *app) requestCompletions(d *document, manual bool) {
 	a.requestHints(d, manual)
+	a.assistTyping(d)
 	if a.prefs.InlineHints && canComplete(d) {
 		a.completion = newWordCompletion(d)
 	}
@@ -215,6 +218,13 @@ func (a *app) completeWord() {
 		a.message("Place one cursor after a word prefix")
 		return
 	}
+	if a.requestAssistance(lspbridge.Completion, true) {
+		return
+	}
+	a.completeLocalWord()
+}
+func (a *app) completeLocalWord() {
+	d := a.doc()
 	c := a.wordChoices(d)
 	if c == nil {
 		if !a.requestHints(d, true) {

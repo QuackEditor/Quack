@@ -35,6 +35,8 @@ type app struct {
 	lastComparison compareSpec
 	quickCompare   bool
 	macros         macroState
+	assist         *assistance
+	assistWork     <-chan func()
 	completion     *wordCompletion
 	wordLookup     <-chan func()
 	options        matchOptions
@@ -1193,6 +1195,9 @@ func (a *app) tick() {
 		a.pollWeb()
 		a.web.advanceIndicators(time.Now())
 	}
+	if a.assist != nil || a.assistWork != nil {
+		a.pollAssistance(time.Now())
+	}
 	if a.completion != nil || a.wordLookup != nil {
 		a.pollWordHint()
 	}
@@ -1337,6 +1342,9 @@ func (a *app) animating() bool {
 func (a *app) wait() int {
 	if a.paint || a.web.repaint || a.macros.replay != nil {
 		return 0
+	}
+	if a.assist != nil && !a.assist.due.IsZero() {
+		return 16
 	}
 	if a.wrapWork != nil || a.animating() {
 		return 1

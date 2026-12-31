@@ -91,7 +91,11 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		return r, errors.New("invalid draft or cursor")
 	}
 	switch q.Action {
-	case lspbridge.Diagnostics, lspbridge.Hover, lspbridge.Definition, lspbridge.TypeDefinition, lspbridge.Implementation, lspbridge.References:
+	case lspbridge.Completion, lspbridge.Signature, lspbridge.WorkspaceSymbol, lspbridge.Diagnostics, lspbridge.Hover, lspbridge.Definition, lspbridge.TypeDefinition, lspbridge.Implementation, lspbridge.References:
+	case lspbridge.CodeAction:
+		if q.End < q.Offset || q.End > len(q.Text) || !utf8.ValidString(q.Text[:q.End]) {
+			return r, errors.New("invalid selection")
+		}
 	case lspbridge.Rename:
 		if strings.TrimSpace(q.NewName) == "" {
 			return r, errors.New("empty symbol name")
@@ -187,13 +191,21 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		"textDocument": map[string]string{"uri": uri},
 		"position":     lspbridge.EndPosition(q.Text[:q.Offset]),
 	}
+	method := "textDocument/" + q.Action
 	switch q.Action {
+	case lspbridge.WorkspaceSymbol:
+		method, params = q.Action, map[string]any{"query": q.Query}
+	case lspbridge.CodeAction:
+		start, end := lspbridge.EndPosition(q.Text[:q.Offset]), lspbridge.EndPosition(q.Text[:q.End])
+		delete(params, "position")
+		params["range"] = map[string]position{"start": start, "end": end}
+		params["context"] = map[string]any{"diagnostics": p.active.diagnostics.forActions(uri, start, end)}
 	case lspbridge.References:
 		params["context"] = map[string]bool{"includeDeclaration": true}
 	case lspbridge.Rename:
 		params["newName"] = q.NewName
 	}
-	result, err := p.active.lookup(ctx, "textDocument/"+q.Action, params, starting && language == "rust" && q.Action != lspbridge.Rename)
+	result, err := p.active.lookup(ctx, method, params, starting && language == "rust" && q.Action != lspbridge.Rename)
 	if err != nil {
 		var rpcErr *responseError
 		if errors.As(err, &rpcErr) {
@@ -202,6 +214,14 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		return r, p.failed(err)
 	}
 	switch q.Action {
+	case lspbridge.Completion:
+		r.Completions, err = completionItems(result, q.Query)
+	case lspbridge.Signature:
+		r.Signature, err = signatureHelp(result)
+	case lspbridge.WorkspaceSymbol:
+		r.Symbols, err = workspaceSymbols(p.root, result)
+	case lspbridge.CodeAction:
+		r.Actions, err = p.active.codeActions(p.root, result)
 	case lspbridge.Hover:
 		r.HoverBlocks, err = hover(result, language)
 	case lspbridge.Rename:

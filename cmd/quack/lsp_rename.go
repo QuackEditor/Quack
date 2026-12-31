@@ -19,52 +19,56 @@ type renameFile struct {
 }
 
 func (a *app) reviewRename(s lspSnapshot, edits map[string][]lspbridge.TextEdit) {
+	a.reviewWorkspaceEdits(s, edits, "Rename to "+s.query.NewName, "Rename", "Renamed")
+}
+
+func (a *app) reviewWorkspaceEdits(s lspSnapshot, edits map[string][]lspbridge.TextEdit, title, operation, done string) {
 	if len(edits) == 0 {
-		a.message("No rename edits returned")
+		a.message("No edits returned")
 		return
 	}
 	var files []renameFile
 	total := 0
 	for name, list := range edits {
 		if !a.projectFile(name) {
-			a.message("Rename stopped · file outside project or missing")
+			a.message(operation + " stopped · file outside project or missing")
 			return
 		}
 		info, err := os.Stat(filepath.Join(a.root, name))
 		if err != nil || info.Size() > lspbridge.MaxDocument {
-			a.message("Cannot rename in " + name)
+			a.message(operation + " unavailable in " + name)
 			return
 		}
 		// The server read this file itself, perhaps before another program
 		// changed it. Ignore times in the future, which say nothing.
 		changed := changeTime(filepath.Join(a.root, name), info)
 		if _, draft := s.roots[name]; !draft && !changed.Before(s.asked) && !changed.After(time.Now()) {
-			a.message("Rename stopped · " + name + " changed meanwhile")
+			a.message(operation + " stopped · " + name + " changed meanwhile")
 			return
 		}
 		total += len(list)
 		files = append(files, renameFile{name, info, list})
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].name < files[j].name })
-	items := []string{fmt.Sprintf("Apply to drafts · %d edits in %d files", total, len(files)), "Cancel"}
+	items := []string{"Apply to drafts · " + plural(total, "edit") + " in " + plural(len(files), "file"), "Cancel"}
 	for _, f := range files {
 		items = append(items, fmt.Sprintf("%s · %d", f.name, len(f.edits)))
 	}
 	var review func()
 	review = func() {
-		a.choices("Rename to "+s.query.NewName+" · Review changes", items, func(i int) {
+		a.choices(title+" · Review changes", items, func(i int) {
 			switch i {
 			case 0:
 				if err := a.applyRename(s, files); err != nil {
-					a.notify(iconWarning, "Rename stopped · "+err.Error())
+					a.notify(iconWarning, operation+" stopped · "+err.Error())
 				} else {
-					a.message(fmt.Sprintf("Renamed in %d files · Drafts only", len(files)))
+					a.message(done + " in " + plural(len(files), "file") + " · Drafts only")
 				}
 			case 1:
 				return
 			default:
 				f := files[i-2]
-				rows := []string{"Back to rename"}
+				rows := []string{"Back to " + strings.ToLower(operation)}
 				for _, edit := range f.edits {
 					p := edit.Range.Start
 					rows = append(rows, fmt.Sprintf("%d:%d   →   %s", p.Line+1, p.Character+1, strings.ReplaceAll(edit.NewText, "\n", " ")))
@@ -76,7 +80,7 @@ func (a *app) reviewRename(s lspSnapshot, edits map[string][]lspbridge.TextEdit)
 	review()
 }
 
-func renameChanges(d *document, edits []lspbridge.TextEdit) ([]change, error) {
+func lspChanges(d *document, edits []lspbridge.TextEdit) ([]change, error) {
 	if d.binary() || len(d.conflict) > 0 || d.root.len() > lspbridge.MaxDocument {
 		return nil, errors.New("not an editable UTF-8 draft")
 	}
@@ -90,7 +94,7 @@ func renameChanges(d *document, edits []lspbridge.TextEdit) ([]change, error) {
 		start, ok := lspOffset(d.root, e.Range.Start)
 		end, valid := lspOffset(d.root, e.Range.End)
 		if !ok || !valid || start > end || strings.ContainsRune(e.NewText, 0) {
-			return nil, errors.New("invalid rename range")
+			return nil, errors.New("invalid edit range")
 		}
 		ops = append(ops, change{start, end, e.NewText})
 	}
@@ -161,7 +165,7 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 		if _, included := s.roots[f.name]; a.busy(t) || !sameFile(t.doc.disk, info) || t.dirty() && !included {
 			return fmt.Errorf("%s changed", f.name)
 		}
-		changes[i], err = renameChanges(t.doc, f.edits)
+		changes[i], err = lspChanges(t.doc, f.edits)
 		if err != nil {
 			return fmt.Errorf("%s · %w", f.name, err)
 		}

@@ -78,6 +78,9 @@ func (a *app) commandList(recentOnly bool) {
 	d := a.doc()
 	for _, c := range commands {
 		if a.offers(c) && a.commandAvailable(c) && (c.key != "W" || a.current() != nil) {
+			if c.id == completeWord && a.lspAvailable() {
+				c.name = "LSP: Autocomplete"
+			}
 			if c.id == existingKey && !d.binary() && (c.key == "C" || c.key == "X") {
 				c.name += " Selection or Current Line"
 			}

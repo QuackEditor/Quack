@@ -794,6 +794,10 @@ func (a *app) drawScene() {
 		a.drawSettingsNotice()
 	} else {
 		a.drawChrome(chrome)
+		if a.assist != nil && len(held) == 0 {
+			a.assist.anchor = box{}
+			a.assist.panel = box{}
+		}
 		a.drawEditor(held)
 		a.drawGroupDrop()
 		if !a.zen {
@@ -804,6 +808,7 @@ func (a *app) drawScene() {
 		a.drawButtonHint()
 		if a.lsp != nil {
 			a.drawHover()
+			a.drawAssistance()
 		}
 		a.drawTabGhost()
 		a.clipWindow()

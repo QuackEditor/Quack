@@ -66,6 +66,9 @@ func (s *server) initialize(ctx context.Context) error {
 				"diagnostics":    map[string]bool{"refreshSupport": true},
 			},
 			"textDocument": map[string]any{
+				"completion":         map[string]any{"completionItem": map[string]bool{"snippetSupport": false}},
+				"signatureHelp":      map[string]any{"signatureInformation": map[string]any{"parameterInformation": map[string]bool{"labelOffsetSupport": true}, "activeParameterSupport": true}},
+				"codeAction":         map[string]any{"isPreferredSupport": true, "codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"}}}},
 				"semanticTokens":     tokenCapabilities(),
 				"diagnostic":         struct{}{},
 				"publishDiagnostics": map[string]bool{"versionSupport": true},

@@ -74,6 +74,7 @@ func (a *app) cornerMouse(e event) bool {
 		if c.bottom {
 			a.ProblemsShare = defaultProblemsShare
 		}
+		a.resizeWebTab()
 		a.corner = splitCorner{}
 	case evMouse:
 		if a.drag == "corner" {
@@ -89,6 +90,7 @@ func (a *app) cornerMouse(e event) bool {
 			if c.bottom {
 				a.resizeProblems(height)
 			}
+			a.resizeWebTab()
 		}
 	case evUp:
 		if e.button == 1 {
@@ -723,7 +725,9 @@ func (a *app) mouse(e event) {
 			if a.win != nil {
 				a.win.pointer(cursorWE)
 			}
-			a.paint = true
+			if !a.resizeWebTab() {
+				a.paint = true
+			}
 			return
 		}
 		icon := cursorArrow
@@ -808,6 +812,9 @@ func (a *app) mouse(e event) {
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
 		case "problemSplit":
 			a.resizeProblems(a.contentBottom() - y + a.grab)
+			if a.resizeWebTab() {
+				return
+			}
 		case "mergeSplit":
 			a.resizeMerge(y - a.grab - topBar)
 		case "rebaseRow", "rebaseText":
@@ -881,6 +888,7 @@ func (a *app) mouse(e event) {
 			} else {
 				a.resizeSidebar(full)
 			}
+			a.resizeWebTab()
 		} else {
 			a.drag = "split"
 		}

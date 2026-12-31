@@ -436,6 +436,9 @@ func (a *app) problemsHeight() int {
 	if !a.termVisible() && !a.logs.visible && !a.problems.keepEmpty && (!a.showsProblems() || len(a.session.problems.shown) == 0) {
 		return 0
 	}
+	if a.web.panelHeight > 0 {
+		return a.web.panelHeight
+	}
 	return a.savedPanelHeight()
 }
 
@@ -663,6 +666,7 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	if a.problemsResizeAt(e.x, e.y) {
 		if e.button == 1 && doubleClick {
 			a.ProblemsShare = defaultProblemsShare
+			a.resizeWebTab()
 		} else if e.button == 1 {
 			a.drag, a.grab = "problemSplit", e.y-a.problemsPanel().y
 		}

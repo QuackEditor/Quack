@@ -52,7 +52,7 @@ type webPane struct {
 	texW, texH      int
 	area, pixels    box // logical controls and snapped framebuffer bounds
 	viewport        webViewport
-	resizing        bool // sidebar drag waiting for a matching layout
+	resizing        bool // divider drag waiting for a matching layout
 	opened, focused bool
 	indicator       webIndicator
 }
@@ -63,6 +63,7 @@ type webViews struct {
 	client            *webClient
 	generation, focus int
 	width, requested  int
+	panelHeight       int // visible bottom panel while a tab resize is pending
 	commandRow        position
 	state, detail     string
 
@@ -113,6 +114,7 @@ func (v *webViews) selectTab(p *webPane) {
 		if old.opened && old.area.w > 0 {
 			v.send(old.id, "hide")
 		}
+		old.resizing = false
 		old.indicator = webIndicator{}
 		old.visibility(false)
 		old.area, old.pixels, old.viewport = box{}, box{}, webViewport{}
@@ -389,12 +391,50 @@ func (a *app) webSidePixels(window, width int) box {
 func (a *app) resizeWebSide(width int) {
 	v := &a.web
 	v.requested = max(230, width)
-	p := v.panes[webSide]
+	window := a.windowWidth()
+	a.requestWebResize(v.panes[webSide], a.webSidePixels(window, a.webSideWidth(window)))
+}
+
+func (a *app) webTabArea() box {
+	top := a.barHeight() + webBar
+	return box{a.Width, top, a.w - a.Width, a.editorBottom() - top}
+}
+
+func (a *app) visibleWebTab() *webPane {
+	p := a.web.panes[webTab]
+	if p == nil || p.area.w == 0 || a.settings != nil || a.welcome != nil {
+		return nil
+	}
+	if page := a.page(); page == nil || page.web != p {
+		return nil
+	}
+	return p
+}
+
+// Request both dimensions together on a corner drag. Keep hit testing on
+// the displayed frame until layoutSidebars applies the new shares.
+func (a *app) resizeWebTab() bool {
+	p := a.visibleWebTab()
+	if p == nil {
+		return false
+	}
+	a.web.panelHeight = 0
+	if a.Width > 0 {
+		a.fitSidebar()
+	}
+	a.requestWebResize(p, a.webPixels(a.webTabArea()))
+	if p.resizing {
+		a.Width = p.area.x
+		a.web.panelHeight = a.contentBottom() - p.area.y - p.area.h
+	}
+	return p.resizing
+}
+
+func (a *app) requestWebResize(p *webPane, r box) {
+	v := &a.web
 	if p == nil || p.texture == 0 || !p.opened || v.state != "ready" {
 		return
 	}
-	window := a.windowWidth()
-	r := a.webSidePixels(window, a.webSideWidth(window))
 	size := webSize(r, a.scale)
 	if size.w <= 0 || size.h <= 0 || size.w != r.w || size.h != r.h {
 		p.resizing = false
@@ -406,6 +446,35 @@ func (a *app) resizeWebSide(width int) {
 	p.viewport, p.resizing = size, true
 	p.indicator = webIndicator{}
 	v.send(p.id, fmt.Sprintf("size %d %d %.5f 1", size.w, size.h, size.zoom))
+}
+
+// Invert the snapped edges from the actual texture dimensions, including
+// a clipped last framebuffer column. Drop the hold if the layout changed.
+func (a *app) webResizeEdges(p *webPane, target box) (left, bottom int) {
+	x, y := target.x+target.w-p.texW, target.y+p.texH
+	left, bottom = a.logical(x), a.logical(y)
+	p.resizing = p.texture != 0 && (p.texW != target.w || p.texH != target.h) &&
+		p.viewport == webSize(target, a.scale) && a.px(left) == x && a.px(bottom) == y
+	return
+}
+
+func (a *app) reserveWebTab() {
+	p := a.web.panes[webTab]
+	if p == nil || !p.resizing {
+		return
+	}
+	if a.visibleWebTab() == nil {
+		p.resizing = false
+		return
+	}
+	left, bottom := a.webResizeEdges(p, a.webPixels(a.webTabArea()))
+	height := a.contentBottom() - bottom
+	_, least, most := a.problemsLimits()
+	p.resizing = p.resizing && (left == a.Width || left >= minSidebarWidth && left <= a.maxSidebarWidth()) &&
+		(bottom == a.editorBottom() || a.problemsHeight() > 0 && height >= least && height <= most)
+	if p.resizing {
+		a.Width, a.web.panelHeight = left, height
+	}
 }
 
 // Reserve the right column before laying out the ordinary editor. The window
@@ -422,11 +491,9 @@ func (a *app) reserveWebSide() {
 		v.width = a.webSideWidth(a.w)
 		if p := v.panes[webSide]; p != nil && p.resizing {
 			target := a.webSidePixels(a.w, v.width)
-			// Invert the snapped left edge, including a clipped last column.
-			width := a.w + 1 - a.logical(target.x+target.w-p.texW)
-			p.resizing = p.texture != 0 && p.texW != target.w && p.texH == target.h &&
-				p.viewport == webSize(target, a.scale) && width > 1 && width <= a.w-a.Width &&
-				a.webSidePixels(a.w, width).w == p.texW
+			left, _ := a.webResizeEdges(p, target)
+			width := a.w + 1 - left
+			p.resizing = p.resizing && p.texH == target.h && width > 1 && width <= a.w-a.Width
 			if p.resizing {
 				v.width = width
 			}
@@ -500,7 +567,7 @@ func (a *app) layoutWeb() {
 			if slot == webSide {
 				area = box{a.w + 1, top, v.width - 1, a.contentBottom() - top}
 			} else if page != nil && page.web == p {
-				area = box{a.Width, top, a.w - a.Width, a.editorBottom() - top}
+				area = a.webTabArea()
 			}
 		}
 		pixels := a.webPixels(area)
@@ -510,7 +577,7 @@ func (a *app) layoutWeb() {
 		old := p.viewport
 		p.area, p.pixels = area, pixels
 		p.visibility(area.w > 0)
-		if slot != webSide || area.w == 0 {
+		if area.w == 0 {
 			p.resizing = false
 		}
 		if !p.resizing {

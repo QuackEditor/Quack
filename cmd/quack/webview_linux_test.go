@@ -1277,3 +1277,93 @@ func TestWebViewResizePresentsMatchingWidth(t *testing.T) {
 		t.Fatal("reset did not settle")
 	}
 }
+
+func TestWebViewTabResizePresentsMatchingFrame(t *testing.T) {
+	for _, zoom := range []scale{1.25, 1.5} {
+		a := scrollApp()
+		a.scale, a.w, a.h = zoom, 961, 800
+		a.win = &window{pixelW: a.px(a.w) - 1, pixelH: a.px(a.h)}
+		a.logs.visible = true
+		a.resizeProblems(200)
+		out := make(chan string, 16)
+		a.web.client = &webClient{out: out}
+		a.web.state = "ready"
+		p := &webPane{id: 2, opened: true, extension: &extensionWeb{}}
+		a.current().page = &extensionPage{web: p}
+		layout := func(left, height int) {
+			t.Helper()
+			a.w = 961
+			a.layoutSidebars()
+			a.layoutWeb()
+			if a.Width != left || a.problemsHeight() != height || p.area.x != left || p.area.y+p.area.h != a.contentBottom()-height ||
+				p.texture != 0 && (p.pixels.w != p.texW || p.pixels.h != p.texH || len(out) != 0) {
+				t.Fatalf("zoom %v want left %d height %d, got %d %d, area %+v, pixels %+v texture %dx%d, queued %d", zoom, left, height, a.Width, a.problemsHeight(), p.area, p.pixels, p.texW, p.texH, len(out))
+			}
+		}
+		layout(200, 200)
+		if len(out) != 1 {
+			t.Fatal("missing initial size")
+		}
+		<-out
+		p.texture, p.texW, p.texH = 1, p.viewport.w, p.viewport.h
+		drag := func(x, y, left, height int) webViewport {
+			t.Helper()
+			a.mouse(event{kind: evMouse, x: x, y: y})
+			w, h := a.win.pixelW-a.px(left), a.px(a.contentBottom()-height)-p.pixels.y
+			if len(out) != 1 || <-out != fmt.Sprintf("2 size %d %d %.5f 1", w, h, zoom) || !p.resizing {
+				t.Fatalf("drag %q did not request %dx%d immediately, got %+v", a.drag, w, h, p.viewport)
+			}
+			return p.viewport
+		}
+		frame := func(size webViewport) {
+			t.Helper()
+			if !p.useFrame(size.w, size.h) {
+				t.Fatal("rejected closer frame")
+			}
+			a.paint = false
+			a.scheduleWebFrame(p)
+			if !a.paint {
+				t.Fatal("frame did not schedule layout")
+			}
+			p.texW, p.texH = size.w, size.h
+		}
+		a.mouse(event{kind: evDown, x: 200, y: 250, button: 1})
+		mid := drag(271, 250, 271, 200)
+		layout(200, 200)
+		late := drag(359, 250, 359, 200)
+		frame(mid)
+		layout(271, 200)
+		end := drag(183, 250, 183, 200)
+		if p.useFrame(late.w, late.h) {
+			t.Fatal("accepted late frame after reversal")
+		}
+		a.mouse(event{kind: evUp, button: 1})
+		layout(271, 200)
+		frame(end)
+		layout(183, 200)
+
+		b := a.contentBottom()
+		a.mouse(event{kind: evDown, x: 700, y: b - 201, button: 1})
+		end = drag(700, b-284, 183, 283)
+		layout(183, 200)
+		frame(end)
+		layout(183, 283)
+		a.mouse(event{kind: evUp, button: 1})
+
+		a.mouse(event{kind: evDown, x: 183, y: b - 283, button: 1})
+		end = drag(325, b-215, 325, 215)
+		layout(183, 283)
+		frame(end)
+		layout(325, 215)
+		if p.resizing {
+			t.Fatal("corner did not settle")
+		}
+		drag(292, b-250, 292, 250)
+		a.current().page = nil
+		a.layoutSidebars()
+		a.layoutWeb()
+		if p.resizing || a.Width != 292 || a.problemsHeight() != 250 {
+			t.Fatal("hidden tab held dividers")
+		}
+	}
+}

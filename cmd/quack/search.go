@@ -326,6 +326,14 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			return true
 		}
 	}
+	if remote == nil {
+		cfg, _ := readProjectSettings(root)
+		for _, pattern := range cfg.Exclude {
+			if pattern != "" {
+				o.Globs += ",!" + pattern
+			}
+		}
+	}
 	m := o.compile(query)
 	if m.err != nil {
 		send(result{problem: m.err.Error()})

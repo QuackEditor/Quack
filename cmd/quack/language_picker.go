@@ -61,6 +61,8 @@ func (a *app) setLanguage(t *tab, kind *syntaxKind) {
 		a.Languages[t.Name] = languages[*kind].name
 	}
 	t.doc.languageOverride = kind
+	cfg, _ := readProjectSettings(a.root)
+	a.configureFile(t, cfg)
 	if p := a.revision; p != nil && p.draft == t.doc && p.old != nil {
 		p.old.languageOverride = kind
 	}

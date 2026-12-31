@@ -1017,6 +1017,25 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 
 **Interface font** and **Code font** are separate, each with its own size from 10 to 36 px in steps of 0.5. **Interface size** applies to tab titles, the file tree, search results and every text field. Above 16 px it also enlarges the Git graph and file history, which then hide the commit hashes in a narrow sidebar. Buttons, menus and the status bar use the interface font but stay compact. **Code size** applies to the editor. If you upgrade, the interface keeps the size you had. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `quack/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. If Quack can't read the file, for example after a typo in a hand edit, the next change of a setting keeps it as `settings.json.bad` and writes a new one. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured code size.
 
+### Project settings
+
+Quack reads local `.editorconfig` files from the file's directory up to the project root or the nearest `root = true`. It supports tab or space indentation, tab width, LF and CRLF, UTF-8 with or without a BOM, trailing whitespace and a final newline. Quack does not transcode other character sets. Explicit saves of edited files apply whitespace and line endings after formatting on the save worker for indexed files up to 8 MiB. Staging and background saves skip this cleanup.
+
+For project and language overrides, create `.quack/settings.json`. For example
+
+```json
+{
+  "editor": { "indent_style": "space", "indent_size": 2, "word_wrap": false },
+  "languages": {
+    "Go": { "indent_style": "tab", "indent_size": 4 },
+    "Markdown": { "word_wrap": true, "trim_trailing_whitespace": false, "format_on_save": false }
+  },
+  "exclude": ["vendor/**", "**/dist/**"]
+}
+```
+
+Use the editor's language names. The editor block overrides EditorConfig, language rules override that block, and explicit file indentation and wrapping choices win. Set `format_on_save` to an approved formatter extension ID, or use false to disable it. The exclude list applies to project text searches. Run **Reload Project Settings** after changing these files and **Show Effective File Settings** to inspect values and sources for the current file.
+
 ## Scaling and fonts
 
 Quack uses the desktop's Xft DPI on X11, including GNOME text scaling. It also accounts for the ratio between SDL window units and OpenGL pixels. Glyphs are rasterized at the target resolution. Restart after changing desktop DPI.

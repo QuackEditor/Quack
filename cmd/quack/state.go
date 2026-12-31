@@ -858,6 +858,10 @@ func (s *session) loadTab(t *tab) error {
 			delete(s.Languages, t.Name)
 		}
 	}
+	if s.remote == nil && s.root != "" && !t.Untitled && !t.doc.binary() {
+		cfg, _ := readProjectSettings(s.root)
+		s.configureFile(t, cfg)
+	}
 	if value, ok := s.Indents[t.Name]; ok {
 		if value.Size >= 1 && value.Size <= maxTabSize {
 			t.doc.indent = value

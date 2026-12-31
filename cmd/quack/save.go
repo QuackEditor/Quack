@@ -84,15 +84,38 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 		}
 		item := saveItem{tab: t, err: a.loadTab(t)}
 		if item.err == nil {
+			rules := t.doc.rules
+			if format && !t.doc.binary() && !t.doc.readOnly {
+				switch rules.get("charset") {
+				case "utf-8-bom":
+					t.doc.bom = true
+				case "utf-8":
+					t.doc.bom = false
+				}
+			}
 			item.snapshot = *t.doc
-			if format && len(a.FormatOnSave) > 0 && a.remote == nil {
-				if id := a.FormatOnSave[formatSuffix(t.Name)]; id != "" {
+			if format && a.remote == nil && !t.doc.binary() && !t.doc.readOnly {
+				id := a.FormatOnSave[formatSuffix(t.Name)]
+				switch value := rules.get("format_on_save"); value {
+				case "false":
+					id = ""
+				case "", "true", "unset":
+				default:
+					id = value
+				}
+				if id != "" {
 					if ext := a.extensions.byID(id); ext != nil && a.extensionAllowed(ext) && !t.doc.binary() && !t.doc.readOnly && !a.privateToolPath(t.Name) {
 						item.format = a.newFormatJob(t, ext, false)
 					}
 				}
 			}
 			item.indexing = t.doc.src.ready != nil
+			if format && !item.indexing && !t.doc.readOnly && !t.doc.binary() && rules.cleanup() && t.doc.root.len() <= 8<<20 {
+				if item.format == nil {
+					item.format = &formatJob{name: t.Name, text: t.doc.root, version: t.doc.version, eol: t.doc.eol}
+				}
+				item.format.rules = rules
+			}
 			t.doc.lastType = time.Time{}
 		}
 		requested = true
@@ -172,7 +195,7 @@ func (a *app) finishSave(wait bool) bool {
 				item := &batch.items[i]
 				job := item.format
 				item.format = nil
-				if job == nil || a.restricted() {
+				if job == nil || job.ext != nil && a.restricted() {
 					continue
 				}
 				t := item.tab

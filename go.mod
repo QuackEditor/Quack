@@ -15,7 +15,9 @@ require (
 	browser v0.0.0
 	github.com/UserExistsError/conpty v0.1.4
 	github.com/alecthomas/chroma/v2 v2.27.0
+	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/creack/pty v1.1.24
+	github.com/editorconfig/editorconfig-core-go/v2 v2.7.0
 	github.com/evanw/esbuild v0.28.2
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible
 	github.com/godbus/dbus/v5 v5.2.4
@@ -29,12 +31,13 @@ require (
 )
 
 require (
-	github.com/bmatcuk/doublestar/v4 v4.10.0
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
+	gopkg.in/ini.v1 v1.68.0 // indirect
 )
 
 replace browser => github.com/QuackEditor/ombrine-webview v0.0.0-20261231085343-750749b63f4f

@@ -75,6 +75,14 @@ func (a *app) wrapFor(name string, d *document) bool {
 	if a.comparing() && name == a.wrapPath() {
 		return true
 	}
+	if d != nil {
+		switch d.rules.get("word_wrap") {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	}
 	if a.prefs.WordWrap == wrapAuto {
 		if d != nil {
 			kind, _ := d.languageFor(name)
@@ -90,7 +98,7 @@ func (a *app) bindEditor() {
 		return
 	}
 	a.fitRevision()
-	if a.prefs.WordWrap == wrapOff && len(a.Wraps) == 0 && a.handlers == nil && a.revision == nil {
+	if a.prefs.WordWrap == wrapOff && len(a.Wraps) == 0 && a.handlers == nil && a.revision == nil && (a.doc() == nil || a.doc().rules.get("word_wrap") != "true") {
 		return
 	}
 	d := a.doc()

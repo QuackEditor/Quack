@@ -14,6 +14,7 @@ type editorGroups struct {
 	maximized, single bool
 	resize            *groupNode
 	drag              *groupDrag
+	animating         bool
 	maps              []*editorGroup // representative view for each minimap texture
 }
 
@@ -26,15 +27,14 @@ type groupNode struct {
 }
 
 type editorGroup struct {
-	tabs                       []*tab
-	selected                   *tab
-	area, strip, add, maximize box
-	hits                       []tabArea
-	titles                     []tabTitle
-	atlas                      int
-	mapSlot                    int
-	offset, limit              int
-	reveal                     bool
+	tabs                []*tab
+	selected            *tab
+	area, add, maximize box
+	hits                []tabArea
+	row                 tabStrip
+	atlas               int
+	mapSlot             int
+	reveal              bool
 }
 
 func (n *groupNode) each(f func(*editorGroup)) {
@@ -388,20 +388,22 @@ func (a *app) moveGroupTab(from, to *editorGroup, t *tab, at int) {
 		return
 	}
 	if from == to {
-		if at > i {
-			at--
-		}
 		moveSlot(from.tabs, i, at)
 	} else {
-		if !slices.Contains(to.tabs, t) {
+		if j := slices.Index(to.tabs, t); j < 0 {
 			to.tabs = slices.Insert(to.tabs, at, t)
 			if v := t.parked[from]; v != nil {
 				t.parked[to] = v
 			} else {
 				t.owner = to
 			}
-		} else if t.owner == from {
-			t.useView(to)
+		} else {
+			if at < len(to.tabs) {
+				moveSlot(to.tabs, j, at)
+			}
+			if t.owner == from {
+				t.useView(to)
+			}
 		}
 		delete(t.parked, from)
 		from.remove(t)
@@ -413,6 +415,12 @@ func (a *app) moveGroupTab(from, to *editorGroup, t *tab, at int) {
 	a.groups.focus = to
 	a.pruneGroups()
 	if a.groups == nil {
+		// Collapsing the last split keeps the destination row's order.
+		if len(to.tabs) == len(a.Tabs) {
+			active := a.current()
+			a.Tabs = to.tabs
+			a.Active = slices.Index(a.Tabs, active)
+		}
 		a.activate(slices.Index(a.Tabs, t))
 		a.groupChanged()
 		return

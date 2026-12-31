@@ -1330,7 +1330,8 @@ func (a *app) tick() {
 
 // These animations share the display's frame clock.
 func (a *app) animating() bool {
-	return a.web.fading || a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil
+	return a.web.fading || a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil ||
+		a.session != nil && a.groups != nil && a.groups.animating
 }
 
 func (a *app) wait() int {

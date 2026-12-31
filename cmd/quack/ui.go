@@ -805,6 +805,7 @@ func (a *app) drawScene() {
 		if a.lsp != nil {
 			a.drawHover()
 		}
+		a.drawTabGhost()
 		a.clipWindow()
 		switch a.status.menu {
 		case statusColor:

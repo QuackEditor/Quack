@@ -34,6 +34,7 @@ func (t tabArea) closeBox() box {
 
 type tabLook struct {
 	selected, hover bool
+	ghost           bool
 	inactive        bool // Front tab of an unfocused editor group.
 }
 
@@ -289,12 +290,19 @@ func (a *app) tabBar() {
 	hover, on := a.tabAt(a.mx, a.my)
 	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
 	var active *tabArea
+	detached := a.tabRow.drag != nil && a.tabRow.drag.outside
+	if detached {
+		extent = 0
+	}
 	for i := range a.tabs {
 		b := &a.tabs[i]
 		if b.idx == a.Active && a.fileTabSelected() {
 			active = b
 		} else {
 			a.drawTab(*b, on && hover.idx == b.idx)
+			if detached {
+				extent = max(extent, b.x+b.w-view.x)
+			}
 		}
 	}
 	// The tab a commit's file is closing is the last in the strip.
@@ -302,7 +310,7 @@ func (a *app) tabBar() {
 	a.shiftX = scrollShift{}
 	a.drawClosingGuest()
 	a.shiftX = shift
-	if active != nil {
+	if active != nil && !detached {
 		// The selected tab also covers the commit's tab on its right.
 		a.shiftX = scrollShift{}
 		a.drawOverviewTab()
@@ -338,25 +346,23 @@ func (a *app) tabShift() scrollShift {
 }
 
 func (a *app) drawTab(b tabArea, hover bool) {
-	a.drawFileTab(b, tabLook{selected: b.idx == a.Active && a.fileTabSelected(), hover: hover})
+	a.drawFileTab(&a.tabRow, b, tabLook{selected: b.idx == a.Active && a.fileTabSelected(), hover: hover})
 }
 
-func (a *app) drawFileTab(b tabArea, look tabLook) {
-	tabMid := b.y + b.h/2
+func (a *app) drawFileTab(r *tabStrip, b tabArea, look tabLook) {
 	var title tabTitle
 	if b.idx < 0 {
-		title = *a.tabRow.transition.slots[^b.idx].closing
+		title = *r.transition.slots[^b.idx].closing
 	} else {
-		title = a.tabRow.titles[b.idx]
+		title = r.titles[b.idx]
 	}
-	t := title.owner
 	// Snap the combined translation once. During auto-scroll the dragged
 	// tab moves exactly against the strip and stays fixed under the mouse.
 	if title.shift != 0 {
 		scroll := a.shiftX
 		a.shiftX.logical -= int(math.Round(title.shift))
-		origin := a.tabRow.view.x + title.x
-		distance := a.wheel.distance(&a.tabRow.offset, 1) - title.shift
+		origin := r.view.x + title.x
+		distance := a.wheel.distance(&r.offset, 1) - title.shift
 		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
 		defer func() { a.shiftX = scroll }()
 	}
@@ -364,8 +370,14 @@ func (a *app) drawFileTab(b tabArea, look tabLook) {
 	if b.idx < 0 {
 		look = title.look
 	} else {
-		a.tabRow.titles[b.idx].look = look
+		r.titles[b.idx].look = look
 	}
+	a.paintFileTab(b, title, look)
+}
+
+func (a *app) paintFileTab(b tabArea, title tabTitle, look tabLook) {
+	t := title.owner
+	tabMid := b.y + b.h/2
 	hover := look.hover
 	look.hover = hover || a.treeMenu != nil && a.treeMenu.tab == t
 	text := a.tabFace(a.tabRow.profile, b.box, a.bg, look)
@@ -487,6 +499,9 @@ func (p *painter) tabFace(profile tabProfile, b box, page ink, look tabLook) ink
 		}
 	} else if look.hover {
 		base, tint, text = p.hover, p.fg.opacity(23), p.fg
+	}
+	if look.ghost {
+		base = base.opacity(218)
 	}
 	p.tabShape(profile, b, base, tint, look)
 	return text

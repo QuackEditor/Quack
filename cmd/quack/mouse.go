@@ -1178,7 +1178,7 @@ func (a *app) mouse(e event) {
 					a.keepPreview()
 				}
 				if e.button == 1 && (len(a.Tabs) > 1 || a.doc() != nil) {
-					a.tabRow.drag = &tabDrag{press: x, grab: x - area.x}
+					a.tabRow.drag = &tabDrag{press: x, grab: x - area.x, grabY: y - area.y}
 				}
 			}
 			return

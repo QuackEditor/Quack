@@ -171,7 +171,9 @@ func (a *app) groupTab(i int) int {
 }
 
 type groupDrag struct {
-	from                   *editorGroup
+	from, over             *editorGroup
+	title                  tabTitle
+	grab, grabY            int
 	tab                    *tab
 	x, y                   int
 	moving, close, discard bool
@@ -180,7 +182,7 @@ type groupDrag struct {
 type groupDrop struct {
 	to                  *editorGroup
 	area                box
-	insert              bool
+	row                 bool
 	split, down, before bool
 	at                  int
 }
@@ -201,21 +203,8 @@ func (a *app) groupDrop() groupDrop {
 		drop.at = len(g.tabs)
 		r = g.area
 		if y < r.y+bar {
-			left := g.strip.x
-			for _, h := range g.hits {
-				if x < h.x+h.w/2 && h.idx < drop.at {
-					drop.at = h.idx
-				}
-			}
-			for _, h := range g.hits {
-				if h.idx == drop.at {
-					left = max(left, h.x)
-				} else if h.idx < drop.at {
-					left = max(left, h.x+h.w)
-				}
-			}
-			drop.insert = true
-			drop.area = box{left, r.y + 5, 1, bar - 8}
+			r.h = bar
+			drop.row, drop.area = true, r
 			return drop
 		}
 		r.y += bar
@@ -259,16 +248,10 @@ func (a *app) drawGroupDrop() {
 	}
 	drop := a.groupDrop()
 	b := drop.area
-	if b.w <= 0 {
+	if b.w <= 0 || drop.row {
 		return
 	}
 	a.full()
-	if drop.insert {
-		strip := a.drawRect(drop.to.strip)
-		center := clamp(a.drawX(b.x), strip.x+handlePixels/2, strip.x+strip.w-1-handlePixels/2)
-		a.highlightSidebarHandle(center, b.y, b.y+b.h)
-		return
-	}
 	a.fillBox(b, a.blue.opacity(45))
 	// Keep the full separator highlight inside the target, even at window edges.
 	d := a.drawRect(b)
@@ -310,7 +293,8 @@ func (a *app) cancelGroupDrag() bool {
 	if a.session == nil || a.groups == nil || a.groups.drag == nil && a.groups.resize == nil {
 		return false
 	}
-	a.groups.drag, a.groups.resize = nil, nil
+	a.finishGroupDrag(groupDrop{})
+	a.groups.resize = nil
 	a.paint = true
 	return true
 }
@@ -336,12 +320,13 @@ func (a *app) groupCapture(e event) bool {
 		return true
 	}
 	d := gs.drag
-	if e.kind == evMouse && !d.close && abs(e.x-d.x)+abs(e.y-d.y) >= 5 {
+	if e.kind == evMouse && !d.close && (d.moving || abs(e.x-d.x)+abs(e.y-d.y) >= 4) {
 		d.moving = true
+		a.trackGroupDrag(a.groupDrop())
 	}
 	if e.kind == evUp && e.button == 1 {
 		drop := a.groupDrop()
-		gs.drag = nil
+		a.finishGroupDrag(drop)
 		if d.close {
 			if i := d.from.hit(a, e.x, e.y); i >= 0 && d.from.tabs[i] == d.tab && a.groupCloseAt(d.from, i) {
 				if d.tab.Pinned {
@@ -350,8 +335,6 @@ func (a *app) groupCapture(e event) bool {
 					a.removeTab(slices.Index(a.Tabs, d.tab), d.discard)
 				}
 			}
-		} else if d.moving {
-			a.dropGroupTab(d, drop)
 		}
 	}
 	return true
@@ -442,7 +425,9 @@ func (a *app) groupMouse(e event) bool {
 		if math.Abs(e.dx) > math.Abs(e.dy) {
 			delta = e.dx
 		}
-		g.offset = clamp(g.offset+int(math.Round(delta*a.prefs.wheelDistance(e, a.lh))), 0, g.limit)
+		r := &g.row
+		r.follow = false
+		r.offset = position(clamp(r.offset.pixels(1)+int(math.Round(delta*a.prefs.wheelDistance(e, a.lh))), 0, max(0, r.extent-r.view.w)))
 	case evMouse:
 		if a.win != nil {
 			icon := cursorArrow
@@ -487,7 +472,10 @@ func (a *app) groupMouse(e event) bool {
 				}
 			}
 			if a.grouped() {
-				gs.drag = &groupDrag{from: g, tab: t, x: e.x, y: e.y, close: close, discard: e.ctrl}
+				title := g.row.titles[i]
+				left := g.row.view.x + title.x + int(math.Round(title.shift)) - g.row.offset.pixels(1)
+				gs.drag = &groupDrag{from: g, tab: t, title: title, x: e.x, y: e.y,
+					grab: e.x - left, grabY: e.y - g.area.y - tabTop, close: close, discard: e.ctrl}
 			}
 		}
 	}

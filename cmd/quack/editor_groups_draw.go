@@ -147,69 +147,56 @@ func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 	}
 	g.maximize = box{b.x + b.w - closeWidth, b.y, closeWidth, b.h}
 	space := max(0, b.w-addWidth-closeWidth)
-	if g.strip.w != space {
+	r := &g.row
+	if r.view.w != space {
 		g.reveal = true
 	}
-	g.strip = box{b.x, b.y, space, b.h}
+	r.view = box{b.x, b.y, space, b.h}
+	a.layoutGroupTitles(g)
+	offset := r.offset.pixels(1)
+	a.clip = r.view
+	a.shiftX = a.wheel.shift(&r.offset, 1, a.scale)
 	g.hits = g.hits[:0]
-	r := &a.tabRow
-	if g.atlas != a.atlas {
-		g.titles = nil
-		g.atlas = a.atlas
-	}
-	if len(g.titles) > len(g.tabs) {
-		clear(g.titles[len(g.tabs):])
-	}
-	g.titles = slices.Grow(g.titles[:0], len(g.tabs))[:len(g.tabs)]
-	r.titles = g.titles
-	defer func() { r.titles = nil }()
+	front := g.selected
 	extent := 0
-	for i, t := range g.tabs {
-		title := &r.titles[i]
-		if title.owner != t {
-			*title = tabTitle{}
-		}
-		a.measureTab(title, t, g.strip.w)
-		title.x = max(0, extent-r.profile.overlap)
-		extent = title.x + title.w
-		if t == g.selected && g.reveal {
-			g.offset = clamp(g.offset, extent-g.strip.w, title.x)
-		}
+	if r.drag != nil {
+		front = a.groups.drag.tab
 	}
-	g.reveal = false
-	g.limit = max(0, extent-g.strip.w)
-	g.offset = clamp(g.offset, 0, g.limit)
-	a.clip = g.strip
 	var chosen tabArea
 	for i, title := range r.titles {
-		x := b.x + title.x - g.offset
-		if x >= b.x+g.strip.w || x+title.w <= b.x {
+		if title.owner == front && r.drag != nil && r.drag.outside {
+			continue
+		}
+		slot := title.x + int(math.Round(title.shift))
+		extent = max(extent, slot+title.w)
+		x := b.x + slot - offset
+		if x >= b.x+space || x+title.w <= b.x {
 			continue
 		}
 		area := tabArea{box{x, b.y + tabTop, title.w, b.h - tabTop}, i}
-		if title.owner == g.selected {
+		if title.owner == front {
 			chosen = area
 			continue
 		}
 		g.hits = append(g.hits, area)
 	}
-	// Each group's current tab stays in front. Only the focused group
-	// paints its front tab as selected.
 	if chosen.w > 0 {
 		g.hits = append(g.hits, chosen)
 	}
 	hover := g.hit(a, a.mx, a.my)
+	focused := g == a.groups.focus || r.drag != nil
 	for _, hit := range g.hits {
-		front := g.tabs[hit.idx] == g.selected
-		a.drawFileTab(hit, tabLook{
-			selected: front && g == a.groups.focus,
-			inactive: front && g != a.groups.focus,
+		on := r.titles[hit.idx].owner == front
+		a.drawFileTab(r, hit, tabLook{
+			selected: on && focused,
+			inactive: on && !focused,
 			hover:    hit.idx == hover && !a.popupOpen() && a.groups.drag == nil,
 		})
 	}
-	a.tabFades(g.strip, [2]int{g.offset, g.limit - g.offset})
+	a.shiftX = scrollShift{}
+	a.tabFades(r.view, [2]int{offset, extent - space - offset})
 	a.clip = b
-	g.add = box{b.x + min(extent, g.strip.w), b.y, addWidth, b.h}
+	g.add = box{b.x + min(extent, space), b.y, addWidth, b.h}
 	for _, button := range []box{g.add, g.maximize} {
 		id, color := iconPlus, a.dim
 		if button == g.maximize {
@@ -219,7 +206,7 @@ func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 			}
 		}
 		x, y := button.x+button.w/2, button.y+button.h/2
-		if button.has(a.mx, a.my) && !a.popupOpen() {
+		if button.has(a.mx, a.my) && !a.popupOpen() && a.groups.drag == nil {
 			color = a.fg
 			a.roundFace(box{x - 13, y - 13, 26, 26})
 		}
@@ -229,10 +216,10 @@ func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 }
 
 func (g *editorGroup) hit(a *app, x, y int) int {
-	if g.strip.has(x, y) {
+	if g.row.view.has(x, y) {
 		for i := len(g.hits) - 1; i >= 0; i-- {
 			h := g.hits[i]
-			if h.idx < len(g.tabs) && h.idx < len(g.titles) && g.titles[h.idx].owner == g.tabs[h.idx] && a.tabRow.profile.contains(h.box, x, y) {
+			if h.idx < len(g.tabs) && h.idx < len(g.row.titles) && g.row.titles[h.idx].owner == g.tabs[h.idx] && a.tabRow.profile.contains(h.box, x, y) {
 				return h.idx
 			}
 		}

@@ -11,9 +11,9 @@ const (
 )
 
 type tabDrag struct {
-	press, grab int
-	moving      bool
-	to          int
+	press, grab, grabY int
+	moving, outside    bool
+	to                 int
 }
 
 type tabLanding struct {
@@ -44,7 +44,10 @@ func (r *tabStrip) dragSpeed(x int) float64 {
 func (a *app) moveTabDrag(now time.Time) {
 	r := &a.tabRow
 	d := r.drag
-	if !d.moving && abs(a.mx-d.press) < 4 {
+	// Horizontal drags past the window still scroll the strip. Detach
+	// from the title bar when the pointer enters a split target.
+	d.outside = a.groupDrop().split
+	if !d.outside && !d.moving && abs(a.mx-d.press) < 4 {
 		return
 	}
 	if r.transition != nil {
@@ -69,24 +72,23 @@ func (a *app) moveTabDrag(now time.Time) {
 
 // Keep the grabbed point under the mouse, pinning the tab at the viewport
 // ends during auto-scroll. A partly visible tab can start where it was hit.
-func (a *app) positionDrag() {
-	r := &a.tabRow
+func (r *tabStrip) positionDrag(active, mx int) {
 	d := r.drag
-	b := &r.titles[a.Active]
+	b := &r.titles[active]
 	start := d.press - r.view.x - d.grab
-	left := clamp(a.mx-r.view.x-d.grab, min(0, start), max(r.view.w-b.w, start))
+	left := clamp(mx-r.view.x-d.grab, min(0, start), max(r.view.w-b.w, start))
 	x := max(0.0, min(float64(r.extent-b.w), float64(r.offset)+float64(left)))
 	b.shift = x - float64(b.x)
 
 	// Compare against the fixed slots, never an animating neighbor. Each
 	// crossing consumes that neighbor's width minus the shared overlap.
-	d.to = a.Active
+	d.to = active
 	step := 1
 	if b.shift < 0 {
 		step = -1
 	}
 	distance := math.Abs(b.shift)
-	for i := a.Active + step; i >= 0 && i < len(r.titles); i += step {
+	for i := active + step; i >= 0 && i < len(r.titles); i += step {
 		width := float64(r.titles[i].w - r.profile.overlap)
 		if distance < width/2 {
 			break
@@ -97,13 +99,19 @@ func (a *app) positionDrag() {
 }
 
 func (a *app) animateTabs(now time.Time) {
-	r := &a.tabRow
-	if r.last.IsZero() {
-		return
+	if !a.tabRow.last.IsZero() {
+		a.paint = true
+		a.tabRow.animate(now, a.Active, a.mx)
 	}
+	if a.session != nil && a.groups != nil && a.groups.animating {
+		a.paint = true
+		a.groups.animateRows(now, a.mx)
+	}
+}
+
+func (r *tabStrip) animate(now time.Time, active, mx int) {
 	dt := min(0.05, max(0.0, now.Sub(r.last).Seconds()))
 	r.last = time.Time{}
-	a.paint = true
 	ease := func(current, goal float64) float64 {
 		v := goal + (current-goal)*math.Exp(-25*dt)
 		if math.Abs(v-goal) < 0.2 {
@@ -127,7 +135,7 @@ func (a *app) animateTabs(now time.Time) {
 		}
 	}
 	d := r.drag
-	dragging := d != nil && d.moving && a.Active < len(r.titles)
+	dragging := d != nil && d.moving && active >= 0 && active < len(r.titles)
 	if m := r.transition; m != nil {
 		m.progress = tabProgress(now, m.start, tabResizeTime)
 		if m.progress < 1 {
@@ -138,19 +146,19 @@ func (a *app) animateTabs(now time.Time) {
 		}
 		return
 	}
-	if dragging {
-		speed := r.dragSpeed(a.mx)
-		limit := position(a.tabList().limit())
+	if dragging && !d.outside {
+		speed := r.dragSpeed(mx)
+		limit := position(max(0, r.extent-r.view.w))
 		if speed < 0 && r.offset > 0 || speed > 0 && r.offset < limit {
 			r.offset = max(0, min(limit, r.offset+position(speed*dt)))
 			r.last = now
 		}
-		a.positionDrag()
-	} else if drop := r.landing; drop != nil && a.Active < len(r.titles) {
+		r.positionDrag(active, mx)
+	} else if drop := r.landing; drop != nil && active >= 0 && active < len(r.titles) {
 		// Ease the released tab and any final viewport adjustment together,
 		// starting at the pointer position and stopping exactly in the slot.
 		progress := tabProgress(now, drop.start, tabDropTime)
-		r.titles[a.Active].shift = drop.shift * (1 - progress)
+		r.titles[active].shift = drop.shift * (1 - progress)
 		if r.follow {
 			r.offset = drop.from + (drop.to-drop.from)*position(progress)
 		}
@@ -159,21 +167,21 @@ func (a *app) animateTabs(now time.Time) {
 		} else {
 			r.landing = nil
 		}
-	} else if d == nil && r.follow && a.Active < len(r.titles) {
-		r.offset = position(ease(float64(r.offset), float64(r.revealOffset(a.Active))))
+	} else if d == nil && r.follow && active >= 0 && active < len(r.titles) {
+		r.offset = position(ease(float64(r.offset), float64(r.revealOffset(active))))
 	}
 	for i := range r.titles {
 		t := &r.titles[i]
-		if i == a.Active && (d != nil || r.landing != nil) {
+		if i == active && (d != nil || r.landing != nil) {
 			continue
 		}
 		target := 0.0
 		if dragging {
-			advance := float64(r.titles[a.Active].w - r.profile.overlap)
+			advance := float64(r.titles[active].w - r.profile.overlap)
 			switch {
-			case i > a.Active && i <= d.to:
+			case i > active && (d.outside || i <= d.to):
 				target = -advance
-			case i < a.Active && i >= d.to:
+			case !d.outside && i < active && i >= d.to:
 				target = advance
 			}
 		}
@@ -194,32 +202,39 @@ func (a *app) endTabDrag(commit bool) {
 	now := time.Now()
 	if d.moving && commit && len(r.titles) == len(a.Tabs) && len(a.Tabs) > 0 {
 		// The last motion and the release can arrive in the same frame.
-		a.positionDrag()
+		r.positionDrag(a.Active, a.mx)
 		if d.to != a.Active {
 			moveSlot(a.Tabs, a.Active, d.to)
-			moveSlot(r.titles, a.Active, d.to)
+			r.moveTitle(a.Active, d.to)
 			a.Active = d.to
-			// Preserve screen positions while changing the layout origin
-			// of each slot. All remaining offsets ease back to zero.
-			x := 0
-			for i := range r.titles {
-				t := &r.titles[i]
-				t.shift += float64(t.x - x)
-				t.x = x
-				x += t.w - r.profile.overlap
-			}
 			if a.checkpoint.IsZero() {
 				a.checkpoint = now.Add(250 * time.Millisecond)
 			}
 		}
-		shift, to := r.titles[a.Active].shift, position(r.revealOffset(a.Active))
-		if shift != 0 || r.offset != to {
-			r.landing = &tabLanding{start: now, shift: shift, from: r.offset, to: to}
-		}
+		r.land(now, a.Active)
 	}
 	r.drag = nil
 	if d.moving || a.Active < len(r.titles) && r.titles[a.Active].shift != 0 {
 		r.last = now
+	}
+}
+
+// Changing slots must preserve each tab's current screen position.
+func (r *tabStrip) moveTitle(from, to int) {
+	moveSlot(r.titles, from, to)
+	x := 0
+	for i := range r.titles {
+		t := &r.titles[i]
+		t.shift += float64(t.x - x)
+		t.x = x
+		x += t.w - r.profile.overlap
+	}
+}
+
+func (r *tabStrip) land(now time.Time, active int) {
+	shift, to := r.titles[active].shift, position(r.revealOffset(active))
+	if shift != 0 || r.offset != to {
+		r.landing = &tabLanding{start: now, shift: shift, from: r.offset, to: to}
 	}
 }
 

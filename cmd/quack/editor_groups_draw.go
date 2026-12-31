@@ -129,22 +129,28 @@ func (a *app) groupBar(layout barLayout) {
 		}
 		b := g.area
 		b.h = bar
-		a.drawGroupTabs(g, b)
+		a.drawGroupTabs(g, b, layout.buttons[closeButton].w)
 	})
 	a.strip = layout
 	a.setDragArea(layout.drag)
 	a.drawButtons()
 }
 
-func (a *app) drawGroupTabs(g *editorGroup, b box) {
+func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 	a.clip = b
 	a.fill(b.x, b.y, b.w, b.h, a.top)
 	a.bottomLine(b.x, b.y+b.h, b.w, a.border)
-	g.maximize = box{b.x + b.w - 30, b.y, 30, b.h}
-	if g.strip.w != b.w-60 {
+	// Match the title bar's rightmost button, including its rounding at odd widths.
+	const addWidth = 30
+	if closeWidth == 0 {
+		closeWidth = addWidth
+	}
+	g.maximize = box{b.x + b.w - closeWidth, b.y, closeWidth, b.h}
+	space := max(0, b.w-addWidth-closeWidth)
+	if g.strip.w != space {
 		g.reveal = true
 	}
-	g.strip = box{b.x, b.y, max(0, b.w-60), b.h}
+	g.strip = box{b.x, b.y, space, b.h}
 	g.hits = g.hits[:0]
 	r := &a.tabRow
 	if g.atlas != a.atlas {
@@ -203,7 +209,7 @@ func (a *app) drawGroupTabs(g *editorGroup, b box) {
 	}
 	a.tabFades(g.strip, [2]int{g.offset, g.limit - g.offset})
 	a.clip = b
-	g.add = box{b.x + min(extent, g.strip.w), b.y, 30, b.h}
+	g.add = box{b.x + min(extent, g.strip.w), b.y, addWidth, b.h}
 	for _, button := range []box{g.add, g.maximize} {
 		id, color := iconPlus, a.dim
 		if button == g.maximize {
@@ -212,11 +218,12 @@ func (a *app) drawGroupTabs(g *editorGroup, b box) {
 				id = iconRestoreGroups
 			}
 		}
+		x, y := button.x+button.w/2, button.y+button.h/2
 		if button.has(a.mx, a.my) && !a.popupOpen() {
 			color = a.fg
-			a.roundFace(box{button.x + 2, button.y + button.h/2 - 13, 26, 26})
+			a.roundFace(box{x - 13, y - 13, 26, 26})
 		}
-		a.icon(id, button.x+15, b.y+b.h/2, color)
+		a.icon(id, x, y, color)
 	}
 	a.full()
 }

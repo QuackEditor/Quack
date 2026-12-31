@@ -80,7 +80,7 @@ func TestEditorGroupTabFocus(t *testing.T) {
 		b := g.area
 		b.h = a.barHeight()
 		a.list = nil
-		a.drawGroupTabs(g, b)
+		a.drawGroupTabs(g, b, 40)
 		if len(g.hits) == 0 || g.tabs[g.hits[len(g.hits)-1].idx] != g.selected {
 			t.Fatal("current tab is not in front")
 		}
@@ -650,6 +650,30 @@ func TestEditorGroupPreviewAndBatch(t *testing.T) {
 	a.groupKey(joinEditors)
 	if a.activeName() != "d.go" || a.Tabs[4] != b {
 		t.Fatal("join should follow visual order")
+	}
+}
+
+func TestEditorGroupButtonAlignment(t *testing.T) {
+	a := tabApp(t, 600)
+	a.h, a.palette = 800, &themes[0]
+	a.splitEditor(false)
+	for _, width := range []int{1600, a.Width + 320} {
+		a.w = width
+		layout, _ := layoutBar(width, a.Width, bar, false, customFrame)
+		close := layout.buttons[closeButton]
+		for _, maximized := range []bool{false, true} {
+			a.groups.maximized = maximized
+			a.layoutGroups()
+			g := a.groups.focus
+			b := g.area
+			b.h = bar
+			a.list = nil
+			a.drawGroupTabs(g, b, close.w)
+			icon := a.list[len(a.list)-1]
+			if int(icon.x+icon.w/2) != a.drawX(close.x+close.w/2) || g.add.x+g.add.w > g.maximize.x {
+				t.Fatalf("width=%d maximized=%v: close=%v group=%v add=%v", width, maximized, close, g.maximize, g.add)
+			}
+		}
 	}
 }
 

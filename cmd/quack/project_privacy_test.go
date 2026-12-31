@@ -288,6 +288,39 @@ func TestProjectPrivacySettings(t *testing.T) {
 	}
 }
 
+func TestProjectPrivacySettingsScope(t *testing.T) {
+	for _, mode := range []string{"ssh", "welcome", "no project", "no session"} {
+		t.Run(mode, func(t *testing.T) {
+			a := scrollApp()
+			a.root = t.TempDir()
+			a.settings = &settingsPage{}
+			a.settings.preferences.category = gitTools
+			switch mode {
+			case "ssh":
+				a.remote = &sshProject{}
+			case "welcome":
+				a.welcome = &welcomeScreen{}
+			case "no project":
+				a.root = ""
+			case "no session":
+				a.session = nil
+			}
+			clipboard := false
+			for _, row := range a.preferenceRows() {
+				switch row.id {
+				case restrictProjectSetting, privateStorageSetting:
+					t.Fatalf("local project control %v is visible", row.id)
+				case terminalClipboardSetting:
+					clipboard = true
+				}
+			}
+			if clipboard != (mode == "ssh") {
+				t.Fatalf("unexpected clipboard setting visibility: %t", clipboard)
+			}
+		})
+	}
+}
+
 func TestRestrictedPendingFormat(t *testing.T) {
 	a := extensionApp(t)
 	cancelled := false

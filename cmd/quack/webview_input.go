@@ -171,6 +171,13 @@ func (a *app) webMouse(e event) bool {
 		}
 		return true
 	}
+	// The grab areas extend a few pixels into the tab, including the
+	// divider itself. Leave an existing page drag captured by the page.
+	if p := v.panes[webTab]; p != nil && p.area.w > 0 && a.drag == "" &&
+		(a.onSplit(e.x) || a.problemsHandle().has(e.x, e.y)) {
+		v.leave()
+		return false
+	}
 	if p := v.hover; p != nil && !p.area.has(e.x, e.y) && a.drag == "" {
 		v.leave()
 	}

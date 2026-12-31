@@ -18,7 +18,7 @@ const (
 // Start each frame with the full window width. Ombrine takes space from
 // the editor after the project sidebar has been sized.
 func (a *app) layoutSidebars() {
-	a.web.width = 0
+	a.web.width, a.web.panelHeight = 0, 0
 	if a.zen {
 		a.Width = 0
 		return
@@ -32,6 +32,7 @@ func (a *app) layoutSidebars() {
 		}
 	}
 	a.reserveWebSide()
+	a.reserveWebTab()
 }
 
 func (a *app) windowWidth() int {

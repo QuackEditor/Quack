@@ -153,14 +153,14 @@ func (a *app) webMouse(e event) bool {
 		}
 		if e.kind == evDown && e.button == 1 {
 			if e.clicks == 2 {
-				v.requested = 0 // reserveWebSide restores the default width.
+				a.resizeWebSide(defaultWebSideWidth)
 				v.resizeHover = false
 			} else {
 				a.drag = "webResize"
 			}
 		}
 		if e.kind == evMouse && a.drag == "webResize" {
-			a.dragWebSide(a.windowWidth() - e.x)
+			a.resizeWebSide(a.windowWidth() - e.x)
 			if p := v.panes[webSide]; p != nil && p.resizing {
 				return true // the incoming frame schedules the paint
 			}

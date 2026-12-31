@@ -229,8 +229,9 @@ func (p *extensionProgram) work(c *extensionClient) (any, error) {
 	cmd := backgroundCommand(context.Background(), path, p.args[1:]...)
 	programGroup(cmd)
 	cmd.Dir = p.dir
+	cmd.Env = toolpath.InheritedEnvironment()
 	if !p.capture {
-		cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
+		cmd.Env = append(cmd.Env, "NO_COLOR=1")
 	}
 	cmd.Stdout, cmd.Stderr = &output, &output // the same, so the order stays
 	if p.stream != nil {

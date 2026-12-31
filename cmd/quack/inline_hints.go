@@ -37,7 +37,7 @@ type hintChoices struct {
 }
 
 func (a *app) hintEligible(d *document) bool {
-	return a.session != nil && a.HintProvider != "" && a.prefs.InlineHints && d != nil &&
+	return a.session != nil && !a.Restricted && a.HintProvider != "" && a.prefs.InlineHints && d != nil &&
 		a.focus == "code" && a.undisturbed() && !a.popupOpen() && !a.gitPreviewOpen() && a.changes.open == nil &&
 		!d.readOnly && !d.binary() && (d.src == nil || d.src.ready == nil) && d.snippet == nil &&
 		len(d.carets) == 1 && d.main().empty() && (a.prefs.KeyboardMode != vimMode || a.keys.vim.mode == insert)
@@ -116,7 +116,7 @@ func (a *app) pollHints(now time.Time) {
 	}
 	kind, _ := d.languageFor(req.Path)
 	req.Language = strings.ToLower(languages[kind].name)
-	q := extbridge.Run{Hint: &req, Dir: h.provider.dir, Root: a.root, Source: h.provider.source.URL}
+	q := extbridge.Run{PrivateStorage: a.PrivateStorage, Hint: &req, Dir: h.provider.dir, Root: a.root, Source: h.provider.source.URL}
 	grant := a.Extensions[h.provider.ID]
 	done := make(chan func(*app), 1)
 	x.hintWork = done

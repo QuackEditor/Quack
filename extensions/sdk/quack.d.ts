@@ -866,7 +866,7 @@ declare module "quack" {
     remove(key: string): Promise<void>
   }
 
-  /** Values that stay after a restart. All windows share them. At most 1 MiB. Not for secrets. */
+  /** Values that stay after a restart. Shared across windows unless the user isolates storage for this project. At most 1 MiB. Not for secrets. */
   export namespace storage {
     /** API 3. Separate JSON storage for this project, up to 1 MiB. */
     const project: ProjectStorage

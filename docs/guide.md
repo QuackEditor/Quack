@@ -2,6 +2,8 @@
 
 Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and OpenBSD](../README.md#downloads). Click a file in the tree to open it. Type in the top left field to search the project. Press `Esc` to return to the same tree position.
 
+Open a local folder with `quack -restricted ./folder` to [disable extensions, terminals and language servers](project-security.md#restrict-a-project) before they start.
+
 ## Full screen and Zen mode
 
 Press `F11` to toggle full screen. With a text file open, press `Shift+F11` to toggle Zen mode. It hides the panels, tabs, line numbers, minimap and status bar and centers the current file in a column up to 100 characters wide. Other tabs stay open. Use either mode on its own or combine them. Both commands are in the command palette.
@@ -138,7 +140,7 @@ The terminal uses the editor’s code font, size, line height and theme. ANSI ac
 - **Ctrl+Shift+C** copies a selection and **Ctrl+Shift+V** pastes. **Ctrl+C** goes to the shell.
 - **Ctrl+PageUp** and **Ctrl+PageDown** switch terminal tabs. Search for Terminal in Keyboard Shortcuts to customize the commands.
 - Hold **Shift** to select text when a program handles the mouse. **Ctrl+Click** opens a web hyperlink.
-- Terminal programs can write to the clipboard using OSC 52. Clipboard reads are blocked.
+- Quack blocks OSC 52 clipboard reads and writes by default. To allow writes from the focused terminal in this project, enable **Preferences → Git & tools → Terminal clipboard writes**. Reads stay blocked.
 
 Set `QUACK_TERM_HISTORY` before launching Quack to keep between 1 and 100,000 physical rows per session. The default is 10,000. When reading history, Quack keeps the same text in view through width changes until the corresponding line is evicted. Typing returns to live output. Reflow applies to scrollback. Programs drawing a live grid are responsible for repainting after a resize. See the [terminal measurements](../scripts/benchmark/terminal/README.md) for CPU and memory trade-offs.
 

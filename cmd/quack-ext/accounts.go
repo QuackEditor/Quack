@@ -438,11 +438,7 @@ func accountProgram(ctx context.Context, name string, args ...string) (*exec.Cmd
 	cmd := exec.CommandContext(ctx, name, args...)
 	configure(cmd)
 	cmd.Dir, cmd.WaitDelay = home, time.Second
-	for _, v := range os.Environ() {
-		if k, _, _ := strings.Cut(v, "="); !strings.HasSuffix(strings.ToUpper(k), "_TOKEN") {
-			cmd.Env = append(cmd.Env, v)
-		}
-	}
+	cmd.Env = toolpath.InheritedEnvironment()
 	return cmd, nil
 }
 

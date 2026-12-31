@@ -88,7 +88,7 @@ func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 	r := toolRequest{ext: x, root: a.root, name: name, scope: scope}
 	r.lookup = a.lookup(r.extensionID(), r.group(), name)
-	if g, ok := a.ToolGrants[r.key()]; ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
+	if g, ok := a.ToolGrants[r.key()]; !a.restricted() && ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
 		r.approved = g.Location
 	}
 	return r
@@ -116,7 +116,7 @@ func (r toolRequest) authorized() (string, error) {
 // Called on every frame. The helper verifies the actual path before use.
 func (a *app) hasServerGrant(r toolRequest) bool {
 	g, ok := a.ToolGrants[r.key()]
-	return ok && g == r.grant(g.Location)
+	return !a.restricted() && ok && g == r.grant(g.Location)
 }
 
 func (a *app) clearToolGrants(id string) {
@@ -303,7 +303,10 @@ func (c *extensionClient) authorize(a *app, call uint64, r toolRequest, done fun
 
 func (a *app) workerAddress(x *installedExtension, id string) string {
 	name := x.Permissions.Processes[id][0]
-	loc := a.tool(x, name, "process").approved
+	// Stopping an existing worker still needs its original location after
+	// launching tools has been disabled.
+	r := toolRequest{root: a.root, ext: x, name: name, scope: "process"}
+	loc := a.ToolGrants[r.key()].Location
 	return backgroundAddress(a.root, x, id+"\x00"+loc.Path+"\x00"+loc.Target)
 }
 

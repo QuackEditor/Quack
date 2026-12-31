@@ -201,7 +201,7 @@ func replaceFile(path string, b []byte) error {
 // keep the last one.
 var storageLock sync.Mutex
 
-func store(id, root, method string, data json.RawMessage) (any, error) {
+func storeScoped(id, root, method string, data json.RawMessage, private bool) (any, error) {
 	var q struct {
 		Key   string          `json:"key"`
 		Value json.RawMessage `json:"value"`
@@ -220,6 +220,9 @@ func store(id, root, method string, data json.RawMessage) (any, error) {
 		// The host chooses the namespace. Never expose the root or accept a path from JS.
 		path = filepath.Join(dir, fmt.Sprintf("project-%x.json", sha256.Sum256([]byte(root))))
 		method = "storage." + op
+	} else if private {
+		// Isolated defaults must not collide with explicit storage.project keys.
+		path = filepath.Join(dir, fmt.Sprintf("isolated-%x.json", sha256.Sum256([]byte(root))))
 	}
 	values := map[string]json.RawMessage{}
 	b, err := os.ReadFile(path)

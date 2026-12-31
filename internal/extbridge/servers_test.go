@@ -61,3 +61,17 @@ func TestLanguageServers(t *testing.T) {
 		}
 	}
 }
+
+func TestPermissionPrivacy(t *testing.T) {
+	m := Manifest{Main: "main.ts", InlineHints: true, Permissions: Permissions{Documents: "read", Project: "read"}}
+	if strings.Contains(strings.Join(m.Describe(), " "), "Requests may include") {
+		t.Fatal("no network grant")
+	}
+	m.Permissions.Hosts = []string{"example.org"}
+	text := strings.Join(m.Describe(), " ")
+	for _, part := range []string{"saved project files", "unsaved code", "as you type", "across projects", "example.org"} {
+		if strings.Count(text, part) != 1 {
+			t.Fatal(part, text)
+		}
+	}
+}

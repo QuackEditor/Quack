@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // Only enabled LSP interactions allocate a client. The UI can cancel it
@@ -53,6 +54,7 @@ func (c *lspClient) start(dir string) error {
 		return err
 	}
 	cmd := backgroundCommand(c.ctx, path)
+	cmd.Env = toolpath.InheritedEnvironment()
 	cmd.Dir = dir
 	in, out, err := startHelper(c.ctx, cmd, 3*time.Second)
 	if err != nil {
@@ -183,7 +185,7 @@ func (a *app) needsServerApproval() bool {
 }
 
 func (a *app) lspSupported() bool {
-	if !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
+	if a.restricted() || !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
 		return false
 	}
 	lang, _ := a.language(a.activeName())

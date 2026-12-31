@@ -68,6 +68,9 @@ const (
 	wholeProjectSetting
 	hintProviderSetting
 	toolSetting
+	restrictProjectSetting
+	terminalClipboardSetting
+	privateStorageSetting
 	avatarSetting
 	presetSetting
 	sampleCode
@@ -393,6 +396,24 @@ func (a *app) changeSetting(id setting) {
 		s.preferences.notes = id == sampleNotes
 		return
 	case id == shortcutFilter || id == extensionFilter:
+		return
+	case id == restrictProjectSetting:
+		a.reviewRestrictions()
+		return
+	case id == privateStorageSetting:
+		if a.session != nil && a.root != "" && a.remote == nil {
+			a.PrivateStorage = !a.PrivateStorage
+			a.stopExtensions()
+			a.checkpointSoon()
+			a.paint = true
+		}
+		return
+	case id == terminalClipboardSetting:
+		if a.session != nil && a.root != "" {
+			a.TerminalClipboard = !a.TerminalClipboard
+			a.checkpointSoon()
+			a.paint = true
+		}
 		return
 	case id == toolSetting:
 		a.toolMenu()

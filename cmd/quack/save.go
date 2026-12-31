@@ -21,6 +21,7 @@ type saveItem struct {
 type saveBatch struct {
 	waiters    []func([]string)
 	formatting bool
+	stopFormat context.CancelFunc
 	warnings   []string
 	labelAt    time.Time
 	then       func() // a Git operation that waits for its drafts
@@ -127,9 +128,10 @@ func (batch *saveBatch) start() {
 	for _, item := range batch.items {
 		if item.format != nil {
 			batch.formatting = true
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			batch.stopFormat = cancel
 			go func() {
 				defer close(batch.done)
-				ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 				defer cancel()
 				for _, v := range batch.items {
 					if v.format != nil {
@@ -165,11 +167,12 @@ func (a *app) finishSave(wait bool) bool {
 		}
 		if batch.formatting {
 			batch.formatting = false
+			batch.stopFormat = nil
 			for i := range batch.items {
 				item := &batch.items[i]
 				job := item.format
 				item.format = nil
-				if job == nil {
+				if job == nil || a.restricted() {
 					continue
 				}
 				t := item.tab
@@ -207,6 +210,9 @@ func (a *app) finishSave(wait bool) bool {
 		batch.items = batch.items[:0]
 		for _, t := range a.Tabs {
 			if item, ok := batch.pending[t]; ok {
+				if a.restricted() {
+					item.format = nil
+				}
 				batch.items = append(batch.items, item)
 			}
 		}

@@ -75,6 +75,9 @@ func (a *app) serverApproved() bool {
 }
 
 func (a *app) reviewServer() {
+	if a.blockRestricted() {
+		return
+	}
 	r := a.serverRequest()
 	if r.name == "" {
 		return

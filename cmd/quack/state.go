@@ -604,11 +604,16 @@ type session struct {
 	ProblemsShare float64           `json:",omitempty"` // of the editor above the status bar
 	// Older releases can't open a session with a fractional size under the
 	// previous names. Read those, but no longer write them.
-	Font         float64              `json:"FontSize"`
-	FontBase     float64              `json:"FontSizeBase"`
-	OldFont      int                  `json:"Font,omitempty"`
-	OldFontBase  int                  `json:"FontBase,omitempty"`
-	askedServers map[string]bool      // prompt once per built-in server per session
+	Font         float64         `json:"FontSize"`
+	FontBase     float64         `json:"FontSizeBase"`
+	OldFont      int             `json:"Font,omitempty"`
+	OldFontBase  int             `json:"FontBase,omitempty"`
+	askedServers map[string]bool // prompt once per built-in server per session
+
+	PrivateStorage    bool `json:",omitempty"`
+	Restricted        bool `json:",omitempty"`
+	TerminalClipboard bool `json:",omitempty"`
+
 	ToolPaths    toolpath.Settings    `json:",omitempty"`
 	ToolGrants   map[string]toolGrant `json:",omitempty"`
 	Extensions   map[string]string    `json:",omitempty"` // approved permissions by ID

@@ -720,7 +720,7 @@ func TestProjectStorageIsolation(t *testing.T) {
 	roots := []string{filepath.Join(t.TempDir(), "app"), filepath.Join(t.TempDir(), "app")}
 	call := func(id, root, method string) string {
 		t.Helper()
-		value, err := store(id, root, method, json.RawMessage(`{"key":"list","value":[42]}`))
+		value, err := storeScoped(id, root, method, json.RawMessage(`{"key":"list","value":[42]}`), false)
 		must(t, err)
 		if value == nil {
 			return ""
@@ -1079,4 +1079,28 @@ export function activate() {
 			t.Fatalf("expected timeout error replies for both calls, got %+v", got)
 		}
 	})
+}
+
+func TestIsolatedDefaultStorage(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	call := func(root, method string, private bool) string {
+		v, err := storeScoped("test.one", root, "storage."+method, json.RawMessage(`{"key":"item","value":"example"}`), private)
+		must(t, err)
+		if v == nil {
+			return ""
+		}
+		return string(v.(json.RawMessage))
+	}
+	call("a", "set", false)
+	if call("b", "get", false) == "" || call("a", "get", true) != "" {
+		t.Fatal("shared storage mixed with isolated storage")
+	}
+	call("a", "set", true)
+	if call("a", "get", true) == "" || call("b", "get", true) != "" || call("a", "project.get", true) != "" {
+		t.Fatal("wrong namespace")
+	}
+	call("a", "remove", true)
+	if call("a", "get", true) != "" || call("a", "get", false) == "" {
+		t.Fatal("shared key changed")
+	}
 }

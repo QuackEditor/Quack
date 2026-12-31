@@ -246,6 +246,9 @@ func (a *app) termSend(p *termPane, q tb.Request) bool {
 	}
 }
 func (a *app) newTerminal(dir string, local, split bool) {
+	if a.blockRestricted() {
+		return
+	}
 	if a.term != nil {
 		select {
 		case <-a.term.done:
@@ -452,7 +455,9 @@ func (a *app) drainTerminalFrames() {
 					case f.Error != "":
 						p.failure = f.Error
 					case f.Clipboard != "":
-						copyText(f.Clipboard)
+						if a.allowTerminalClipboard(p, f.ID) {
+							copyText(f.Clipboard)
+						}
 					default:
 						old := p.row
 						p.update(f)

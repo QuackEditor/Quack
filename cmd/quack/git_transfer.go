@@ -250,6 +250,9 @@ func (a *app) syncTransfer(s syncSnapshot, label string, prompts chan authPrompt
 }
 
 func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done func()) {
+	if background && a.restricted() {
+		return
+	}
 	u := &a.syncUI
 	if len(names) == 0 {
 		a.manageRemotes(s)
@@ -326,7 +329,7 @@ func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done fu
 }
 func (a *app) autoFetch(now time.Time) bool {
 	u := &a.syncUI
-	if !a.prefs.AutoFetch || u.paused || a.remote != nil || a.git.branch == "" {
+	if a.restricted() || !a.prefs.AutoFetch || u.paused || a.remote != nil || a.git.branch == "" {
 		return false
 	}
 	if u.auto.IsZero() {

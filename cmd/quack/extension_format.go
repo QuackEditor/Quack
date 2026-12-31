@@ -16,6 +16,7 @@ import (
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // A format job only reads the captured revision. The editor owns applying
@@ -351,7 +352,7 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 	}
 	cmd := backgroundCommand(ctx, exe, args...)
 	cmd.Dir = j.root
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
 	cmd.Stdin = strings.NewReader(input)
 	var out, diagnostic programOutput
 	cmd.Stdout, cmd.Stderr = &out, &diagnostic

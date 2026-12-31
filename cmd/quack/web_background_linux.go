@@ -18,6 +18,7 @@ import (
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/localfile"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 func backgroundAddress(root string, x *installedExtension, id string) string {
@@ -110,6 +111,7 @@ func (p *webProcess) launchWorker(root string, l *net.UnixListener, cfg extbridg
 	}
 	defer fd.Close()
 	cmd := exec.Command(helper.Path, "background")
+	cmd.Env = toolpath.InheritedEnvironment()
 	cmd.Dir = root
 	cmd.ExtraFiles = []*os.File{fd}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

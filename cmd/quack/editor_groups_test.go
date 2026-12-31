@@ -504,6 +504,53 @@ func TestEditorGroupDropPixels(t *testing.T) {
 	}
 }
 
+func TestEditorGroupNearestDrop(t *testing.T) {
+	a := tabApp(t, 600)
+	a.w, a.h = a.Width+1001, 850
+	a.mouse(event{kind: evDown, button: 1, x: a.tabs[1].x + 40, y: tabMid})
+	x, y := (a.Width+a.w)/2, (a.barHeight()+a.editorBottom())/2
+	// All these points are well outside the old edge bands.
+	for _, tc := range []struct {
+		x, y         int
+		down, before bool
+	}{
+		{a.Width + 200, y, false, true},
+		{a.w - 200, y, false, false},
+		{x, a.barHeight() + 180, true, true},
+		{x, y, true, false},
+	} {
+		a.mouse(event{kind: evMouse, x: tc.x, y: tc.y})
+		d := a.groupDrop()
+		if !d.split || d.down != tc.down || d.before != tc.before || !d.area.has(tc.x, tc.y) {
+			t.Fatalf("wrong split at %d,%d: %+v", tc.x, tc.y, d)
+		}
+	}
+	a.mouse(event{kind: evUp, button: 1, x: x, y: y})
+	gs := a.groups
+	if gs == nil || !gs.root.down || gs.focus != gs.root.second.leaf || a.activeName() != "b.go" {
+		t.Fatal("center drop did not open the previewed bottom pane")
+	}
+	a.layoutGroups()
+	g := gs.focus
+	gs.drag = &groupDrag{from: g, tab: g.selected, moving: true}
+	y = g.area.y + a.barHeight() + 120
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	if d := a.groupDrop(); d.to != g || !d.split || !d.down || !d.before || !d.area.has(x, y) {
+		t.Fatalf("missing top split in source pane: %+v", d)
+	}
+	// Moving between panes must not lose the preview over the resize handle.
+	for i := -splitGrab; i <= splitGrab; i++ {
+		a.mouse(event{kind: evMouse, x: x, y: gs.root.axis() + i})
+		if d := a.groupDrop(); d.area.w == 0 || (d.to == g) != (i > 0) {
+			t.Fatalf("wrong target at divider offset %d: %+v", i, d)
+		}
+	}
+	a.mouse(event{kind: evMouse, x: a.Width - 10, y: y})
+	if d := a.groupDrop(); d.area.w != 0 {
+		t.Fatalf("sidebar should not accept a tab: %+v", d)
+	}
+}
+
 func TestEditorGroupDragEdges(t *testing.T) {
 	a := tabApp(t, 600)
 	a.h = 820

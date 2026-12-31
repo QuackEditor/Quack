@@ -17,22 +17,6 @@ func (n *groupNode) handle() box {
 	return b
 }
 
-func (n *groupNode) at(x, y int) (*editorGroup, *groupNode) {
-	if !n.area.has(x, y) {
-		return nil, nil
-	}
-	if n.leaf != nil {
-		return n.leaf, nil
-	}
-	if n.handle().has(x, y) {
-		return nil, n
-	}
-	if n.first.area.has(x, y) {
-		return n.first.at(x, y)
-	}
-	return n.second.at(x, y)
-}
-
 func (gs *editorGroups) at(x, y int) (*editorGroup, *groupNode) {
 	if gs.single {
 		if gs.focus.area.has(x, y) {
@@ -40,7 +24,22 @@ func (gs *editorGroups) at(x, y int) (*editorGroup, *groupNode) {
 		}
 		return nil, nil
 	}
-	return gs.root.at(x, y)
+	n := gs.root
+	if !n.area.has(x, y) {
+		return nil, nil
+	}
+	for n.leaf == nil {
+		// During a tab drag the resize handles belong to the nearest pane.
+		if gs.drag == nil && n.handle().has(x, y) {
+			return nil, n
+		}
+		if n.down && y <= n.divider.y || !n.down && x <= n.divider.x {
+			n = n.first
+		} else {
+			n = n.second
+		}
+	}
+	return n.leaf, nil
 }
 
 // Find a perpendicular divider that actually reaches the requested edge.
@@ -221,29 +220,34 @@ func (a *app) groupDrop() groupDrop {
 		}
 		r.y += bar
 		r.h -= bar
-		if g != gs.drag.from {
-			drop.area = r
-		}
 	} else if a.tabRow.drag == nil || a.current() == nil || a.current().doc == nil || a.gitPreviewOpen() || !r.has(x, y) {
 		return drop
 	}
-	left, right, top, bottom := x-r.x, r.x+r.w-x, y-r.y, r.y+r.h-y
+	left, right, top, bottom := x-r.x, r.x+r.w-1-x, y-r.y, r.y+r.h-1-y
 	side := min(left, right)
 	vertical := min(top, bottom)
-	if side < min(100, r.w/4) && side <= vertical {
+	// The center of another group accepts a move. Everywhere else in
+	// the editor, including the source pane's center, split at the nearest edge.
+	if drop.to != nil && drop.to != a.groups.drag.from && side >= min(100, r.w/4) && vertical >= min(85, r.h/4) {
+		drop.area = r
+		return drop
+	}
+	if side <= vertical {
 		drop.before = left < right
-		r.w /= 2
-		if !drop.before {
-			r.x += r.w
-		}
-	} else if vertical < min(85, r.h/4) {
-		drop.down, drop.before = true, top < bottom
-		r.h /= 2
-		if !drop.before {
-			r.y += r.h
+		if drop.before {
+			r.w /= 2
+		} else {
+			r.x += r.w / 2
+			r.w -= r.w / 2
 		}
 	} else {
-		return drop
+		drop.down, drop.before = true, top < bottom
+		if drop.before {
+			r.h /= 2
+		} else {
+			r.y += r.h / 2
+			r.h -= r.h / 2
+		}
 	}
 	drop.area, drop.split = r, true
 	return drop

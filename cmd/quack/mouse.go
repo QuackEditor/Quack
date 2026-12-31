@@ -33,7 +33,7 @@ func (a *app) splitCornerAt(x, y int) splitCorner {
 					return splitCorner{bottom: true, dx: x - n.axis(), dy: y - b.y, groups: [3]*groupNode{n}}
 				}
 			}
-			if _, n := root.at(x, y); n != nil {
+			if _, n := a.groups.at(x, y); n != nil {
 				return n.cornerAt(x, y)
 			}
 		}

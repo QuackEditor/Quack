@@ -69,3 +69,17 @@ func TestSidebarCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestWebViewIcons(t *testing.T) {
+	const base = `{"id":"pond.tools","name":"Tools","version":"1.0.0","api":16,"main":"main.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"title":"Chat","entry":"chat.html","icon":"`
+	for _, name := range []string{"branch", "assets/chat.png", "../chat.png", "https://example.test/a.png", "unknown", "bad.svg"} {
+		data := base + name + `"}}}`
+		_, err := ParseManifest([]byte(data))
+		if (err == nil) != (name == "branch" || name == "assets/chat.png") {
+			t.Error(name, err)
+		}
+		if _, err := ParseManifest([]byte(strings.Replace(data, "16", "15", 1))); err == nil {
+			t.Error("allowed in API 15", name)
+		}
+	}
+}

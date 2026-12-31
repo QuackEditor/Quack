@@ -96,6 +96,6 @@ func (a *app) resolvePageTabs() {
 			a.removeTab(i, false)
 			continue
 		}
-		p.owner = x
+		p.owner, p.iconSource = x, ""
 	}
 }

@@ -362,7 +362,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 			a.clip.w = min(clip.w, b.x+b.w-16-clip.x)
 		}
 		if t.page != nil {
-			a.icon(iconExtension, b.x+tabIcon+7, tabMid, text)
+			a.drawPageTabIcon(t.page, b.x+tabIcon+7, tabMid, text)
 		} else if t.diff.whole() {
 			a.icon(iconGitDiff, b.x+tabIcon+7, tabMid, text)
 		} else {

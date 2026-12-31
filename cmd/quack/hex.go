@@ -157,7 +157,7 @@ func (a *app) hexView(d *document) {
 		x := open.x + (open.w-width-16)/2
 		a.note(x, baseline, "Open", a.blue)
 		a.icon(iconExternal, x+width+11, topBar+s.inset/2, a.blue)
-		if a.drag == "" && open.has(a.mx, a.my) {
+		if a.drag == "" && open.has(a.mx, a.my) && !a.editorSeparatorAt(a.mx, a.my) {
 			a.fill(x, baseline+3, width+18, 1, a.blue)
 		}
 	}

@@ -267,10 +267,31 @@ const (
 	editorHexOpen
 )
 
+// Resize handles extend into the adjoining panes. They own the entire
+// grab area, including when a dragged divider stops at its size limit.
+func (a *app) editorSeparatorAt(x, y int) bool {
+	if a.zen {
+		return false
+	}
+	if a.drag != "" {
+		return a.drag == "split" || a.drag == "corner" || a.drag == "problemSplit" || a.drag == "webResize"
+	}
+	if a.onSplit(x) || a.webDividerAt(x, y) || a.problemsHandle().has(x, y) {
+		return true
+	}
+	if a.grouped() && !a.groups.single {
+		_, divider := a.groups.at(x, y)
+		return divider != nil || a.groups.resize != nil
+	}
+	return false
+}
+
 func (a *app) editorRegion(x, y int) editorRegion {
 	topBar := a.editorTop()
 	switch {
 	case x < a.editorLeft() || x >= a.editorEdge() || y < topBar || y >= a.editorFloor():
+		return outsideEditor
+	case a.editorSeparatorAt(x, y):
 		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
@@ -656,6 +677,9 @@ func (a *app) mouse(e event) {
 	x, y := e.x, e.y
 	wasX, wasY := a.mx, a.my
 	a.mx, a.my, a.myOffsetPx = x, y, e.yOffsetPx
+	if e.kind == evMouse && !a.linkedSymbol.empty() && a.editorSeparatorAt(x, y) {
+		a.refreshSymbolLink()
+	}
 	if e.kind == evDown && a.tabRow.drag != nil {
 		a.endTabDrag(false)
 	}

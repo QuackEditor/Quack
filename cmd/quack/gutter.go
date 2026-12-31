@@ -87,7 +87,7 @@ func (a *app) gutterPress(e event) (*gitHunk, bool) {
 // A click on a deletion can land on either side of the line boundary.
 // Leave the number itself available for the usual full-line selection.
 func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
-	if a.zen {
+	if a.zen || a.editorSeparatorAt(x, y) {
 		return nil, false
 	}
 	g := &a.changes

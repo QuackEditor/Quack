@@ -183,6 +183,7 @@ func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 	if chosen.w > 0 {
 		g.hits = append(g.hits, chosen)
 	}
+	canHover := a.groups.drag == nil && !a.popupOpen() && !a.editorSeparatorAt(a.mx, a.my)
 	hover := g.hit(a, a.mx, a.my)
 	focused := g == a.groups.focus || r.drag != nil
 	for _, hit := range g.hits {
@@ -190,7 +191,7 @@ func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 		a.drawFileTab(r, hit, tabLook{
 			selected: on && focused,
 			inactive: on && !focused,
-			hover:    hit.idx == hover && !a.popupOpen() && a.groups.drag == nil,
+			hover:    canHover && hit.idx == hover,
 		})
 	}
 	a.shiftX = scrollShift{}
@@ -206,7 +207,7 @@ func (a *app) drawGroupTabs(g *editorGroup, b box, closeWidth int) {
 			}
 		}
 		x, y := button.x+button.w/2, button.y+button.h/2
-		if button.has(a.mx, a.my) && !a.popupOpen() && a.groups.drag == nil {
+		if canHover && button.has(a.mx, a.my) {
 			color = a.fg
 			a.roundFace(box{x - 13, y - 13, 26, 26})
 		}

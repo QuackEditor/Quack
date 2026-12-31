@@ -738,3 +738,47 @@ func TestEditorGroupJoinButton(t *testing.T) {
 	}
 	checkText(t, a, "drafthello world\n")
 }
+
+func TestEditorGroupSeparatorConsumesHover(t *testing.T) {
+	a := previewApp(t)
+	a.palette, a.scale, a.w, a.h = &themes[0], 1.5, 1600, 820
+	t.Cleanup(a.stopMinimaps)
+	must(t, os.WriteFile(filepath.Join(a.root, "a.go"), []byte(strings.Repeat("package example\n", 300)), 0600))
+	a.open("a.go")
+	a.splitEditor(false)
+	a.splitEditor(true)
+	a.layoutGroups()
+	root := a.groups.root
+	edge, y := root.axis(), root.second.axis()
+	a.withGroup(root.first.leaf, func(*document) {
+		for _, show := range []bool{false, true} {
+			a.prefs.Minimap = show
+			s := a.editorList()
+			region, idle, hover := editorScrollbar, a.pane.mix(a.fg, 86), a.muted
+			if show {
+				region, idle, hover = editorMinimap, a.border.opacity(224), a.muted.opacity(88)
+			}
+			for _, dx := range []int{splitGrab + 1, splitGrab, 1, splitGrab + 1} {
+				a.mx, a.my = edge-dx, y
+				want, color := region, hover
+				if dx <= splitGrab {
+					want, color = outsideEditor, idle
+				}
+				if got := a.editorRegion(a.mx, a.my); got != want {
+					t.Fatalf("minimap %v at offset %d: region %d, want %d", show, dx, got, want)
+				}
+				a.list = nil
+				a.finishEditor(s)
+				if !slices.ContainsFunc(a.list, func(q quad) bool { return q.color == color }) {
+					t.Fatalf("minimap %v at offset %d: missing thumb color %v", show, dx, color)
+				}
+			}
+		}
+	})
+	a.withGroup(root.second.first.leaf, func(*document) {
+		x := a.codeX() + 80
+		if a.editorRegion(x, y-1) != outsideEditor || a.editorRegion(x, y-splitGrab-1) != editorText {
+			t.Fatal("horizontal divider did not isolate text hover")
+		}
+	})
+}

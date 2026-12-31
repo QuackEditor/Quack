@@ -551,6 +551,10 @@ func (a *app) hoverMouse(e event) bool {
 		h.leave = time.Time{}
 		return true
 	}
+	if e.kind == evMouse && a.editorSeparatorAt(e.x, e.y) {
+		a.dismissHover()
+		return false
+	}
 	if e.kind == evMouse && h.anchor.has(e.x, e.y) {
 		h.leave = time.Time{}
 		if c != nil && c.over != "" {

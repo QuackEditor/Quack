@@ -335,7 +335,7 @@ func (a *app) drawMinimap(s scrollList) {
 	// Draw the handle behind the code so visible lines keep their full color.
 	if thumb > 0 {
 		drag := a.passive == nil && a.drag == "minimap"
-		active := p.has(a.mx, a.my) || drag
+		active := drag || p.has(a.mx, a.my) && !a.editorSeparatorAt(a.mx, a.my)
 		alpha := uint8(224)
 		if drag {
 			alpha = 120

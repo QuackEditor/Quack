@@ -303,8 +303,8 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 		}
 		width = max(width, row)
 	}
-	width = min(width, a.w-12)
-	b := box{menuOrigin(m.x, width, 6, a.w-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
+	width = min(width, a.windowWidth()-12)
+	b := box{menuOrigin(m.x, width, 6, a.windowWidth()-6), menuOrigin(m.y, h, topBar, a.h-6), width, h}
 	l := treeMenuLayout{panel: b, rows: make([]box, m.count())}
 	y := b.y + 6
 	for i := 0; i < m.count(); i++ {
@@ -367,7 +367,8 @@ func (a *app) menuRowIcon(m *treeMenu, i int, r box, idle, accent ink) ink {
 
 func (a *app) drawTreeMenu() {
 	m, l := a.treeMenu, a.treeMenuLayout()
-	a.full()
+	a.clipWindow()
+	defer a.full()
 	if m.dropdown != nil {
 		a.drawDropdown(m, l)
 		return

@@ -237,6 +237,13 @@ func (g *editorGroup) hit(a *app, x, y int) int {
 // Borrow an inactive view for painting, minimap updates and hit testing.
 // Restore the active document and scroll animations before event dispatch.
 func (a *app) withGroup(g *editorGroup, visit func(*document)) {
+	wheel, horizontal := a.wheel, a.horizontal
+	a.wheel, a.horizontal = wheelMotion{}, wheelMotion{}
+	a.withGroupView(g, visit)
+	a.wheel, a.horizontal = wheel, horizontal
+}
+
+func (a *app) withGroupView(g *editorGroup, visit func(*document)) {
 	t := g.selected
 	i := slices.Index(a.Tabs, t)
 	if i < 0 || t.doc == nil {
@@ -248,17 +255,16 @@ func (a *app) withGroup(g *editorGroup, visit func(*document)) {
 		defer d.swapView(v)
 	}
 	active, handlers, changes := a.Active, a.handlers, a.changes
-	wheel, horizontal, hex := a.wheel, a.horizontal, a.hexHigh
+	hex := a.hexHigh
 	a.hexHigh = 0
 	if i != active || changes.open != nil {
 		a.changes = diffTracker{}
 	}
 	a.Active, a.passive = i, g
-	a.wheel, a.horizontal = wheelMotion{}, wheelMotion{}
 	a.bindEditor()
 	visit(d)
 	a.Active, a.passive, a.handlers, a.changes = active, nil, handlers, changes
-	a.wheel, a.horizontal, a.hexHigh = wheel, horizontal, hex
+	a.hexHigh = hex
 }
 
 func (a *app) drawGroups() {

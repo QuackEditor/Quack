@@ -97,14 +97,15 @@ func (a *app) showCommitHint(index int) {
 	}
 	c.text = text.String()
 
-	// Only the message wraps. Keep the card beside the sidebar when possible,
-	// borrowing space over the sidebar for the two fixed rows when necessary.
+	// Place short cards beside the sidebar and let longer ones extend over it.
 	const edge = 8
 	left := a.Width + 5
 	fixed := max(headerW, footerW)
 	capacity := clamp((a.h-a.barHeight()-2*hoverPadY-9)/c.step, 1, 12)
 	wrap := func(track int) int {
-		limit := min(a.w-2*edge-track, max(fixed, a.w-left-edge-track))
+		// Keep the source row under the pointer when the message wraps.
+		available := a.windowWidth() - edge - track
+		limit := min(available-edge, max(fixed, available-a.mx-5))
 		w := c.wrap([]hoverLine{message}, limit, 0, true)
 		return min(limit, max(fixed, w))
 	}
@@ -114,7 +115,7 @@ func (a *app) showCommitHint(index int) {
 		track = scrollW
 		width = wrap(track)
 	}
-	left = min(left, a.w-edge-width-track)
+	left = min(left, a.windowWidth()-edge-width-track)
 
 	// If even the whole window is too narrow, keep the date and hash visible
 	// in preference to a long author, path or list of branch names.
@@ -216,7 +217,8 @@ func (a *app) drawCommitHint(h *commitHint) {
 	}
 	prev := a.shiftY
 	a.shiftY = scrollShift{logical: -h.panel.y, physical: -h.topPx}
-	a.full()
+	a.clipWindow()
+	defer a.full()
 	a.panel(h.panel, 7)
 	a.drawHoverLines(&h.hoverCard)
 	a.shiftY = prev

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -441,7 +443,7 @@ func TestHoverFontZoom(t *testing.T) {
 func TestHoverLayout(t *testing.T) {
 	a := scrollApp()
 	a.palette = &themes[0]
-	a.Font, a.h, a.w = 16, 500, 587
+	a.Font, a.h, a.w = 16, 500, 327
 	a.prefs.Minimap = false
 	// Proportional, monospace and emphasis runs have different advances.
 	for f, step := range map[*face]int{&a.files: 7, &a.code: 10, &a.italic: 8} {
@@ -489,13 +491,13 @@ func TestHoverLayout(t *testing.T) {
 	if small.panel.h != small.step+2*hoverPadY || small.panel.w != 4*7+2*hoverPadX+hoverCopyWidth {
 		t.Fatal("unexpected space around a single line", small.panel)
 	}
-	// A long signature at the right edge can extend left before it wraps.
+	// Long lines wrap to a readable width, independently of window width.
 	a.w, a.prefs.Minimap = 1280, true
 	wide := &hoverCard{text: strings.Repeat("x", 115)}
 	a.layoutHover(wide, box{a.codeRight() - 30, 50, 30, 24})
 	b := wide.panel
-	if wide.rows != 1 || b.w < 805 || b.x < a.Width || b.x+b.w > a.codeRight() || wide.copyButton().x < b.x+hoverPadX+805 {
-		t.Fatal("unnecessary wrap, overflow or copy icon overlap", b)
+	if wide.rows != 2 || b.w > 450 || b.x+b.w != a.windowWidth()-6 || wide.copyButton().x < b.x+hoverPadX+len(wide.lines[0].cells)*7 {
+		t.Fatal("incorrect wrapping, overflow or copy icon overlap", b)
 	}
 	// The icon must stay clear of selectable text on every scroll step.
 	long := &hoverCard{text: strings.Repeat("item\n", 14)}
@@ -848,4 +850,126 @@ func TestHoverCodeLigatures(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestHoverAcrossGroups(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.web.width = 540, 640, 100
+	a.Font, a.palette = 16, &themes[0]
+	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
+	a.splitEditor(false)
+	a.layoutGroups()
+	anchor := box{a.editorLeft() + 40, a.editorTop() + 40, 20, a.lh}
+	c := &hoverCard{text: strings.Repeat("x", 100)}
+	a.layoutHover(c, anchor)
+	b := c.panel
+	if c.rows != 2 || b.w != 450 || b.x >= a.Width || b.x < 6 || b.x+b.w != a.windowWidth()-6 {
+		t.Fatal("hover should span the split and both sidebars", b)
+	}
+	button := c.copyButton()
+	if button.x <= a.w || c.copyButtonAt(a.hoverList(c), button.x+1, button.y+1) != 1 {
+		t.Fatal("copy button unreachable over the web sidebar", button)
+	}
+}
+
+func TestHoverCapturesPointerAcrossSplit(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.palette, a.scale = 1400, 800, &themes[0], 1
+	a.splitEditor(false)
+	a.layoutGroups()
+	n := a.groups.root
+	c := scrollHover(t, a, 12)
+	c.panel.x = n.axis() - c.panel.w/2
+	y := c.panel.y + hoverPadY + 2
+	for _, x := range []int{n.axis() - 20, n.axis()} {
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		a.list = nil
+		a.full()
+		a.drawBehindPopups(func() {
+			if a.mx != -1 || a.my != -1 {
+				t.Fatal("pointer leaked through hover", a.mx, a.my)
+			}
+			a.drawGroupDividers(n)
+		})
+		if len(a.list) != 1 || a.mx != x || a.my != y {
+			t.Fatal("divider highlighted or popup lost pointer", len(a.list), a.mx, a.my)
+		}
+	}
+	a.dismissHover()
+	a.drawBehindPopups(func() {
+		if a.mx != n.axis() || a.my != y {
+			t.Fatal("pointer still hidden after dismissal")
+		}
+	})
+}
+
+func TestHoverInactiveGroup(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h, a.focused, a.prefs.EnableLSP = 1400, 700, true, true
+	a.open("a.go")
+	a.splitEditor(false)
+	a.open("b.go")
+	a.layoutGroups()
+	approveTestServers(a)
+	left, right := a.groups.root.first.leaf, a.groups.focus
+	active := a.doc()
+	c := a.languageClient()
+	defer a.stopLSP()
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	c.input = json.NewEncoder(writer)
+	c.replies = make(chan lspbridge.Reply, 1)
+	move := event{kind: evMouse}
+	a.withGroup(left, func(*document) {
+		move.x, move.y = a.codeX()+7*a.cw, a.editorList().origin()+a.lh/2
+	})
+	a.mouse(move)
+	h := &c.hover
+	if h.group != left || h.due.IsZero() {
+		t.Fatal("inactive view did not schedule hover", move, left.area, a.mx, a.my)
+	}
+	a.tickHover(h.due)
+	if h.pending == nil || !h.anchor.has(move.x, move.y) {
+		t.Fatal("no request for hovered word", h.anchor)
+	}
+	var q lspbridge.Request
+	must(t, json.NewDecoder(reader).Decode(&q))
+	if q.Name != "a.go" || q.Offset != 6 || q.Action != lspbridge.Hover {
+		t.Fatal("wrong hover target", q)
+	}
+	c.replies <- lspbridge.Reply{HoverContent: lspbridge.HoverContent{Hover: "world"}}
+	for until := time.Now().Add(2 * time.Second); h.pending != nil && time.Now().Before(until); {
+		time.Sleep(time.Millisecond)
+		a.tickHover(time.Now())
+	}
+	if h.card == nil || h.card.text != "world" || a.doc() != active || a.groups.focus != right || a.passive != nil {
+		t.Fatal("missing hover or changed focus")
+	}
+	a.joinGroups()
+	a.tickHover(time.Now())
+	if h.card != nil {
+		t.Fatal("hover survived removal of source pane")
+	}
+}
+
+func TestHoverGroupDiagnosticGeometry(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 1400, 700
+	a.splitEditor(false)
+	a.layoutGroups()
+	left := a.groups.root.first.leaf
+	c := a.languageClient()
+	defer a.stopLSP()
+	c.diagnostics = diagnosticState{doc: a.doc(), version: a.doc().version, items: []lspbridge.Diagnostic{{Severity: lspbridge.Warning, Message: "check"}}}
+	focused := a.paneDiagnostics(a.doc()).visible(0, 5, 4)[0]
+	a.withGroup(left, func(d *document) {
+		row := a.paneDiagnostics(d).visible(0, 5, 4)[0]
+		a.mx, a.my = a.codeX(), a.editorList().origin()+2
+		row.lens = box{a.mx, a.my, 40, a.lh}
+		a.hoverDiagnostics(box{})
+		if row == focused || len(c.hover.issues) != 1 || focused.lens.w != 0 {
+			t.Fatal("inactive diagnostic used focused view coordinates")
+		}
+	})
 }

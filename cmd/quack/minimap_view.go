@@ -34,17 +34,19 @@ func (a *app) mapWidth() int {
 		need = 2 * (max(280, splitMapColumns*a.cw) + max(a.documentGutter(p.old), a.documentGutter(p.draft)))
 	} else {
 		need = 280
-		if a.handlers != &wrappedEditor { // wrapped lines never run off the edge
+		if a.paneGroup() != nil {
+			need = max(need, splitMapColumns*a.cw)
+		} else if a.handlers != &wrappedEditor { // wrapped lines never run off the edge
 			need = max(need, mapMinColumns*a.cw)
 		}
 		need += a.gutter()
 	}
 	// Collapse toward the minimum before squeezing a narrow code pane.
-	available := a.w - a.Width
+	available := a.editorEdge() - a.editorLeft()
 	if panes {
 		available /= 2
 	}
-	w := min(a.prefs.MinimapWidth, a.w-a.Width-need, max(minMapWidth, available-496))
+	w := min(a.prefs.MinimapWidth, a.editorEdge()-a.editorLeft()-need, max(minMapWidth, available-496))
 	if w < minMapWidth {
 		return 0
 	}
@@ -53,7 +55,7 @@ func (a *app) mapWidth() int {
 
 func (a *app) mapPanel(s scrollList) box {
 	w := a.mapWidth()
-	return box{a.w - w, s.top(), w, s.height}
+	return box{a.editorEdge() - w, s.top(), w, s.height}
 }
 
 type mapMark struct {
@@ -206,7 +208,7 @@ type mapProblems struct {
 }
 
 func (a *app) updateMapProblems(count int, rows *visualRows) {
-	m := &a.minimap.problems
+	m := &a.paneMap().problems
 	d := a.mapDocument()
 	if d == nil || d.readOnly || count < 1 {
 		*m = mapProblems{}
@@ -289,7 +291,7 @@ func markRuns(runs []mapMark, marks []byte) []mapMark {
 // Until the replacement texture arrives, paint and hit-test the existing
 // one in its original coordinates. Never install old breaks in the editor.
 func (a *app) displayedTrack(s scrollList, offset int) (scrollList, int, *wrapIndex) {
-	m := &a.minimap
+	m := a.paneMap()
 	if !s.minimap || a.handlers != &wrappedEditor || m.rows == nil || m.doc != a.mapDocument() ||
 		(m.have.split != nil) != (a.revision != nil && a.revision.split) {
 		return s, offset, nil
@@ -310,6 +312,9 @@ func (w wrapIndex) mapOffset(px, stride int, dst wrapIndex) int {
 }
 
 func (a *app) resizingEditor() bool {
+	if a.session != nil && a.groups != nil && a.groups.resize != nil {
+		return true
+	}
 	switch a.drag {
 	case "split", "webResize", "corner":
 		return true
@@ -324,14 +329,15 @@ func (a *app) drawMinimap(s scrollList) {
 	if p.w == 0 || p.h < 10 {
 		return
 	}
-	m := &a.minimap
+	m := a.paneMap()
 	a.editorShadow(p, -1, 1)
 	a.fill(p.x, p.y, p.w, p.h, a.bg)
 	// Draw the handle behind the code so visible lines keep their full color.
 	if thumb > 0 {
-		active := p.has(a.mx, a.my) || a.drag == "minimap"
+		drag := a.passive == nil && a.drag == "minimap"
+		active := drag || p.has(a.mx, a.my) && !a.editorSeparatorAt(a.mx, a.my)
 		alpha := uint8(224)
-		if a.drag == "minimap" {
+		if drag {
 			alpha = 120
 		} else if active {
 			alpha = 88
@@ -393,7 +399,8 @@ func (a *app) drawMinimap(s scrollList) {
 			// The final stroke starts at the end of the thumb's travel.
 			samples = -samples
 		}
-		tint := ink(a.px(1)<<16 | cols)
+		// Pack stroke height, texture offset and column count for vertexShader.
+		tint := ink(a.px(1)<<24 | m.slot*mapCols<<8 | cols)
 		a.list = append(a.list, quad{uint16(b.x), uint16(b.y), uint16(b.w), uint16(b.h), -2, int16(samples), tint})
 	}
 	// Keep 60% of the text contrast outside the viewport. Markers draw on top.

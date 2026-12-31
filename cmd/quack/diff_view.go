@@ -260,7 +260,7 @@ func (a *app) drawClosingGuest() {
 	clip := a.clip
 	a.clip = g.box
 	// Keep the open tab's colors, so that it only shrinks.
-	a.tabShape(a.tabRow.profile, g.box, a.bg, a.blue.opacity(45), true)
+	a.tabFace(a.tabRow.profile, g.box, a.bg, tabLook{selected: true})
 	a.bottomLine(g.x, g.y+g.h, g.w, a.border)
 	g.box = a.tabRow.profile.content(g.box)
 	g.from -= 2 * a.tabRow.profile.pad
@@ -306,7 +306,7 @@ func (a *app) drawGuest() {
 	}
 	mid := b.y + b.h/2
 	path := a.guestFile()
-	a.tabShape(a.tabRow.profile, b, a.bg, a.blue.opacity(45), true)
+	a.tabFace(a.tabRow.profile, b, a.bg, tabLook{selected: true})
 	clip := a.clip
 	a.clip = b
 	defer func() { a.clip = clip }()

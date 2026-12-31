@@ -84,11 +84,11 @@ func (a *app) codeView() {
 				a.drawEditorLoading()
 			}
 		} else {
-			a.note(a.Width+14, a.barHeight()+28, a.fitName(&a.small, v.note, a.w-a.Width-25), a.dim)
+			a.note(a.editorLeft()+14, a.editorTop()+28, a.fitName(&a.small, v.note, a.editorEdge()-a.editorLeft()-25), a.dim)
 		}
 		return
 	}
-	topBar := a.barHeight()
+	topBar := a.editorTop()
 	d := a.doc()
 	if p := a.revision; p != nil && p.old == nil {
 		if p.labelAt.IsZero() {
@@ -103,7 +103,7 @@ func (a *app) codeView() {
 					a.drawEditorLoading()
 				}
 			} else if t.diff != nil {
-				a.note(a.Width+14, topBar+28, a.fitName(&a.small, "Select this tab again to load its changes", a.w-a.Width-25), a.dim)
+				a.note(a.editorLeft()+14, topBar+28, a.fitName(&a.small, "Select this tab again to load its changes", a.editorEdge()-a.editorLeft()-25), a.dim)
 			} else if t.missing {
 				a.missingFilePanel(t, a.editorBottom())
 			}
@@ -140,7 +140,7 @@ func (a *app) codeView() {
 		if a.changes.open != nil {
 			d.row = a.changes.sourceRow()
 		}
-		a.drawCodePane(s, d, a.Width, a.codeRight())
+		a.drawCodePane(s, d, a.editorLeft(), a.codeRight())
 	}
 	a.finishEditor(s)
 }
@@ -161,7 +161,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if d.src.ready == nil {
 		columns.bound()
 	}
-	active := d == a.doc()
+	active := a.passive == nil && d == a.doc()
 	p := a.revision
 	var gaps lineGaps
 	if p != nil {
@@ -255,9 +255,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			}
 		}
 		if h != nil && line >= h.line && line < h.line+h.added {
-			a.fill(a.Width, y, a.w-a.Width, a.lh, a.gitNew.opacity(33))
+			a.fill(a.editorLeft(), y, a.editorEdge()-a.editorLeft(), a.lh, a.gitNew.opacity(33))
 			if a.changes.pick.selected(row) {
-				a.fill(a.Width, y, a.w-a.Width, a.lh, a.selection)
+				a.fill(a.editorLeft(), y, a.editorEdge()-a.editorLeft(), a.lh, a.selection)
 			}
 			a.icon(iconPlus, a.markerX(), y+a.lh/2, a.gitNew)
 			num = a.gitNew
@@ -282,7 +282,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		}
 		if issues != nil {
 			num = a.diagnosticColor(issues.spans[0].item.Severity)
-			a.fill(a.Width, y, right-a.Width, a.lh, num.opacity(20))
+			a.fill(a.editorLeft(), y, right-a.editorLeft(), a.lh, num.opacity(20))
 		}
 		if !a.zen && a.prefs.LineNumbers {
 			if p != nil && p.split && p.stacked {
@@ -405,7 +405,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		extra := preview.draw(a, rowStart, y, baseline, size)
 		a.shiftX = scrollShift{}
 		a.clip = pane
-		if !a.zen && !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
+		if a.passive == nil && !a.zen && !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil
 			endX := 0
 			if inline {
@@ -454,8 +454,8 @@ func (a *app) finishEditor(s scrollList) {
 	if s.minimap {
 		a.drawMinimap(s)
 	} else {
-		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll"
-		a.drawScrollbar(s, a.w, active)
+		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.passive == nil && a.drag == "scroll"
+		a.drawScrollbar(s, a.editorEdge(), active)
 		if p := a.revision; p != nil && p.split && a.prefs.Minimap {
 			a.drawSplitMarks(s, p)
 		}

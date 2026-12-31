@@ -49,12 +49,12 @@ func TestTabMenuBackgroundTab(t *testing.T) {
 	target.Preview = true
 	x := a.tabs[1].closeBox().x + 10
 	m := tabContext(t, a, x)
-	want := []string{"Pin Tab", "Reveal File in Tree", "Copy Path", "Close Tab", "Close Tabs to the Right", "Close All Other Tabs", "Reopen Closed Tab"}
+	want := []string{"Pin Tab", "Reveal File in Tree", "Copy Path", "Close Tab", "Close Tabs to the Right", "Close All Other Tabs", "Reopen Closed Tab", "Split Editor Right", "Split Editor Down"}
 	if m.tab != target || a.current() != active || m.count() != len(want) {
 		t.Fatal("right click changed selection or targeted the wrong tab")
 	}
 	for i, label := range want {
-		if m.action(i).label != label || m.divider(i) != (i == 3 || i == 6) {
+		if m.action(i).label != label || m.divider(i) != (i == 3 || i == 6 || i == 7) {
 			t.Fatal("wrong menu grouping", i, m.action(i))
 		}
 	}
@@ -213,6 +213,9 @@ func TestTabBarWindowGrip(t *testing.T) {
 	a.key(event{key: "Escape"})
 	a.strip.buttons[newTabButton] = box{a.strip.drag.x - newTabWidth, 0, newTabWidth, bar}
 	for _, b := range a.strip.buttons[saveButton:] {
+		if b.w == 0 {
+			continue // Only visible controls own clicks.
+		}
 		a.mouse(event{kind: evDown, button: 3, x: b.x + b.w/2, y: tabMid})
 		if a.treeMenu != nil {
 			t.Fatal("title bar control opened the tab menu")

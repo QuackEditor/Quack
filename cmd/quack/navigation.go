@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -10,6 +11,7 @@ type location struct {
 	name     string
 	caret    cursor
 	row, col position
+	view     *closedView
 }
 type locations []location
 type navigation struct {
@@ -23,7 +25,7 @@ func (l *locations) push(p location) {
 		return
 	}
 	s := *l
-	if n := len(s); n > 0 && s[n-1].name == p.name && s[n-1].caret == p.caret {
+	if n := len(s); n > 0 && s[n-1].name == p.name && s[n-1].caret == p.caret && s[n-1].view == nil && p.view == nil {
 		s[n-1] = p
 		return
 	}
@@ -62,7 +64,7 @@ func (t *tab) location() location {
 		return location{}
 	}
 	if d := t.doc; d != nil {
-		return location{t.Name, d.main(), d.row, d.col}
+		return location{name: t.Name, caret: d.main(), row: d.row, col: d.col}
 	}
 	p := location{name: t.Name, row: t.Row, col: t.Col}
 	if len(t.Carets) > 0 {
@@ -97,7 +99,11 @@ func (a *app) switchTab(i int) {
 }
 
 func (a *app) restoreLocation(p location, permanent bool) bool {
-	a.openMode(p.name, !permanent)
+	if permanent {
+		a.openFileTab(p.name, false, &p)
+	} else {
+		a.openMode(p.name, true)
+	}
 	if a.showingKept() {
 		return a.activeName() == p.name
 	}
@@ -111,6 +117,17 @@ func (a *app) restoreLocation(p location, permanent bool) bool {
 	// The disk version may have changed since this position was saved.
 	d.rememberSelection()
 	d.set(cursor{d.boundary(p.caret.Anchor), d.boundary(p.caret.Head)})
+	if p.view != nil && a.grouped() {
+		// A view can be scrolled far from its caret. Restoring it should
+		// not drag that position back to the caret or scroll its sibling.
+		d.row, d.col = max(0, p.row), max(0, p.col)
+		d.asciiColumn = p.view.ASCII
+		if d.binary() && p.view.HexCols > 0 {
+			d.hexCols = p.view.HexCols
+		}
+		a.groupChanged()
+		return true
+	}
 	a.scrollViewport(p.row, p.col)
 	a.reveal()
 	return true
@@ -136,8 +153,10 @@ func (a *app) travel(forward bool) {
 
 func (a *app) reopenTab() {
 	defer a.remember(a.location())
-	for len(a.nav.closed) > 0 {
-		p := a.nav.closed.pop()
+	for i := a.reopenIndex(); i >= 0; i = a.reopenIndex() {
+		list := a.nav.closed
+		p := list[i]
+		a.nav.closed = slices.Delete(list, i, i+1)
 		if a.restoreLocation(p, true) {
 			return
 		}

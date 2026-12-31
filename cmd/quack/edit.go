@@ -29,6 +29,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	parked      map[*editorGroup]*editorView
 	wrap        *wrapLayout
 	readOnly    bool // temporary Git revision, never a session tab
 	capture     *macroState
@@ -223,6 +224,14 @@ func (d *document) history(redo bool) {
 	// A new edit can discard redo while this backing array stays live.
 	(*from)[len(*from)-1] = revision{}
 	*from = (*from)[:len(*from)-1]
+	if len(d.parked) > 0 {
+		var edits []viewEdit
+		compare(d.root, prev.root, func(a, x, b, y int, _ []byte) bool {
+			edits = append(edits, viewEdit{a, x, y})
+			return true
+		})
+		d.shiftViews(d.root, prev.root, edits)
+	}
 	d.root = prev.root
 	d.snippet = nil
 	d.mapEdits = nil
@@ -323,6 +332,13 @@ func (d *document) apply(ops []change, typing bool) {
 	} else {
 		d.typedRun = cursor{}
 		d.root = old.replaceMany(valid)
+	}
+	if len(d.parked) > 0 {
+		edits := make([]viewEdit, len(valid))
+		for i, o := range valid {
+			edits[i] = viewEdit{o.a, o.b, next[i].Head}
+		}
+		d.shiftViews(old, d.root, edits)
 	}
 	d.trackMapEdit(old, valid)
 	if d.wrap != nil {

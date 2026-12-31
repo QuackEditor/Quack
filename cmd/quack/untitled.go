@@ -117,6 +117,7 @@ func (a *app) forgetUntitled(t *tab) {
 	gone := func(p location) bool { return p.name == t.Name }
 	a.nav.back = slices.DeleteFunc(a.nav.back, gone)
 	a.nav.forward = slices.DeleteFunc(a.nav.forward, gone)
+	a.nav.closed = slices.DeleteFunc(a.nav.closed, gone)
 	if gone(a.nav.lastEdit) {
 		a.nav.lastEdit = location{}
 	}

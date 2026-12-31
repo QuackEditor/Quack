@@ -110,16 +110,23 @@ type tabGroup struct {
 
 func (a *app) requestCloseGroup(first int, except *tab) {
 	group := tabGroup{except: except, targets: make(map[*tab]bool)}
-	for _, t := range a.Tabs[first:] {
+	tabs := a.Tabs
+	if a.grouped() {
+		tabs = a.groups.focus.tabs
+		if first > 0 {
+			first = slices.Index(tabs, except) + 1
+		}
+	}
+	for _, t := range tabs[first:] {
 		if t != except && a.canCloseInGroup(t) {
-			group.targets[t] = t.dirty()
+			group.targets[t] = t.dirty() && len(t.parked) == 0
 			if group.targets[t] {
 				group.dirty++
 			}
 		}
 	}
 	if group.dirty == 0 {
-		a.closeSavedFrom(first, except)
+		a.closeGroup(0, except, group.targets)
 		return
 	}
 	a.pendingClose = group
@@ -129,9 +136,23 @@ func (a *app) requestCloseGroup(first int, except *tab) {
 func (a *app) closeGroup(first int, except *tab, targets map[*tab]bool) {
 	active := a.current()
 	keep := a.Tabs[:first]
+	detached := false
+	grouped := a.grouped()
 	for _, t := range a.Tabs[first:] {
 		discard, selected := targets[t]
-		if t == except || !a.canCloseInGroup(t) || targets != nil && !selected || t.dirty() && !discard {
+		if t == except || !a.canCloseInGroup(t) || targets != nil && !selected || grouped && !slices.Contains(a.groups.focus.tabs, t) {
+			keep = append(keep, t)
+			continue
+		}
+		if grouped && a.detachView(t) {
+			detached = true
+			keep = append(keep, t)
+			if active == t {
+				active = except
+			}
+			continue
+		}
+		if t.dirty() && !discard {
 			keep = append(keep, t)
 			continue
 		}
@@ -140,14 +161,14 @@ func (a *app) closeGroup(first int, except *tab, targets map[*tab]bool) {
 		} else if t.Untitled {
 			a.forgetUntitled(t)
 		} else {
-			a.nav.closed.push(t.location())
+			a.rememberClosedTab(t)
 		}
 		t.stopDownload()
 		if t.doc != nil {
 			t.doc.close()
 		}
 	}
-	if len(keep) == len(a.Tabs) {
+	if len(keep) == len(a.Tabs) && !detached {
 		return
 	}
 	clear(a.Tabs[len(keep):])

@@ -87,11 +87,11 @@ func (a *app) gutterPress(e event) (*gitHunk, bool) {
 // A click on a deletion can land on either side of the line boundary.
 // Leave the number itself available for the usual full-line selection.
 func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
-	if a.zen {
+	if a.zen || a.editorSeparatorAt(x, y) {
 		return nil, false
 	}
 	g := &a.changes
-	if a.revision != nil || len(g.hunks) == 0 || x < a.Width+4 || x >= a.codeRight() || y < a.barHeight() || y >= a.editorBottom() {
+	if a.revision != nil || len(g.hunks) == 0 || x < a.editorLeft()+4 || x >= a.codeRight() || y < a.editorTop() || y >= a.editorFloor() {
 		return nil, false
 	}
 	if d := a.doc(); d == nil || g.name != a.activeName() || g.snapshot != d.root {
@@ -130,7 +130,7 @@ func (a *app) drawMarkers(s scrollList) {
 	}
 	hover, _ := a.gutterHit(a.mx, a.my)
 	x := a.markerX()
-	for row := s.index(a.barHeight() - 6); row <= min(s.count, s.index(a.editorBottom()+6)); row++ {
+	for row := s.index(a.editorTop() - 6); row <= min(s.count, s.index(a.editorFloor()+6)); row++ {
 		line := a.sourceLine(row)
 		h := g.at(line)
 		if h == nil || g.open == h {
@@ -162,7 +162,7 @@ func (a *app) drawMarkers(s scrollList) {
 func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 	g := &a.changes
 	h := g.open
-	x, w := a.Width, a.codeRight()-a.Width
+	x, w := a.editorLeft(), a.codeRight()-a.editorLeft()
 	if row == h.line {
 		mid := y + a.lh/2
 		a.fill(x, y, w, a.lh, a.top)
@@ -182,7 +182,7 @@ func (a *app) hunkRow(row, y, baseline int, horizontal scrollShift) {
 		if h.added > 0 {
 			a.note(at, mid+4, "+"+strconv.Itoa(h.added), a.gitNew)
 		}
-		if a.comparison == nil && a.codeRight()-a.Width >= 430 {
+		if a.comparison == nil && a.codeRight()-a.editorLeft() >= 430 {
 			over := commandID(0)
 			if a.overTool(box{x, y, w, a.lh}) {
 				over = a.restoreButton(a.mx, a.my)

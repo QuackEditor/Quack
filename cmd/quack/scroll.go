@@ -118,10 +118,10 @@ type scrollList struct {
 }
 
 func (a *app) plainEditorList() scrollList {
-	topBar := a.barHeight()
+	topBar := a.editorTop()
 	d := a.doc()
 	s := scrollList{
-		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.editorBottom() - topBar - a.findBarHeight(),
+		header: topBar, pos: &d.row, stride: a.lh, pad: codePad, height: a.editorFloor() - topBar,
 		count: d.root.lines(), motion: &a.wheel, scrollPastEnd: a.prefs.ScrollPastEnd,
 		minimap: a.mapWidth() > 0,
 	}
@@ -657,7 +657,7 @@ func (a *app) dragList(s scrollList, y int) {
 		if at == track {
 			px = s.limit()
 		} else {
-			px = (wrapIndex{rows: a.minimap.rows}).mapOffset(px, s.stride, *live)
+			px = (wrapIndex{rows: a.paneMap().rows}).mapOffset(px, s.stride, *live)
 		}
 	}
 	a.scrollTo(s, float64(px))

@@ -65,7 +65,7 @@ func (a *app) wrapGrid() *wrapLayout {
 			}
 		}
 	} else {
-		pane(0, d, a.editorRight()-a.Width)
+		pane(0, d, a.editorRight()-a.editorLeft())
 	}
 	if *ref == nil || (*ref).wrapKey != k {
 		old := *ref

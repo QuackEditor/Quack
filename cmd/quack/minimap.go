@@ -65,7 +65,10 @@ func (a *app) mapKey(d *document) mapKey {
 
 // The common typing path only invalidates a few lines. Changing the line
 // count can move every sample, so invalidate the bounded overview instead.
-type mapEdits struct{ first, end int }
+type mapEdits struct {
+	base       *tree
+	first, end int
+}
 
 func (d *document) trackMapEdit(old *tree, ops []change) {
 	r := d.mapEdits
@@ -75,6 +78,9 @@ func (d *document) trackMapEdit(old *tree, ops []change) {
 	if old.lines() != d.root.lines() {
 		d.mapEdits = nil
 		return
+	}
+	if r.end == 0 {
+		r.base = old
 	}
 	first := old.prefix(ops[0].a).lines
 	end := old.prefix(ops[len(ops)-1].b).lines + 1
@@ -94,6 +100,11 @@ func (k mapKey) sample(y int) int {
 }
 
 func (k mapKey) dirtyRows(previous mapKey, edits *mapEdits) (int, int) {
+	// Another view may have finished a newer wrapped map and restarted
+	// edit tracking while this one was still rendering the old snapshot.
+	if edits != nil && edits.base != previous.root {
+		edits = nil
+	}
 	previous.root = k.root
 	full := k != previous || edits == nil || edits.end == 0 || k.hunk != (gitHunk{})
 	if k.wrap != nil {
@@ -264,6 +275,7 @@ type mapResult struct {
 }
 
 type minimap struct {
+	slot       int
 	marks      mapMarks
 	problems   mapProblems
 	doc        *document
@@ -284,10 +296,66 @@ func (m *minimap) stop() {
 	m.cancel, m.result, m.due = nil, nil, time.Time{}
 }
 
+func (a *app) stopMinimaps() {
+	a.minimap.stop()
+	if d := a.minimap.doc; d != nil {
+		d.mapEdits = nil
+	}
+	for i := range a.extraMaps {
+		a.extraMaps[i].stop()
+		if d := a.extraMaps[i].doc; d != nil {
+			d.mapEdits = nil
+		}
+	}
+	a.extraMaps = nil
+}
+
+func (a *app) paneMap() *minimap {
+	if g := a.paneGroup(); g != nil && g.mapSlot > 0 && g.mapSlot <= len(a.extraMaps) {
+		return &a.extraMaps[g.mapSlot-1]
+	}
+	return &a.minimap
+}
+
+// Keep slots in layout order so changing keyboard focus costs no uploads.
+// Plain views of the same draft use identical samples, even at different
+// widths. Wrapped views each need their own measured line breaks.
+func (a *app) mapGroups() []*editorGroup {
+	if !a.grouped() || !a.prefs.Minimap {
+		return nil
+	}
+	a.layoutGroups()
+	gs := a.groups
+	clear(gs.maps)
+	gs.maps = gs.maps[:0]
+	gs.root.each(func(g *editorGroup) {
+		g.mapSlot = 0
+		t := g.selected
+		if g.area.w == 0 || t.doc == nil || t.doc.binary() {
+			return
+		}
+		if !a.wrapFor(t.Name, t.doc) && (t != a.current() || a.changes.open == nil) {
+			for i, other := range gs.maps {
+				if other.selected == t {
+					g.mapSlot = i
+					// The narrower view may have collapsed to a scrollbar.
+					if g.area.w > other.area.w {
+						gs.maps[i] = g
+					}
+					return
+				}
+			}
+		}
+		g.mapSlot = len(gs.maps)
+		gs.maps = append(gs.maps, g)
+	})
+	return gs.maps
+}
+
 // The texture matches the document and layout on screen, though it can lag
 // behind the latest edits.
 func (a *app) mapReady() bool {
-	m := &a.minimap
+	m := a.paneMap()
 	split := a.revision != nil && a.revision.split
 	return m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split &&
 		(!split || m.have.split.stacked == a.revision.stacked) && (m.have.wrap != nil) == (a.handlers == &wrappedEditor)
@@ -300,8 +368,32 @@ func (a *app) pollMinimap(now time.Time) {
 	// A comparison that just arrived has yet to choose Unified or Split.
 	// Drawing would choose too late, with nothing left to wake the window.
 	a.bindEditor()
+	groups := a.mapGroups()
+	if extra := max(0, len(groups)-1); extra != len(a.extraMaps) {
+		// Resizing the texture invalidates every slot, including the first.
+		a.stopMinimaps()
+		a.minimap = minimap{spare: a.minimap.spare}
+		a.extraMaps = make([]minimap, extra)
+		for i := range a.extraMaps {
+			a.extraMaps[i].slot = i + 1
+		}
+	}
 	a.waitForMap(now)
-	m, d := &a.minimap, a.mapDocument()
+	if len(groups) == 0 {
+		a.pollPaneMap(now)
+		return
+	}
+	for _, g := range groups {
+		if g == a.groups.focus {
+			a.pollPaneMap(now)
+		} else {
+			a.withGroup(g, func(*document) { a.pollPaneMap(now) })
+		}
+	}
+}
+
+func (a *app) pollPaneMap(now time.Time) {
+	m, d := a.paneMap(), a.mapDocument()
 	// A temporary collapse during a drag shouldn't discard the texture.
 	if a.resizingEditor() && a.prefs.Minimap && a.mapReady() && a.mapWidth() == 0 {
 		return
@@ -312,7 +404,7 @@ func (a *app) pollMinimap(now time.Time) {
 		if m.doc != nil {
 			m.doc.mapEdits = nil
 		}
-		*m = minimap{spare: m.spare}
+		*m = minimap{spare: m.spare, slot: m.slot}
 		if disabled {
 			m.spare = nil
 		}
@@ -353,7 +445,7 @@ func (a *app) pollMinimap(now time.Time) {
 				m.stop()
 				if len(pixels) > 0 {
 					if a.win != nil && a.win.handle != nil {
-						a.win.uploadMap(m.first, pixels)
+						a.win.uploadMap(m.slot, 1+len(a.extraMaps), m.first, pixels)
 					}
 					m.rows = nil
 					if out.layout != nil {

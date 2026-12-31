@@ -1019,7 +1019,7 @@ func (a *app) drawOverviewTab() {
 	over := !a.popupOpen() && !a.confirming() && a.drag == "" && a.overOverviewTab(a.mx, a.my)
 	clip := a.clip
 	a.clip = b
-	text := a.tabFace(a.tabRow.profile, b, a.bg, on, over)
+	text := a.tabFace(a.tabRow.profile, b, a.bg, tabLook{selected: on, hover: over})
 	b = a.tabRow.profile.content(b)
 	mid := b.y + b.h/2
 	a.icon(iconGitDiff, b.x+tabIcon+7, mid, text)

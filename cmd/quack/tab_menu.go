@@ -18,15 +18,20 @@ func (a *app) openTabMenu(x, y int) {
 
 func (a *app) openTabMenuAt(x, y, i int) {
 	m := &treeMenu{x: x, y: y, selected: -1}
-	reopen := tabMenuAction{treeAction{"reopenTab", "Reopen Closed Tab", iconClock}, "Ctrl+Shift+T", len(a.nav.closed) == 0}
+	reopen := tabMenuAction{treeAction{"reopenTab", "Reopen Closed Tab", iconClock}, "Ctrl+Shift+T", a.reopenIndex() < 0}
 	if i >= 0 && i < len(a.Tabs) {
 		m.tab = a.Tabs[i]
 		pin := "Pin Tab"
 		if m.tab.Pinned {
 			pin = "Unpin Tab"
 		}
-		right := slices.ContainsFunc(a.Tabs[i+1:], a.canCloseInGroup)
-		others := right || slices.ContainsFunc(a.Tabs[:i], a.canCloseInGroup)
+		tabs := a.Tabs
+		if a.grouped() && slices.Contains(a.groups.focus.tabs, m.tab) {
+			tabs = a.groups.focus.tabs
+			i = slices.Index(tabs, m.tab)
+		}
+		right := slices.ContainsFunc(tabs[i+1:], a.canCloseInGroup)
+		others := right || slices.ContainsFunc(tabs[:i], a.canCloseInGroup)
 		m.tabs = []tabMenuAction{
 			{treeAction{"pinTab", pin, iconPin}, "", false},
 			{treeAction{"revealFile", "Reveal File in Tree", iconFolder}, "Ctrl+Shift+E", m.tab.Untitled},
@@ -35,6 +40,16 @@ func (a *app) openTabMenuAt(x, y, i int) {
 			{treeAction{"closeRight", "Close Tabs to the Right", iconCloseRight}, "", !right},
 			{treeAction{"closeOthers", "Close All Other Tabs", iconCloseOthers}, "", !others},
 			reopen,
+		}
+		if m.tab.diff == nil && m.tab.page == nil {
+			m.tabs = append(m.tabs,
+				tabMenuAction{treeAction{"splitRight", "Split Editor Right", iconSplitRight}, "Ctrl+Alt+\\", false},
+				tabMenuAction{treeAction{"splitDown", "Split Editor Down", iconSplitDown}, "Ctrl+Alt+-", false})
+			if a.grouped() {
+				m.tabs = append(m.tabs,
+					tabMenuAction{treeAction{"moveGroup", "Move Tab to Next Editor Group", iconMoveGroup}, "Ctrl+Alt+Shift+PageDown", false},
+					tabMenuAction{treeAction{"joinGroups", "Join All Editor Groups", iconJoinGroups}, "", false})
+			}
 		}
 	} else {
 		m.tabs = []tabMenuAction{reopen}
@@ -56,6 +71,15 @@ func (a *app) chooseTabAction(target *tab, mode string) {
 		return
 	}
 	switch mode {
+	case "splitRight", "splitDown", "moveGroup":
+		a.switchTab(i)
+		if mode == "moveGroup" {
+			a.cycleGroup(1, true)
+		} else {
+			a.splitEditor(mode == "splitDown")
+		}
+	case "joinGroups":
+		a.groupKey(joinEditors)
 	case "pinTab":
 		a.pinTab(target)
 	case "revealFile":

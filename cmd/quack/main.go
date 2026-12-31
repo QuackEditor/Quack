@@ -245,7 +245,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.closeHistory()
 	defer a.closeReview()
 	defer a.changes.stop()
-	defer a.minimap.stop()
+	defer a.stopMinimaps()
 	defer a.goTypes.stop()
 	defer a.stopLSP()
 	defer a.extensions.webWorkers.Wait()
@@ -399,6 +399,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 					a.setSymbolModifier(event{})
 					a.treeMenu = nil
 					a.endTabDrag(false)
+					a.cancelGroupDrag()
 					a.status.menu, a.status.pressed = 0, 0
 					if a.picker != nil {
 						a.picker.pressed = 0
@@ -595,6 +596,7 @@ func (a *app) loadProject(file string) {
 	if a.session != nil {
 		a.useFileAssociations()
 		a.session.capture = a.captureWorld
+		a.loadGroups()
 		if a.World != nil {
 			a.recallWorld(a.World)
 		}

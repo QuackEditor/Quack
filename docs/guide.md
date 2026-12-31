@@ -319,6 +319,33 @@ Line and column numbers start at one. Columns follow the displayed tab width. Ba
 
 Enter `75%` in Go to Line to move three quarters of the way through the current buffer, measured in bytes. Quack snaps to a character boundary. If the destination is still being indexed, you can keep working. Editing, moving the cursor, pressing Esc or switching tabs cancels the jump.
 
+### Editor groups
+
+Right-click a file tab and choose **Split Editor Right** or **Split Editor Down**. The top row shows the project and active file. Each group gets a full-width tab bar below the window controls.
+
+Both groups show the same file. Each view has its own selections, scroll position and minimap. Click or drag either minimap to scroll that view. Edits, undo and saves apply to the shared document. Closing one view leaves the other open.
+
+Click in a group to focus it, then open a file from the tree or Quick Open. If the file is already open, Quack takes you to its group. Each group has its own preview tab. Use **+** to create a new tab in that group. Scroll over a pane to read it without moving keyboard focus.
+
+Press `Ctrl+Shift+T` or choose **Reopen Closed Tab** on a group's tab bar to restore its most recently closed tab. If another group still has the file open, the restored view shares its draft and keeps its own caret and scroll position. If you just closed the last tab in a group, reopening it also brings back the split.
+
+Drag a tab to another group's tab bar to place it between tabs, or drop it in the middle of the editor to move it there. Drop it near an edge to split in that direction. If it's the only tab in its group, dropping it at its own edge gives you a second view. Press Esc to cancel a drag.
+
+Drag a divider to resize a group. Where dividers meet, drag the intersection to resize both directions at once. Double-click a divider to split the space equally or double-click the intersection to reset both directions.
+
+Click the four corners at the right of a tab bar to maximize that group and click again to restore the layout. When the window gets too small, Quack temporarily shows just the focused group. Git reviews, extension pages and Zen mode use the full editor area.
+
+| Action | Default shortcut |
+| --- | --- |
+| Split right or down | `Ctrl+Alt+\` or `Ctrl+Alt+-` |
+| Focus the previous or next group | `Ctrl+Alt+PageUp` or `Ctrl+Alt+PageDown` |
+| Move the tab to the previous or next group | Add `Shift` to either focus shortcut |
+| Shrink or grow the focused group | `Ctrl+Alt+[` or `Ctrl+Alt+]` |
+| Maximize or restore | `Ctrl+Alt+M` |
+| Switch tabs within a group | `Ctrl+Tab`, `Ctrl+Shift+Tab` or `Ctrl+1` through `Ctrl+9` |
+
+Quack remembers the layout when you reopen the project. Click the inward chevrons beside the panel buttons on the top row to bring everything back to a single tab bar. **Join All Editor Groups** also appears in the tab menu and command palette. Each file keeps one tab, with the focused view preserved.
+
 ### Word wrap
 
 Choose **Off**, **On** or **Auto** under **Settings → Preferences → Editor → Word wrap**. **Auto** wraps files Quack identifies as Plain text or Markdown, including README files, reStructuredText and AsciiDoc. It leaves code unwrapped. **Auto** is the default. When you upgrade from the old two-way switch, **Off** becomes **Auto** and **On** stays on. Choosing **Off** in the new settings keeps wrapping off.
@@ -958,7 +985,7 @@ Hover over a swatch to preview it. Click to save it for this project and turn of
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. Quack estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 
-**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. Set its width from 64 to 176 pixels beside the switch in Settings.
+**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. In a split layout, each group keeps its minimap until there’s room for fewer than about 32 columns. Set its width from 64 to 176 pixels beside the switch in Settings.
 
 Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling and changing the window height reuse the cached overview. Git and Problems markers stay sharp as the text scales.
 

@@ -353,6 +353,9 @@ func (a *app) chooseHintProvider() {
 }
 
 func (a *app) providerChoices() *hintChoices {
+	if a.passive != nil {
+		return nil
+	}
 	h := a.extensions.hint
 	if !a.currentHint(h) {
 		return nil

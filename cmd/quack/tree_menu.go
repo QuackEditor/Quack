@@ -328,7 +328,7 @@ func (m *treeMenu) divider(i int) bool {
 		i -= n
 	}
 	if m.tabs != nil {
-		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
+		return i > 0 && (m.tabs[i].mode == "splitRight" || m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
 	}
 	if m.doc != nil {
 		return len(m.links) > 0 && i == len(m.links) || m.blame && i == m.standardCount() || m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)

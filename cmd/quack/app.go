@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	passive        *editorGroup
 	zen            bool
 	term           *terminalPanel
 	web            webViews
@@ -123,6 +124,7 @@ type app struct {
 	pendingStage               *stageRequest
 	changes                    diffTracker
 	minimap                    minimap
+	extraMaps                  []minimap
 	mx, my                     int
 	myOffsetPx                 int
 	drag                       string
@@ -298,10 +300,22 @@ func (a *app) open(name string) {
 func (a *app) insertTabs(tabs ...*tab) int {
 	at := min(a.Active+1, len(a.Tabs))
 	a.Tabs = slices.Insert(a.Tabs, at, tabs...)
+	// Rename and Replace in Project can open a batch without selecting it.
+	if a.groups != nil {
+		g := a.groups.focus
+		g.tabs = slices.Insert(g.tabs, slices.Index(g.tabs, g.selected)+1, tabs...)
+		for _, t := range tabs {
+			t.owner = g
+		}
+	}
 	return at
 }
 
 func (a *app) openMode(name string, preview bool) {
+	a.openFileTab(name, preview, nil)
+}
+
+func (a *app) openFileTab(name string, preview bool, reopen *location) {
 	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
 		a.message(waitForRename)
 		return
@@ -313,10 +327,13 @@ func (a *app) openMode(name string, preview bool) {
 	slot := len(a.Tabs)
 	for i, t := range a.Tabs {
 		if t.Name == name && !a.yieldName(t) {
+			if reopen != nil && t.page == nil && t.diff == nil && !a.reopenExisting(t, reopen.view) {
+				return
+			}
 			a.activate(i)
 			return
 		}
-		if preview && t.Preview && t.diff == nil && !t.Pinned && !t.dirty() && !a.busy(t) {
+		if preview && (a.groups == nil || t.owner == a.groups.focus) && t.Preview && t.diff == nil && !t.Pinned && !t.dirty() && !a.busy(t) {
 			slot = i
 		}
 	}
@@ -353,7 +370,15 @@ func (a *app) openMode(name string, preview bool) {
 		}
 		a.Tabs = slices.Delete(a.Tabs, slot, slot+1)
 	}
-	a.showTab(a.insertTabs(t))
+	if reopen != nil && reopen.view != nil {
+		a.reopenGroup(reopen.view)
+	}
+	i := a.insertTabs(t)
+	if reopen != nil && reopen.view != nil && a.grouped() {
+		g := a.groups.focus
+		moveSlot(g.tabs, slices.Index(g.tabs, t), clamp(reopen.view.Index, 0, len(g.tabs)-1))
+	}
+	a.showTab(i)
 }
 func (a *app) keepPreview() {
 	if t := a.current(); t != nil && t.Preview {
@@ -467,6 +492,9 @@ func (a *app) showTab(i int) {
 		return
 	}
 	err := a.loadTab(t)
+	if a.groups != nil {
+		t.useView(a.groups.focus)
+	}
 	a.bindEditor()
 	a.indexGoTypes(false)
 	if t.missing {
@@ -484,6 +512,7 @@ func (a *app) showTab(i int) {
 // Remember the order tabs were used in, also across restarts.
 func (a *app) selectTab(i int) {
 	a.Active = i
+	a.syncGroups()
 	last := 0
 	for _, t := range a.Tabs {
 		last = max(last, t.Used)
@@ -516,6 +545,9 @@ func (a *app) removeTab(i int, discard bool) {
 	if i < 0 || i >= len(a.Tabs) {
 		return
 	}
+	if a.closeView(a.Tabs[i]) {
+		return
+	}
 	if a.busy(a.Tabs[i]) {
 		a.message("Wait for this file to finish saving")
 		return
@@ -538,7 +570,7 @@ func (a *app) removeTab(i int, discard bool) {
 	} else if t.Untitled {
 		a.forgetUntitled(t)
 	} else {
-		a.nav.closed.push(t.location())
+		a.rememberClosedTab(t)
 	}
 	a.Tabs[i].stopDownload()
 	if d := a.Tabs[i].doc; d != nil {
@@ -550,6 +582,17 @@ func (a *app) removeTab(i int, discard bool) {
 	if closed.diff.whole() {
 		closed.diff.page.release(shown || a.inspection() == nil || a.inspection().overview != closed.diff.page)
 	}
+	var sibling *tab
+	if gs := a.groups; gs != nil {
+		if g := gs.other(closed, nil); g != nil {
+			g.remove(closed)
+			if active {
+				sibling = g.selected
+			}
+		}
+		a.pruneGroups()
+		a.groupChanged()
+	}
 	copy(a.Tabs[i:], a.Tabs[i+1:])
 	a.Tabs[len(a.Tabs)-1] = nil
 	a.Tabs = a.Tabs[:len(a.Tabs)-1]
@@ -558,6 +601,9 @@ func (a *app) removeTab(i int, discard bool) {
 	} else if a.Active == i {
 		// Go back to the tab used before this one.
 		a.Active = a.lastUsed(nil, i)
+		if sibling != nil {
+			a.Active = slices.Index(a.Tabs, sibling)
+		}
 		if t := a.current(); t != nil {
 			a.nav.previous = ""
 			if n := a.lastUsed(t, i); n >= 0 {
@@ -725,7 +771,7 @@ func (a *app) editDone() {
 	}
 	a.scheduleSearch()
 }
-func (a *app) visibleRows() int { return max(1, (a.editorBottom()-a.barHeight()-codePad)/a.lh) }
+func (a *app) visibleRows() int { return max(1, (a.editorFloor()-a.editorTop()-codePad)/a.lh) }
 func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
 func (a *app) documentGutter(doc *document) int {
 	if a.zen {
@@ -757,7 +803,7 @@ func (a *app) lineDigits(doc *document) int {
 	return digits
 }
 func (a *app) codeX() int {
-	edge := a.Width
+	edge := a.editorLeft()
 	if p := a.revision; p != nil {
 		edge, _ = a.revisionPane(p.right)
 	}
@@ -774,7 +820,7 @@ func (a *app) editorRight() int {
 	if a.zen {
 		return a.w - a.zenMargin()
 	}
-	return a.w - max(scrollW, a.mapWidth())
+	return a.editorEdge() - max(scrollW, a.mapWidth())
 }
 func (a *app) columns() int { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 
@@ -1284,7 +1330,8 @@ func (a *app) tick() {
 
 // These animations share the display's frame clock.
 func (a *app) animating() bool {
-	return a.web.fading || a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil
+	return a.web.fading || a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil ||
+		a.session != nil && a.groups != nil && a.groups.animating
 }
 
 func (a *app) wait() int {
@@ -1293,6 +1340,11 @@ func (a *app) wait() int {
 	}
 	if a.wrapWork != nil || a.animating() {
 		return 1
+	}
+	for i := range a.extraMaps {
+		if m := &a.extraMaps[i]; m.result != nil || !m.due.IsZero() {
+			return 8
+		}
 	}
 	if !a.rootCopied.IsZero() {
 		return 16

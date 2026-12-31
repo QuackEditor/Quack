@@ -32,10 +32,16 @@ func (t tabArea) closeBox() box {
 	return box{t.x + t.w - 35, t.y + t.h/2 - 11, 22, 22}
 }
 
+type tabLook struct {
+	selected, hover bool
+	ghost           bool
+	inactive        bool // Front tab of an unfocused editor group.
+}
+
 type tabTitle struct {
 	// The look last painted. A closing tab keeps it while it shrinks, since
 	// falling back to the dim colors reads as a fade.
-	selected, hover bool
+	look tabLook
 
 	owner        *tab
 	path, label  string
@@ -270,6 +276,10 @@ func (a *app) tabBar() {
 	if !drafts && layout.buttons[saveAllButton].w > 0 {
 		space += layout.dropSaveAll()
 	}
+	if a.grouped() {
+		a.groupBar(layout)
+		return
+	}
 	space = max(0, space-newTabWidth)
 	extent := a.layoutGuest(space)
 	// Inactive tabs and fades stop above the divider. Only the active
@@ -280,12 +290,19 @@ func (a *app) tabBar() {
 	hover, on := a.tabAt(a.mx, a.my)
 	on = on && !a.popupOpen() && !a.confirming() && a.tabRow.drag == nil && a.drag == ""
 	var active *tabArea
+	detached := a.tabRow.drag != nil && a.tabRow.drag.outside
+	if detached {
+		extent = 0
+	}
 	for i := range a.tabs {
 		b := &a.tabs[i]
 		if b.idx == a.Active && a.fileTabSelected() {
 			active = b
 		} else {
 			a.drawTab(*b, on && hover.idx == b.idx)
+			if detached {
+				extent = max(extent, b.x+b.w-view.x)
+			}
 		}
 	}
 	// The tab a commit's file is closing is the last in the strip.
@@ -293,7 +310,7 @@ func (a *app) tabBar() {
 	a.shiftX = scrollShift{}
 	a.drawClosingGuest()
 	a.shiftX = shift
-	if active != nil {
+	if active != nil && !detached {
 		// The selected tab also covers the commit's tab on its right.
 		a.shiftX = scrollShift{}
 		a.drawOverviewTab()
@@ -329,31 +346,41 @@ func (a *app) tabShift() scrollShift {
 }
 
 func (a *app) drawTab(b tabArea, hover bool) {
-	tabMid := b.y + b.h/2
+	a.drawFileTab(&a.tabRow, b, tabLook{selected: b.idx == a.Active && a.fileTabSelected(), hover: hover})
+}
+
+func (a *app) drawFileTab(r *tabStrip, b tabArea, look tabLook) {
 	var title tabTitle
 	if b.idx < 0 {
-		title = *a.tabRow.transition.slots[^b.idx].closing
+		title = *r.transition.slots[^b.idx].closing
 	} else {
-		title = a.tabRow.titles[b.idx]
+		title = r.titles[b.idx]
 	}
-	t := title.owner
 	// Snap the combined translation once. During auto-scroll the dragged
 	// tab moves exactly against the strip and stays fixed under the mouse.
 	if title.shift != 0 {
 		scroll := a.shiftX
 		a.shiftX.logical -= int(math.Round(title.shift))
-		origin := a.tabRow.view.x + title.x
-		distance := a.wheel.distance(&a.tabRow.offset, 1) - title.shift
+		origin := r.view.x + title.x
+		distance := a.wheel.distance(&r.offset, 1) - title.shift
 		a.shiftX.physical = a.px(origin) - int(math.Round((float64(origin)-distance)*float64(a.scale)))
 		defer func() { a.shiftX = scroll }()
 	}
-	selected := b.idx == a.Active && a.fileTabSelected()
+
 	if b.idx < 0 {
-		selected, hover = title.selected, title.hover
+		look = title.look
 	} else {
-		a.tabRow.titles[b.idx].selected, a.tabRow.titles[b.idx].hover = selected, hover
+		r.titles[b.idx].look = look
 	}
-	text := a.tabFace(a.tabRow.profile, b.box, a.bg, selected, hover || a.treeMenu != nil && a.treeMenu.tab == t)
+	a.paintFileTab(b, title, look)
+}
+
+func (a *app) paintFileTab(b tabArea, title tabTitle, look tabLook) {
+	t := title.owner
+	tabMid := b.y + b.h/2
+	hover := look.hover
+	look.hover = hover || a.treeMenu != nil && a.treeMenu.tab == t
+	text := a.tabFace(a.tabRow.profile, b.box, a.bg, look)
 	b.box = a.tabRow.profile.content(b.box)
 	close := b.closeBox()
 	if title.inset == tabLabel {
@@ -391,7 +418,7 @@ func (a *app) drawTab(b tabArea, hover bool) {
 		a.icon(iconTabClose, cx, tabMid, a.fg)
 	} else if t.dirty() {
 		a.icon(iconDot, cx, tabMid, a.blue)
-	} else if hover || selected {
+	} else if hover || look.selected {
 		a.icon(iconTabClose, cx, tabMid, a.dim)
 	}
 	font := &a.files
@@ -460,20 +487,27 @@ func (profile tabProfile) masks(dpi scale, bar int) *image.Alpha {
 	return img
 }
 
-// Draw an empty tab and return the color for its label. The selected tab runs
-// into the page below, so it takes that color.
-func (p *painter) tabFace(profile tabProfile, b box, page ink, selected, hover bool) ink {
+// Both front tab styles run into the page below, so they take its color.
+func (p *painter) tabFace(profile tabProfile, b box, page ink, look tabLook) ink {
 	base, tint, text := p.pane, p.fg.opacity(19), p.dim
-	if selected {
+	if look.selected {
 		base, tint, text = page, p.blue.opacity(45), p.fg
-	} else if hover {
+	} else if look.inactive {
+		base, tint = page, p.fg.opacity(28)
+		if look.hover {
+			tint, text = p.fg.opacity(35), p.fg
+		}
+	} else if look.hover {
 		base, tint, text = p.hover, p.fg.opacity(23), p.fg
 	}
-	p.tabShape(profile, b, base, tint, selected)
+	if look.ghost {
+		base = base.opacity(218)
+	}
+	p.tabShape(profile, b, base, tint, look)
 	return text
 }
 
-func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, selected bool) {
+func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, look tabLook) {
 	if p.tabMask.w == 0 || p.maskProfile != profile {
 		img := profile.masks(p.scale, tabTop+b.h)
 		if p.tabMask.w != img.Rect.Dx() || p.tabMask.h != img.Rect.Dy() {
@@ -506,12 +540,12 @@ func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, selected b
 		p.emit(d.x+d.w-right, d.y, right, h, m.x+m.w-right, v, c)
 	}
 	height := d.h
-	if !selected {
+	if !look.selected && !look.inactive {
 		height-- // leave the last device pixel for the divider
 	}
 	layer(0, height, base)
 	layer(1, height, tint)
-	if selected {
+	if look.selected {
 		layer(2, d.h, p.blue.opacity(100))
 		layer(0, p.px(2), p.blue)
 	} else {
@@ -549,7 +583,7 @@ func (p *painter) tabFades(view box, sides [2]int) {
 				x = b.x + b.w - 1 - i
 			}
 			t := float64(i) / float64(w)
-			p.emit(x, 0, 1, b.h-1, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
+			p.emit(x, b.y, 1, b.h-1, -1, 0, p.top.opacity(uint8(255*(1-t*t*(3-2*t))+0.5)))
 		}
 	}
 }

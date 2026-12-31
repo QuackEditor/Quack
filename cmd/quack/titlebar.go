@@ -535,7 +535,7 @@ func (a *app) drawButtonHint() {
 			y -= h - 30 // grow away from the button
 		}
 	}
-	a.clip = box{0, 0, a.windowWidth(), a.h}
+	a.clipWindow()
 	defer a.full()
 	x := clamp(button.x+button.w/2-w/2, 8, a.windowWidth()-w-8)
 	a.panel(box{x, y, w, h}, 7)

@@ -880,6 +880,14 @@ func (c *extensionClient) answer(a *app, r *extensionRun, v any) {
 	r.origin = a.extensionOrigin()
 }
 
+func (c *extensionClient) trackPicker(a *app, r *extensionRun, ask uint64) {
+	r.ask, r.picker = ask, a.picker
+	a.picker.cancel = func() { c.answer(a, r, nil) }
+	if a.picker.focus == "web" {
+		a.picker.returnWeb = a.web.panes[a.web.focus]
+	}
+}
+
 func (a *app) pickFor(c *extensionClient, r *extensionRun, ask uint64, title string, items []extbridge.PickItem) {
 	if len(items) == 0 {
 		a.message("No results")
@@ -894,16 +902,14 @@ func (a *app) pickFor(c *extensionClient, r *extensionRun, ask uint64, title str
 		title = r.name
 	}
 	a.syncMenu(choice(iconExtension, title, nil), list...)
-	r.ask, r.picker = ask, a.picker
-	a.picker.cancel = func() { c.answer(a, r, nil) }
+	c.trackPicker(a, r, ask)
 }
 
 func (a *app) promptFor(c *extensionClient, r *extensionRun, ask uint64, title, value string) {
 	a.askText(title, value, func(s string) { c.answer(a, r, s) })
 	// ctx.prompt distinguishes an empty answer from cancellation (null).
 	a.picker.allowEmpty = true
-	r.ask, r.picker = ask, a.picker
-	a.picker.cancel = func() { c.answer(a, r, nil) }
+	c.trackPicker(a, r, ask)
 }
 
 func (a *app) cancelAsk(ask uint64) {

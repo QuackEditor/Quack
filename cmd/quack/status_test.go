@@ -388,3 +388,31 @@ func TestStatusLineChanges(t *testing.T) {
 		t.Fatal("wrong counts in a comparison", added, removed)
 	}
 }
+
+func TestStatusPopupOverWebView(t *testing.T) {
+	a := scrollApp()
+	a.h = 500
+	a.doc().src = &source{}
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.panelShadow = box{1, 1, 160, 160}
+	a.icons[iconTabClose] = box{x: 999, w: 20, h: 20}
+	for i := range a.disks {
+		a.disks[i] = box{w: 2 * i, h: 2 * i}
+	}
+	a.status.cursor = box{650, a.contentBottom(), 100, statusHeight}
+	a.key(event{ctrl: true, key: "G"})
+	// Reserving the right sidebar must not change any part of the popup.
+	draw := func(side int) []quad {
+		a.w, a.web.width = 960-side, side
+		a.full()
+		a.list = nil
+		a.overlay()
+		return a.list
+	}
+	want := draw(0)
+	got := draw(350)
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Fatalf("Go to Line drew %d quads over sidebar, want %d", len(got), len(want))
+	}
+}

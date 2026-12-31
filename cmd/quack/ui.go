@@ -579,6 +579,12 @@ func (a *app) missingFilePanel(t *tab, bottom int) {
 	a.note(b.x+39, b.y+b.h-15, hint, a.fg)
 }
 
+// Status controls span the window, including the reserved WebView sidebar.
+// Keep the editor layout width unchanged while painting their popups.
+func (a *app) clipWindow() {
+	a.clip = box{0, 0, a.windowWidth(), a.h}
+}
+
 func (a *app) overlay() {
 	if a.confirming() {
 		a.drawConfirmation(a.dialogLayout())
@@ -589,7 +595,9 @@ func (a *app) overlay() {
 	} else if a.dialog == "saveAs" {
 		a.saveAsPanel(a.dialogLayout())
 	} else if a.gotoOpen() {
+		a.clipWindow()
 		a.gotoPanel(a.dialogLayout())
+		a.full()
 	} else if a.dialog == "conflict" {
 		a.conflictPanel()
 	}
@@ -796,7 +804,7 @@ func (a *app) drawScene() {
 		if a.lsp != nil {
 			a.drawHover()
 		}
-		a.clip = box{0, 0, a.windowWidth(), a.h}
+		a.clipWindow()
 		switch a.status.menu {
 		case statusColor:
 			a.drawColorMenu()

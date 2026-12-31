@@ -362,7 +362,7 @@ func TestExtensionCrashRecovery(t *testing.T) {
 	choose(0, "Restart")
 	waitExtensions(t, a, "manual restart failed", func() bool { return x.paused })
 	choose(1, "Disable and restart")
-	choose(1, "Test")
+	choose(2, "Test")
 	choose(0, "Disable all and restart")
 	if x.paused || x.client == nil || !x.disabled["test.ext"] || !a.extensionAllowed(x.installed[0]) {
 		t.Fatal("expected a temporary disable without revoking approval")
@@ -406,10 +406,32 @@ func TestExtensionDisableMany(t *testing.T) {
 		}
 		t.Fatal("missing", label)
 	}
+	prepareStatusPainter(a)
 	a.disableAndRestart()
+	checkRows := func(disabled bool) {
+		t.Helper()
+		p := a.picker
+		if len(p.menu) != 7 || p.menu[0].disabled != disabled || p.menu[1].label != "Select all" || p.menu[3].label != "demo.two" {
+			t.Fatal("restart or checkbox rows moved", menuNames(a))
+		}
+	}
+	checkRows(true)
+	p := a.picker
+	l := a.commandLayout()
+	if p.selected != 1 || l.hit(l.list.x+20, l.list.y+l.scroll.stride/2) != -1 {
+		t.Fatal("disabled action is selectable")
+	}
+	p.selected = 0
+	a.finishCommands(true)
+	if a.picker != p || !x.paused {
+		t.Fatal("disabled action closed the picker")
+	}
 	choose("Select all")
+	checkRows(false)
 	choose("Select all")
+	checkRows(true)
 	choose("demo.two")
+	checkRows(false)
 	choose("demo.three")
 	choose("Back")
 	if !x.paused || len(x.disabled) != 0 {

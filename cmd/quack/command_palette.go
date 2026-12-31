@@ -228,6 +228,7 @@ func (a *app) filterCommands() {
 	if q == "" {
 		p.addHeadings()
 	}
+	p.selected = p.settle(0)
 }
 
 // Results are sorted by how well they match, so only the full menu has
@@ -246,7 +247,6 @@ func (p *commandPalette) addHeadings() {
 	}
 	if len(list) > len(p.matches) {
 		p.matches = list
-		p.selected = p.settle(0)
 	}
 }
 
@@ -263,10 +263,20 @@ func (p *commandPalette) heading(i int) bool {
 	return i >= 0 && i < len(p.matches) && p.matches[i].id == pickerHeading
 }
 
-// Every heading has a row below it.
+func (p *commandPalette) disabled(i int) bool {
+	if i < 0 || i >= len(p.matches) {
+		return false
+	}
+	v := p.action(p.matches[i])
+	return v != nil && v.disabled
+}
+
 func (p *commandPalette) settle(i int) int {
-	if p.heading(i) {
-		i++
+	for range p.matches {
+		if !p.heading(i) && !p.disabled(i) {
+			break
+		}
+		i = (i + 1) % len(p.matches)
 	}
 	return i
 }
@@ -274,7 +284,7 @@ func (p *commandPalette) settle(i int) int {
 // The position among the rows that can be chosen, and their number.
 func (p *commandPalette) place() (at, count int) {
 	for i := range p.matches {
-		if v := p.action(p.matches[i]); !p.heading(i) && (v == nil || !v.rest) {
+		if v := p.action(p.matches[i]); !p.heading(i) && (v == nil || !v.rest && !v.disabled) {
 			count++
 			if i <= p.selected {
 				at++
@@ -290,6 +300,9 @@ func (p *commandPalette) fieldHidden() bool {
 
 func (a *app) finishCommands(run bool) {
 	p, after := a.picker, "code"
+	if run && p.disabled(p.selected) {
+		return
+	}
 	if a.settings != nil {
 		after = p.focus // Settings stays open below
 	}
@@ -411,7 +424,7 @@ func (l commandLayout) scrollbar() scrollList {
 
 func (l commandLayout) hit(x, y int) int {
 	if l.list.has(x, y) && y >= l.scroll.origin() {
-		if i := l.scroll.index(y); i < l.scroll.count && (l.palette == nil || !l.palette.heading(i)) {
+		if i := l.scroll.index(y); i < l.scroll.count && (l.palette == nil || !l.palette.heading(i) && !l.palette.disabled(i)) {
 			return i
 		}
 	}
@@ -441,9 +454,11 @@ func (a *app) paletteKey(e event) {
 			s := a.commandLayout().scroll
 			switch e.key {
 			case "Up":
-				p.selected = (p.selected + n - 1) % n
-				if p.heading(p.selected) {
+				for range n {
 					p.selected = (p.selected + n - 1) % n
+					if !p.heading(p.selected) && !p.disabled(p.selected) {
+						break
+					}
 				}
 			case "Down":
 				p.selected = p.settle((p.selected + 1) % n)
@@ -723,7 +738,9 @@ func (a *app) drawChoice(r box, v menuAction, i int) {
 	if v.icon == iconChecked {
 		glyph = a.blue
 	}
-	if i == p.selected {
+	if v.disabled {
+		fg, glyph = a.dim, a.dim
+	} else if i == p.selected {
 		a.menuHighlight(r, accent, p.keyboard, int(p.pressed) == i+1)
 		glyph, hint = accent, accent
 		v.refs, v.noteRefs = strongRefs(v.refs), strongRefs(v.noteRefs)

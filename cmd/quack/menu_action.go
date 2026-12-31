@@ -17,6 +17,7 @@ type menuAction struct {
 	note     string    // in the palette, at the right, like the time of the last fetch
 	noteRefs []menuRef // inside the note
 	opens    bool      // another menu or a question
+	disabled bool      // visible but unavailable in the palette
 	danger   bool      // loses work, here or on a server
 	whole    string    // the full text, if the label is only one line of it
 	rest     bool      // a line below the first one
@@ -444,7 +445,7 @@ func (a *app) syncMenu(title menuAction, items ...menuAction) {
 	p.brief = len(items) < 8
 	p.setMenu(items)
 	p.choose = func(i int) {
-		if items[i].run == nil {
+		if items[i].disabled || items[i].run == nil {
 			return
 		}
 		items[i].run()

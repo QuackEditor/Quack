@@ -92,7 +92,7 @@ func (a *app) extensionCrashMenu() {
 	x.prompt = false
 	a.askMenu(choice(iconWarning, "Extension host keeps crashing", nil),
 		choice(iconCheck, "Restart", a.restartExtensions),
-		choice(iconStop, "Disable and restart", a.disableAndRestart),
+		choice(iconDisable, "Disable and restart", a.disableAndRestart),
 		choice(iconInfo, "View logs", func() {
 			items := []menuAction{choice(iconBack, "Back", a.extensionCrashMenu)}
 			for line := range strings.SplitSeq(x.crashLog, "\n") {
@@ -116,20 +116,19 @@ func (a *app) disableAndRestart() {
 	selected := make(map[string]bool)
 	var show func()
 	show = func() {
-		var items []menuAction
-		if len(selected) > 0 {
-			label := fmt.Sprintf("Disable selected (%d) and restart", len(selected))
-			if len(selected) == len(candidates) {
-				label = "Disable all and restart"
-			}
-			items = append(items, choice(iconStop, label, func() {
-				if x.disabled == nil {
-					x.disabled = make(map[string]bool)
-				}
-				maps.Copy(x.disabled, selected)
-				a.restartExtensions()
-			}))
+		label := "Disable all and restart"
+		if len(selected) > 0 && len(selected) < len(candidates) {
+			label = fmt.Sprintf("Disable selected (%d) and restart", len(selected))
 		}
+		apply := choice(iconDisable, label, func() {
+			if x.disabled == nil {
+				x.disabled = make(map[string]bool)
+			}
+			maps.Copy(x.disabled, selected)
+			a.restartExtensions()
+		})
+		apply.disabled = len(selected) == 0
+		items := []menuAction{apply}
 		if len(candidates) > 0 {
 			all := len(selected) == len(candidates)
 			items = append(items, checkChoice(all, "Select all", func() {

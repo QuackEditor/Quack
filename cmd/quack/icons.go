@@ -105,6 +105,7 @@ const (
 	iconFlask
 	iconPlay
 	iconStop
+	iconDisable
 	iconFilePlay
 	iconTextCursor
 	iconOutput
@@ -151,7 +152,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconFilePlay, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconMonitor, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
+		iconCommit, iconStash, iconRemote, iconMonitor, iconUpload, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -333,6 +334,11 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-3.5, -7, 3.5, -7)
 		stroke(-2, -7, -2, -2, -6.5, 5, -6, 6.5, -5, 7, 5, 7, 6, 6.5, 6.5, 5, 2, -2, 2, -7)
 		stroke(-4.3, 1.5, -2, 1, 2, 2, 4.3, 1.5)
+	case iconDisable:
+		cover(func(x, y float64) float64 {
+			return math.Abs(math.Hypot(x-center, y-center)-6.75*s) - pen/2
+		})
+		stroke(-4.6, -4.6, 4.6, 4.6)
 	case iconStop:
 		// A solid square with slightly rounded corners.
 		cover(func(x, y float64) float64 {
@@ -427,9 +433,26 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		stroke(-3, -3, 0, -6, 3, -3)
 		stroke(-5, 2, -5, 5, 5, 5, 5, 2)
 	case iconChecked, iconUnchecked:
-		stroke(-6, -6, 6, -6, 6, 6, -6, 6, -6, -6)
+		half, radius := math.Round(7*s), 3*s
+		border := math.Max(1, math.Round(1.3*s))
+		cover(func(x, y float64) float64 {
+			dx, dy := math.Abs(x-center)-half+radius, math.Abs(y-center)-half+radius
+			d := math.Hypot(max(0, dx), max(0, dy)) + min(0, max(dx, dy)) - radius
+			if id == iconUnchecked {
+				return max(d, -d-border)
+			}
+			return d
+		})
 		if id == iconChecked {
-			stroke(-3, 0, -1, 2, 3, -2)
+			// Cut the tick out of the accent fill so it follows the row background.
+			box := mask
+			mask = image.NewAlpha(box.Rect)
+			pen = 1.9 * s
+			stroke(-3.6, 0, -1, 2.6, 3.8, -2.6)
+			for i, alpha := range mask.Pix {
+				box.Pix[i] = min(box.Pix[i], 255-alpha)
+			}
+			mask = box
 		}
 	case iconKey:
 		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center+4*s, y-center)-3*s) - pen/2 })

@@ -181,6 +181,7 @@ type groupDrag struct {
 type groupDrop struct {
 	to                  *editorGroup
 	area                box
+	insert              bool
 	split, down, before bool
 	at                  int
 }
@@ -214,7 +215,8 @@ func (a *app) groupDrop() groupDrop {
 					left = max(left, h.x+h.w)
 				}
 			}
-			drop.area = box{min(left, g.strip.x+g.strip.w-2), r.y + 5, 2, bar - 8}
+			drop.insert = true
+			drop.area = box{min(left, g.strip.x+g.strip.w-1), r.y + 5, 1, bar - 8}
 			return drop
 		}
 		r.y += bar
@@ -251,15 +253,21 @@ func (a *app) drawGroupDrop() {
 	if a.tabRow.drag == nil && (a.groups == nil || a.groups.drag == nil) {
 		return
 	}
-	b := a.groupDrop().area
-	if b.w > 0 {
-		a.full()
-		a.fill(b.x, b.y, b.w, b.h, a.blue.opacity(45))
-		a.fill(b.x, b.y, b.w, 2, a.blue)
-		a.fill(b.x, b.y, 2, b.h, a.blue)
-		a.fill(b.x+b.w-2, b.y, 2, b.h, a.blue)
-		a.fill(b.x, b.y+b.h-2, b.w, 2, a.blue)
+	drop := a.groupDrop()
+	b := drop.area
+	if b.w <= 0 {
+		return
 	}
+	a.full()
+	if drop.insert {
+		a.leftLine(b.x, b.y, b.h, a.blue)
+		return
+	}
+	a.fillBox(b, a.blue.opacity(45))
+	a.topLine(b.x, b.y, b.w, a.blue)
+	a.bottomLine(b.x, b.y+b.h, b.w, a.blue)
+	a.leftLine(b.x, b.y, b.h, a.blue)
+	a.rightLine(b.x+b.w, b.y, b.h, a.blue)
 }
 
 func (a *app) dropGroupTab(d *groupDrag, drop groupDrop) {

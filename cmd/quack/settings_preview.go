@@ -118,7 +118,7 @@ func (a *app) settingsPreview(c settingsColumn, status bool) {
 			}
 		}
 		over := a.control(sampleCode+setting(i), target)
-		fg := a.tabFace(profile, tab, a.bg, i == selected, over)
+		fg := a.tabFace(profile, tab, a.bg, tabLook{selected: i == selected, hover: over})
 		content := profile.content(tab)
 		y := tab.y + tab.h/2 + 4
 		a.label(&a.caption, content.x+19, y, []string{"JS", "M"}[i], []ink{a.gold, a.teal}[i])

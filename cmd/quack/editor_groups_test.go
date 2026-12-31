@@ -66,6 +66,41 @@ func TestEditorGroupTabCursors(t *testing.T) {
 	})
 }
 
+func TestEditorGroupTabFocus(t *testing.T) {
+	a := tabApp(t, 600)
+	a.w, a.h, a.palette = 1600, 800, &themes[0]
+	a.small.glyphs = map[rune]glyph{'G': {advance: 8}, 'O': {advance: 8}}
+	a.splitEditor(false)
+	a.layoutGroups()
+	left, right := a.groups.root.first.leaf, a.groups.focus
+	// Both views select the same file. Moving focus should change only
+	// the bright top line, leaving the rest of each strip identical.
+	draw := func(g *editorGroup) []quad {
+		b := g.area
+		b.h = a.barHeight()
+		a.list = nil
+		a.drawGroupTabs(g, b)
+		var row []quad
+		marked := false
+		for _, q := range a.list {
+			if q.color == a.blue && int(q.h) == a.px(2) {
+				marked = true
+				continue
+			}
+			row = append(row, q)
+		}
+		if marked != (g == a.groups.focus) {
+			t.Fatalf("tab marker visible = %v, group focused = %v", marked, g == a.groups.focus)
+		}
+		return row
+	}
+	l, r := draw(left), draw(right)
+	a.focusGroup(left, left.selected)
+	if !slices.Equal(l, draw(left)) || !slices.Equal(r, draw(right)) {
+		t.Fatal("tab row changed beyond the focus marker")
+	}
+}
+
 func TestEditorGroupCross(t *testing.T) {
 	for _, down := range []bool{false, true} {
 		a := previewApp(t)
@@ -419,6 +454,33 @@ func TestEditorGroupCloseOthers(t *testing.T) {
 	checkText(t, a, "keephello world\n")
 	if !a.doc().dirty() || len(a.current().parked) != 0 {
 		t.Fatal("lost the remaining draft")
+	}
+}
+
+func TestEditorGroupDropPixels(t *testing.T) {
+	a := tabApp(t, 600)
+	a.w, a.h, a.palette = 1500, 800, &themes[0]
+	a.splitEditor(false)
+	a.layoutGroups()
+	from, to := a.groups.focus, a.groups.root.first.leaf
+	a.groups.drag = &groupDrag{from: from, tab: from.selected, moving: true}
+	to.strip = box{to.area.x, to.area.y, to.area.w - 60, a.barHeight()}
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
+		a.mx, a.my = to.strip.x+10, to.strip.y+10
+		a.list = nil
+		a.drawGroupDrop()
+		if len(a.list) != 1 || a.list[0].w != 1 || a.list[0].color != a.blue {
+			t.Fatalf("tab insertion at %v: %+v", dpi, a.list)
+		}
+		for _, x := range []int{to.area.x + 5, to.area.x + to.area.w/2} {
+			a.mx, a.my = x, to.area.y+to.area.h/2
+			a.list = nil
+			a.drawGroupDrop()
+			if len(a.list) != 5 || a.list[1].h != 1 || a.list[2].h != 1 || a.list[3].w != 1 || a.list[4].w != 1 {
+				t.Fatalf("drop outline at %v, x=%d: %+v", dpi, x, a.list)
+			}
+		}
 	}
 }
 

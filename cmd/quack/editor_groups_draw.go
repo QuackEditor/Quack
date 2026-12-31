@@ -137,7 +137,6 @@ func (a *app) groupBar(layout barLayout) {
 }
 
 func (a *app) drawGroupTabs(g *editorGroup, b box) {
-	active := g == a.groups.focus
 	a.clip = b
 	a.fill(b.x, b.y, b.w, b.h, a.top)
 	a.bottomLine(b.x, b.y+b.h, b.w, a.border)
@@ -193,7 +192,11 @@ func (a *app) drawGroupTabs(g *editorGroup, b box) {
 	}
 	hover := g.hit(a, a.mx, a.my)
 	for _, hit := range g.hits {
-		a.drawFileTab(hit, hit.idx == hover && !a.popupOpen() && a.groups.drag == nil, g.tabs[hit.idx] == g.selected)
+		a.drawFileTab(hit, tabLook{
+			selected:  g.tabs[hit.idx] == g.selected,
+			hover:     hit.idx == hover && !a.popupOpen() && a.groups.drag == nil,
+			unfocused: g != a.groups.focus,
+		})
 	}
 	a.tabFades(g.strip, [2]int{g.offset, g.limit - g.offset})
 	a.clip = b
@@ -211,9 +214,6 @@ func (a *app) drawGroupTabs(g *editorGroup, b box) {
 			a.roundFace(box{button.x + 2, button.y + button.h/2 - 13, 26, 26})
 		}
 		a.icon(id, button.x+15, b.y+b.h/2, color)
-	}
-	if !active {
-		a.fill(b.x, b.y, b.w, b.h, a.top.opacity(88))
 	}
 	a.full()
 }

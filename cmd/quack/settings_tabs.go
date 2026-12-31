@@ -115,7 +115,7 @@ func (a *app) drawSettingsTabs() {
 	over = over && !a.popupOpen() && a.drag == ""
 	draw := func(i settingsGroup) {
 		b := s.tabs.boxes[i]
-		text := a.tabFace(s.tabs.profile, b, a.pane, i == s.group, over && i == hover)
+		text := a.tabFace(s.tabs.profile, b, a.pane, tabLook{selected: i == s.group, hover: over && i == hover})
 		b = s.tabs.profile.content(b)
 		x, y := b.x+settingsTabInset+8, b.y+b.h/2
 		if i == extensionsSettings && (a.extensions.catalog.refreshing || a.extensions.scanning != nil) {

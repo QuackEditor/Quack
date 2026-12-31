@@ -32,10 +32,15 @@ func (t tabArea) closeBox() box {
 	return box{t.x + t.w - 35, t.y + t.h/2 - 11, 22, 22}
 }
 
+type tabLook struct {
+	selected, hover bool
+	unfocused       bool // Keep the selected face without the focus marker.
+}
+
 type tabTitle struct {
 	// The look last painted. A closing tab keeps it while it shrinks, since
 	// falling back to the dim colors reads as a fade.
-	selected, hover bool
+	look tabLook
 
 	owner        *tab
 	path, label  string
@@ -333,9 +338,10 @@ func (a *app) tabShift() scrollShift {
 }
 
 func (a *app) drawTab(b tabArea, hover bool) {
-	a.drawFileTab(b, hover, b.idx == a.Active && a.fileTabSelected())
+	a.drawFileTab(b, tabLook{selected: b.idx == a.Active && a.fileTabSelected(), hover: hover})
 }
-func (a *app) drawFileTab(b tabArea, hover, selected bool) {
+
+func (a *app) drawFileTab(b tabArea, look tabLook) {
 	tabMid := b.y + b.h/2
 	var title tabTitle
 	if b.idx < 0 {
@@ -356,11 +362,13 @@ func (a *app) drawFileTab(b tabArea, hover, selected bool) {
 	}
 
 	if b.idx < 0 {
-		selected, hover = title.selected, title.hover
+		look = title.look
 	} else {
-		a.tabRow.titles[b.idx].selected, a.tabRow.titles[b.idx].hover = selected, hover
+		a.tabRow.titles[b.idx].look = look
 	}
-	text := a.tabFace(a.tabRow.profile, b.box, a.bg, selected, hover || a.treeMenu != nil && a.treeMenu.tab == t)
+	hover := look.hover
+	look.hover = hover || a.treeMenu != nil && a.treeMenu.tab == t
+	text := a.tabFace(a.tabRow.profile, b.box, a.bg, look)
 	b.box = a.tabRow.profile.content(b.box)
 	close := b.closeBox()
 	if title.inset == tabLabel {
@@ -398,7 +406,7 @@ func (a *app) drawFileTab(b tabArea, hover, selected bool) {
 		a.icon(iconTabClose, cx, tabMid, a.fg)
 	} else if t.dirty() {
 		a.icon(iconDot, cx, tabMid, a.blue)
-	} else if hover || selected {
+	} else if hover || look.selected {
 		a.icon(iconTabClose, cx, tabMid, a.dim)
 	}
 	font := &a.files
@@ -469,18 +477,18 @@ func (profile tabProfile) masks(dpi scale, bar int) *image.Alpha {
 
 // Draw an empty tab and return the color for its label. The selected tab runs
 // into the page below, so it takes that color.
-func (p *painter) tabFace(profile tabProfile, b box, page ink, selected, hover bool) ink {
+func (p *painter) tabFace(profile tabProfile, b box, page ink, look tabLook) ink {
 	base, tint, text := p.pane, p.fg.opacity(19), p.dim
-	if selected {
+	if look.selected {
 		base, tint, text = page, p.blue.opacity(45), p.fg
-	} else if hover {
+	} else if look.hover {
 		base, tint, text = p.hover, p.fg.opacity(23), p.fg
 	}
-	p.tabShape(profile, b, base, tint, selected)
+	p.tabShape(profile, b, base, tint, look)
 	return text
 }
 
-func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, selected bool) {
+func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, look tabLook) {
 	if p.tabMask.w == 0 || p.maskProfile != profile {
 		img := profile.masks(p.scale, tabTop+b.h)
 		if p.tabMask.w != img.Rect.Dx() || p.tabMask.h != img.Rect.Dy() {
@@ -513,14 +521,16 @@ func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, selected b
 		p.emit(d.x+d.w-right, d.y, right, h, m.x+m.w-right, v, c)
 	}
 	height := d.h
-	if !selected {
+	if !look.selected {
 		height-- // leave the last device pixel for the divider
 	}
 	layer(0, height, base)
 	layer(1, height, tint)
-	if selected {
+	if look.selected {
 		layer(2, d.h, p.blue.opacity(100))
-		layer(0, p.px(2), p.blue)
+		if !look.unfocused {
+			layer(0, p.px(2), p.blue)
+		}
 	} else {
 		layer(2, height, p.fg.opacity(35))
 	}

@@ -187,15 +187,16 @@ func (a *app) drawGroupTabs(g *editorGroup, b box) {
 		}
 		g.hits = append(g.hits, area)
 	}
+	// Each group's current tab stays in front. Only the focused group
+	// paints its front tab as selected.
 	if chosen.w > 0 {
 		g.hits = append(g.hits, chosen)
 	}
 	hover := g.hit(a, a.mx, a.my)
 	for _, hit := range g.hits {
 		a.drawFileTab(hit, tabLook{
-			selected:  g.tabs[hit.idx] == g.selected,
-			hover:     hit.idx == hover && !a.popupOpen() && a.groups.drag == nil,
-			unfocused: g != a.groups.focus,
+			selected: g == a.groups.focus && g.tabs[hit.idx] == g.selected,
+			hover:    hit.idx == hover && !a.popupOpen() && a.groups.drag == nil,
 		})
 	}
 	a.tabFades(g.strip, [2]int{g.offset, g.limit - g.offset})

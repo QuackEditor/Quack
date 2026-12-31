@@ -34,7 +34,6 @@ func (t tabArea) closeBox() box {
 
 type tabLook struct {
 	selected, hover bool
-	unfocused       bool // Keep the selected face without the focus marker.
 }
 
 type tabTitle struct {
@@ -528,9 +527,7 @@ func (p *painter) tabShape(profile tabProfile, b box, base, tint ink, look tabLo
 	layer(1, height, tint)
 	if look.selected {
 		layer(2, d.h, p.blue.opacity(100))
-		if !look.unfocused {
-			layer(0, p.px(2), p.blue)
-		}
+		layer(0, p.px(2), p.blue)
 	} else {
 		layer(2, height, p.fg.opacity(35))
 	}

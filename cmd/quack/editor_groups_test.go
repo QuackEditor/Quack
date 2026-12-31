@@ -73,32 +73,42 @@ func TestEditorGroupTabFocus(t *testing.T) {
 	a.splitEditor(false)
 	a.layoutGroups()
 	left, right := a.groups.root.first.leaf, a.groups.focus
-	// Both views select the same file. Moving focus should change only
-	// the bright top line, leaving the rest of each strip identical.
-	draw := func(g *editorGroup) []quad {
+	// Both views select the same file. Only the focused copy gets the
+	// selected appearance, but both must stay in front of their neighbors.
+	check := func(g *editorGroup) {
+		t.Helper()
 		b := g.area
 		b.h = a.barHeight()
 		a.list = nil
 		a.drawGroupTabs(g, b)
-		var row []quad
-		marked := false
+		if len(g.hits) == 0 || g.tabs[g.hits[len(g.hits)-1].idx] != g.selected {
+			t.Fatal("current tab is not in front")
+		}
+		focused := g == a.groups.focus
+		for _, hit := range g.hits {
+			want := tabLook{selected: focused && g.tabs[hit.idx] == g.selected}
+			if got := g.titles[hit.idx].look; got != want {
+				t.Fatalf("tab %d in focused=%v group: got %+v, want %+v", hit.idx, focused, got, want)
+			}
+		}
+		var marked, tinted bool
 		for _, q := range a.list {
 			if q.color == a.blue && int(q.h) == a.px(2) {
 				marked = true
-				continue
 			}
-			row = append(row, q)
+			if q.color == a.blue.opacity(45) {
+				tinted = true
+			}
 		}
-		if marked != (g == a.groups.focus) {
-			t.Fatalf("tab marker visible = %v, group focused = %v", marked, g == a.groups.focus)
+		if marked != focused || tinted != focused {
+			t.Fatalf("tab marker=%v, gradient=%v, group focused=%v", marked, tinted, focused)
 		}
-		return row
 	}
-	l, r := draw(left), draw(right)
+	check(left)
+	check(right)
 	a.focusGroup(left, left.selected)
-	if !slices.Equal(l, draw(left)) || !slices.Equal(r, draw(right)) {
-		t.Fatal("tab row changed beyond the focus marker")
-	}
+	check(left)
+	check(right)
 }
 
 func TestEditorGroupCross(t *testing.T) {

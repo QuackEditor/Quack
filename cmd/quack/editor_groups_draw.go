@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"path/filepath"
 	"slices"
 )
 
@@ -117,8 +118,13 @@ func (a *app) groupBar(layout barLayout) {
 	space := layout.groupTitle(a.tabStart())
 	a.layoutGroups()
 	gs, bar := a.groups, a.barHeight()
-	title := a.title() + "   /   " + a.activeName()
-	a.note(a.tabStart()+14, bar/2+4, a.fitName(&a.small, title, max(0, space-28)), a.dim)
+	dir, file := filepath.Split(a.activeName())
+	width := max(0, space-28)
+	file = a.fitName(&a.small, file, width)
+	prefix := a.fitName(&a.small, a.title()+"   /   "+dir, width-a.width(&a.small, file))
+	x, baseline := a.tabStart()+14, a.drawY(bar/2+4)
+	pen := a.labelFrom(&a.small, x, 0, baseline, prefix, a.dim)
+	a.labelFrom(&a.small, x, pen, baseline, file, a.fg)
 
 	a.tabRow = tabStrip{profile: a.prefs.tabProfile(bar - tabTop), follow: true}
 	a.tabs = nil

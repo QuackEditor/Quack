@@ -588,6 +588,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
+	lastTask   buildTask
 	Groups     *savedGroup `json:",omitempty"`
 	groups     *editorGroups
 	peers      chan syncPeer
@@ -857,6 +858,10 @@ func (s *session) loadTab(t *tab) error {
 		} else {
 			delete(s.Languages, t.Name)
 		}
+	}
+	if s.remote == nil && s.root != "" && !t.Untitled && !t.doc.binary() {
+		cfg, _ := readProjectSettings(s.root)
+		s.configureFile(t, cfg)
 	}
 	if value, ok := s.Indents[t.Name]; ok {
 		if value.Size >= 1 && value.Size <= maxTabSize {

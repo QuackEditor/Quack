@@ -27,6 +27,7 @@ const (
 	connectRemote
 	caseOption
 	wordOption
+	regexOption
 	pinFind
 	partCount
 )
@@ -52,6 +53,7 @@ func (a *app) findBarHeight() int {
 const (
 	findCaseLabel     = "Match case"
 	findWordLabel     = "Whole word"
+	findRegexLabel    = "RegExp"
 	findQueryWithIcon = 152 // Query space including the magnifier, excluding the match count.
 )
 
@@ -83,16 +85,27 @@ func (a *app) findBar(h, field int) dialogLayout {
 			l.parts[toggleReplace] = box{x + 8, mid - 15, 28, 30}
 		}
 	}
-	// Collapse both labels before the match count or magnifier loses space.
+	// Collapse the option labels before the match count or magnifier loses space.
 	if !a.doc().binary() {
-		option := 106
+		option, regex := 106, 76
 		if a.small.glyphs != nil {
 			option = max(option, a.width(&a.small, findCaseLabel)+30, a.width(&a.small, findWordLabel)+30)
+			regex = max(regex, a.width(&a.small, findRegexLabel)+30)
 		}
-		if end-start-2*option-18 < findQueryWithIcon+120 {
-			option = 30
+		showRegex := l.panel.w >= 370 && a.diffSource() == (diffSource{})
+		need := 2*option + 18
+		if showRegex {
+			need += regex + 6
+		}
+		if end-start-need < findQueryWithIcon+120 {
+			option, regex = 30, 30
 		}
 		second := right - option
+		if showRegex {
+			l.parts[regexOption] = box{right - regex, mid - 14, regex, 28}
+			end -= regex + 6
+			second -= regex + 6
+		}
 		first := second - 6 - option
 		l.parts[caseOption] = box{first, mid - 14, option, 28}
 		l.parts[wordOption] = box{second, mid - 14, option, 28}
@@ -309,6 +322,8 @@ func (a *app) dialogAction(id dialogPart) {
 		return
 	}
 	switch id {
+	case regexOption:
+		a.toggleSearch(regularExpression)
 	case caseOption:
 		a.toggleSearch(matchCase)
 	case wordOption:
@@ -396,7 +411,7 @@ func (a *app) dialogButton(id dialogPart, b box, label string) {
 	over := !disabled && b.has(a.mx, a.my)
 	kind := plainAction
 	switch id {
-	case caseOption, wordOption:
+	case caseOption, wordOption, regexOption:
 		a.dialogToggle(id, b, label, over)
 		return
 	case closeSave, jumpLine, replaceOne, connectRemote:
@@ -418,6 +433,8 @@ func (a *app) dialogToggle(id dialogPart, b box, label string, over bool) {
 	icon, on := iconMatchCase, !a.options.IgnoreCase
 	if id == wordOption {
 		icon, on = iconWholeWord, a.options.WholeWord
+	} else if id == regexOption {
+		icon, on = iconRegexp, a.finder.regex
 	}
 	a.toolFace(b, over, on)
 	fg := a.toolInk(over, on)
@@ -501,6 +518,9 @@ func (a *app) findPanel(l dialogLayout) {
 		a.dialogButton(caseOption, l.parts[caseOption], findCaseLabel)
 		a.dialogButton(wordOption, l.parts[wordOption], findWordLabel)
 
+	}
+	if b := l.parts[regexOption]; b.w > 0 {
+		a.dialogButton(regexOption, b, findRegexLabel)
 	}
 	hint := "Find in file"
 	if a.diffSource() != (diffSource{}) {

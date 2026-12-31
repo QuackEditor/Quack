@@ -88,6 +88,9 @@ const (
 	matchCase
 	wholeWord
 	regularExpression
+	searchGlobs
+	showProjectSettings
+	reloadProjectSettings
 	filterIn
 	filterOut
 	copyToFile
@@ -146,6 +149,9 @@ const (
 	stashWork
 	listStashes
 	newTab
+	runTask
+	runLastTask
+	cancelTask
 	toggleTerminal
 	newTerm
 	localTerm
@@ -326,12 +332,18 @@ var commands = []command{
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
 	{"Toggle Whole Word", "", 0, wholeWord},
+	{"Show Effective File Settings", "", 0, showProjectSettings},
+	{"Reload Project Settings", "", 0, reloadProjectSettings},
+	{"Filter Project Search Files", "", 0, searchGlobs},
 	{"Toggle Regular Expressions in Project Search", "", 0, regularExpression},
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
 	{"Go to Symbol", "", 0, goSymbol},
 	{"Show Problems Panel", "", 0, showProblemsPanel},
 	{"Show Output Panel", "", 0, showOutputPanel},
+	{"Run Task", "B", ctrl | shift, runTask},
+	{"Run Last Task", "F5", ctrl, runLastTask},
+	{"Stop Task", "", 0, cancelTask},
 	{"Toggle Terminal", "`", ctrl, toggleTerminal},
 	{"New Terminal", "", 0, newTerm},
 	{"New Local Terminal", "", 0, localTerm},
@@ -370,6 +382,9 @@ func (a *app) commandAvailable(c command) bool {
 	if c.id >= nextGroup && c.id <= joinEditors {
 		return a.grouped()
 	}
+	if c.id >= runTask && c.id <= cancelTask {
+		return a.session != nil && !a.restricted() && a.remote == nil
+	}
 	if c.id == toggleZen {
 		return a.canZen()
 	}
@@ -381,7 +396,7 @@ func (c command) available(d *document) bool {
 		return true
 	}
 	switch c.id {
-	case toggleFullscreen, toggleZen, toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
+	case runTask, runLastTask, cancelTask, toggleFullscreen, toggleZen, toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm, showProblemsPanel, showOutputPanel, toggleProblems, toggleOutput, newTab, replaceProject, switchProject, openNewWindow, reopenWindow, restartQuack,
 		checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return true
 	}
@@ -418,7 +433,9 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case toggleLSP, toggleSemantic, matchCase, wholeWord, regularExpression, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case reloadProjectSettings:
+		return true
+	case searchGlobs, toggleLSP, toggleSemantic, matchCase, wholeWord, regularExpression, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile, toggleGitView, pickKeyboardMode:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -542,6 +559,8 @@ func (a *app) runCommand(c command) {
 		a.withSnapshot(a.pickStash)
 	case searchCommits:
 		a.openHistorySearch()
+	case runTask, runLastTask, cancelTask:
+		a.taskCommand(c.id)
 	case toggleTerminal, newTerm, localTerm, splitTerm, nextTerm, prevTerm, copyTerm, pasteTerm, closeTerm:
 		a.terminalCommand(c.id)
 	case showProblemsPanel:
@@ -645,6 +664,12 @@ func (a *app) runCommand(c command) {
 		a.completeWord()
 	case copyToFile, moveToFile:
 		a.selectionToFile(c.id == moveToFile)
+	case showProjectSettings:
+		a.showFileRules()
+	case reloadProjectSettings:
+		a.reloadProjectSettings()
+	case searchGlobs:
+		a.editGlobs()
 	case matchCase, wholeWord, regularExpression:
 		a.toggleSearch(c.id)
 	case filterIn, filterOut:

@@ -13,13 +13,13 @@ import (
 // Keep the raw hex string in the input and the actual bytes in the search
 // and highlight paths. No decoding while scrolling an unchanged query.
 type findState struct {
-	hex, selection       bool
-	encoded, decoded     string
-	history, byteHistory []string
-	index                int
-	pending              string
-	summary              findSummary
-	diff                 diffFind
+	hex, selection, regex bool
+	encoded, decoded      string
+	history, byteHistory  []string
+	index                 int
+	pending               string
+	summary               findSummary
+	diff                  diffFind
 }
 
 func (a *app) findQuery() string {
@@ -177,9 +177,13 @@ func (a *app) searchFile(query string, reverse bool) {
 // the accepted destination in navigation history.
 func (a *app) searchFrom(query string, reverse bool, from cursor, selectHit func(cursor)) {
 	root := a.doc().root
-	m := a.textMatcher(query)
+	m := a.findMatcher(query)
 	if a.doc().binary() {
 		m = matcher{query: query}
+	}
+	if m.err != nil {
+		a.message(m.err.Error())
+		return
 	}
 	a.scanFile(root.len(), func(ctx context.Context) func() {
 		hit := m.find(ctx, root, from, reverse)
@@ -285,7 +289,7 @@ func (a *app) replaceMatches(query string) {
 		lo, hi = c.lo(), c.hi()
 	}
 	replacement := a.replacement.text
-	m := a.textMatcher(query)
+	m := a.findMatcher(query)
 	a.scanFile(hi-lo, func(ctx context.Context) func() {
 		var ops []change
 		limit := 100000
@@ -293,10 +297,16 @@ func (a *app) replaceMatches(query string) {
 		if len(replacement) > 0 {
 			limit = min(limit, (32<<20)/len(replacement))
 		}
-		delta := 0
+		delta, added := 0, 0
 		err := m.scan(ctx, root, lo, hi, func(i, j int) bool {
-			delta += len(replacement) - (j - i)
-			ops = append(ops, change{i, j, replacement})
+			text := m.expand(root, cursor{i, j}, replacement)
+			added += len(text)
+			if added > 32<<20 {
+				limit = -1
+				return false
+			}
+			delta += len(text) - (j - i)
+			ops = append(ops, change{i, j, text})
 			return len(ops) <= limit
 		})
 		return func() {
@@ -327,13 +337,13 @@ func (a *app) replaceMatches(query string) {
 // Cache the bounded count across repaints. Larger searches stay on the
 // existing cancellable worker path, without a second full-file scan.
 type findScope struct {
-	doc       *document
-	version   uint64
-	selection cursor
-	scoped    bool
-	query     string
-	word      bool
-	fold      bool
+	doc         *document
+	version     uint64
+	selection   cursor
+	scoped      bool
+	query       string
+	regex, word bool
+	fold        bool
 }
 type findSummary struct {
 	findScope
@@ -351,7 +361,7 @@ func (f findSummary) preview() bool {
 // count matches, or the selection overlaps a previous match.
 func (a *app) replaceOneLabel() string {
 	d, q := a.doc(), a.findQuery()
-	if q != "" && !a.textMatcher(q).matches(d.root, d.main()) {
+	if q != "" && !a.findMatcher(q).matches(d.root, d.main()) {
 		return "Find next"
 	}
 	return "Replace"
@@ -376,12 +386,15 @@ func (a *app) matchSummary() findSummary {
 	if hi-lo > 1<<20 {
 		return findSummary{}
 	}
-	scope := findScope{doc: d, version: d.version, selection: c, scoped: a.finder.selection, query: q, word: a.options.WholeWord, fold: a.options.IgnoreCase}
+	scope := findScope{doc: d, version: d.version, selection: c, scoped: a.finder.selection, query: q, regex: a.finder.regex, word: a.options.WholeWord, fold: a.options.IgnoreCase}
 	if prev := a.finder.summary; scope == prev.findScope {
 		return prev
 	}
 	result := findSummary{findScope: scope}
-	m := a.textMatcher(q)
+	m := a.findMatcher(q)
+	if m.err != nil {
+		return findSummary{label: "Invalid regex", noMatches: true}
+	}
 	if !result.scoped {
 		// Overlapping matches make this differ from the numbered list. Always
 		// point to the one that Find next selects.

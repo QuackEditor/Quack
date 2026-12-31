@@ -50,6 +50,7 @@ type document struct {
 	mapEdits    *mapEdits
 	carets      []cursor
 	undo, redo  []revision
+	rules       fileRules
 	eol         string
 	indent      indentation
 	row, col    position

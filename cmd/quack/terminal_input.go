@@ -73,7 +73,7 @@ func (a *app) termLive(p *termPane) {
 }
 
 func terminalShortcut(m *keymap, i int) (commandID, bool) {
-	if i == nativeCommands["Ctrl+Shift+P"] || m.commands[i].id == toggleFullscreen || m.commands[i].id == toggleZen {
+	if m.commands[i].id >= runTask && m.commands[i].id <= cancelTask || i == nativeCommands["Ctrl+Shift+P"] || m.commands[i].id == toggleFullscreen || m.commands[i].id == toggleZen {
 		return existingKey, true
 	}
 	id := m.commands[i].id
@@ -447,6 +447,9 @@ func (a *app) terminalMouse(e event) bool {
 		if e.ctrl {
 			i := y - p.history + p.frame.Offset + tb.Overscan
 			if i >= 0 && i < len(p.lines) {
+				if p.task != "" && a.taskLink(p.lines[i]) {
+					return true
+				}
 				for _, r := range p.lines[i] {
 					if r.Link != "" && x >= r.X && x < r.X+r.Width {
 						a.openWebLink(r.Link)

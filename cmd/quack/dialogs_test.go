@@ -365,7 +365,7 @@ func TestFindBarCompactOptions(t *testing.T) {
 	a.h = 300
 	a.prompt("replace")
 	for _, tc := range []struct{ width, caseWidth, wordWidth int }{
-		{720, 106, 106}, {560, 30, 30}, {300, 30, 30},
+		{800, 106, 106}, {560, 30, 30}, {300, 30, 30},
 	} {
 		a.w = a.Width + tc.width
 		l := a.dialogLayout()
@@ -381,9 +381,9 @@ func TestFindBarCompactOptions(t *testing.T) {
 		a.w = a.Width + width
 		l := a.dialogLayout()
 		icon := l.textBox(queryField).x-l.parts[queryField].x > 10
-		if (l.parts[caseOption].w > 30) != (width >= 699) ||
-			l.parts[caseOption].w != l.parts[wordOption].w ||
-			(l.count > 0) != (width >= 507) || icon != (width >= 427) {
+		if (l.parts[caseOption].w > 30) != (width >= 781) ||
+			(l.parts[regexOption].w > 30) != (width >= 781) || l.parts[caseOption].w != l.parts[wordOption].w ||
+			(l.count > 0) != (width >= 543) || icon != (width >= 463) {
 			t.Fatal("unexpected Find controls at width", width, l)
 		}
 	}

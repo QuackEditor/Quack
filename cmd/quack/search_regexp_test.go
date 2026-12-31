@@ -114,3 +114,43 @@ func TestSearchFilterButtons(t *testing.T) {
 		t.Fatal("Find should stay literal")
 	}
 }
+
+func TestFindRegexReplacement(t *testing.T) {
+	a := replaceApp(t, map[string]string{"a.go": "aa1\naa2\naa3"})
+	a.open("a.go")
+	a.prompt("replace")
+	press(a, "R", alt)
+	if !a.finder.regex || a.options.Regexp {
+		t.Fatal("regex modes must be independent")
+	}
+	a.field.set(`aa(\d)\naa(\d)`)
+	a.replacement.set(`$2\n$1`)
+	a.find(true, true)
+	if got := contents(a.doc().root); got != "2\n1\naa3" {
+		t.Fatal(got)
+	}
+}
+
+func TestProjectReplaceSelectionAndFilters(t *testing.T) {
+	a := replaceApp(t, map[string]string{"a.go": "a1\nb2\na1\nb2", "other/a.go": "a1\nb2", "a_test.go": "a1\nb2", "skip.js": "a1\nb2"})
+	a.open("a.go")
+	a.options = matchOptions{Regexp: true, Globs: "*.go, !*_test.go"}
+	a.search.set(`a(\d)\nb(\d)`)
+	a.openProjectReplace()
+	a.projectReplace.field.set(`$2\n$1`)
+	a.scheduleSearch()
+	settleWorld(t, a)
+	if a.matchCount != 3 {
+		t.Fatal(a.matchCount, a.searchInfo, a.results)
+	}
+	a.toggleReplacement(1)
+	a.toggleReplacement(3)
+	a.confirmProjectReplace()
+	if a.picker == nil || !strings.Contains(a.picker.all[0].name, "1 match in 1 file") {
+		t.Fatal("wrong selection", a.results)
+	}
+	press(a, "Return", 0)
+	if got := projectText(t, a, "a.go"); got != "a1\nb2\n2\n1" || projectText(t, a, "other/a.go") != "a1\nb2" {
+		t.Fatal(got)
+	}
+}

@@ -113,6 +113,8 @@ func (a *app) setIndent(value *indentation) {
 	if value == nil {
 		delete(a.Indents, t.Name)
 		d.indent = d.detectIndent()
+		cfg, _ := readProjectSettings(a.root)
+		a.configureFile(t, cfg)
 	} else {
 		if a.Indents == nil {
 			a.Indents = make(map[string]indentation)

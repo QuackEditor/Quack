@@ -153,7 +153,9 @@ func (p *projectProblems) publish(id string, files map[string][]lspbridge.Diagno
 // Forget the problems of extensions that are gone.
 func (p *projectProblems) keep(installed func(string) bool) (changed bool) {
 	n := len(p.published)
-	maps.DeleteFunc(p.published, func(id string, _ map[string][]lspbridge.Diagnostic) bool { return !installed(id) })
+	maps.DeleteFunc(p.published, func(id string, _ map[string][]lspbridge.Diagnostic) bool {
+		return !strings.HasPrefix(id, "task:") && !installed(id)
+	})
 	if changed = len(p.published) != n; changed {
 		p.layout()
 	}

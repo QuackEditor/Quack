@@ -240,7 +240,7 @@ func (a *app) searchToggle(e event) (commandID, bool) {
 		return 0, false
 	}
 	id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]
-	return id, ok && (id != regularExpression || !a.findFocused())
+	return id, ok && (id != regularExpression || !a.findFocused() || a.diffSource() == (diffSource{}))
 }
 
 func skipsText(skip, s string) bool {
@@ -463,6 +463,8 @@ func (a *app) fieldChanged(f *input, before string) {
 		a.updateHistoryQuery()
 	case f == &a.search:
 		a.searchChanged(before)
+	case f == &a.projectFilter.field:
+		a.updateGlobs()
 	case a.keys.emacs.search != nil:
 		a.refineSearch(false)
 	case f == &a.field && a.findFocused():

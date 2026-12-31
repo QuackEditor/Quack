@@ -200,3 +200,73 @@ func TestTerminalBackgroundTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskTerminal(t *testing.T) {
+	events := make(chan tb.Frame, 64)
+	commands := make(chan tb.Request, 4)
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(t.Context(), tb.Request{Dir: t.TempDir(), Cols: 40, Rows: 5, Task: []string{"printf", "file.go:4:2: error: a long message that wraps here\\n"}}, commands, func(f tb.Frame) { events <- f })
+	}()
+	found := false
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case f := <-events:
+			if loc := f.TaskIssue; loc != nil {
+				found = loc.Path == "file.go" && loc.Line == 4 && loc.Column == 2 && strings.HasSuffix(loc.Message, "wraps here")
+			}
+			if f.TaskDone {
+				if f.Title != "passed" {
+					t.Fatal(f.Title)
+				}
+				if !found {
+					t.Fatal("missing diagnostic")
+				}
+				commands <- tb.Request{Op: "close"}
+				select {
+				case err := <-done:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-deadline:
+					t.Fatal("task close stalled")
+				}
+				return
+			}
+		case err := <-done:
+			t.Fatal("early exit", err)
+		case <-deadline:
+			t.Fatal("timeout")
+		}
+	}
+}
+
+func TestTaskStop(t *testing.T) {
+	commands := make(chan tb.Request, 1)
+	ready := make(chan struct{}, 1)
+	done := make(chan error, 1)
+	dir := t.TempDir()
+	go func() {
+		done <- serve(t.Context(), tb.Request{Dir: dir, Cols: 40, Rows: 5, Task: []string{"sleep", "60"}}, commands, func(tb.Frame) {
+			select {
+			case ready <- struct{}{}:
+			default:
+			}
+		})
+	}()
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no frame")
+	}
+	commands <- tb.Request{Op: "close"}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("task did not stop")
+	}
+}

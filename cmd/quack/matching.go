@@ -5,24 +5,28 @@ import (
 	"context"
 	"regexp"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
 type matchOptions struct {
 	IgnoreCase bool
 	WholeWord  bool
-	Regexp     bool // project search only
+	Regexp     bool
+	Globs      string
 	Folder     string
 }
 
-func (o matchOptions) scoped(name string) bool { return o.Folder == "" || withinEntry(name, o.Folder) }
+func (o matchOptions) scoped(name string) bool {
+	return (o.Folder == "" || withinEntry(name, o.Folder)) && matchGlobs(o.Globs, name)
+}
 
 type matcher struct {
-	query  string
-	word   bool
-	folded *regexp.Regexp
-	lines  *linePattern
-	err    error
+	query           string
+	word, multiline bool
+	folded          *regexp.Regexp
+	lines           *linePattern
+	err             error
 	// The options it was compiled with, without the folder.
 	options matchOptions
 }
@@ -31,6 +35,7 @@ func (o matchOptions) compile(query string) matcher {
 	o.Folder = ""
 	m := matcher{query: query, word: o.WholeWord, options: o}
 	if o.Regexp {
+		m.multiline = strings.Contains(query, `\n`) || strings.Contains(query, "(?s") || strings.Contains(query, "\n")
 		m.lines, m.err = compilePattern(query, o)
 		return m
 	}
@@ -48,7 +53,12 @@ func (a *app) textMatcher(query string) matcher {
 	return a.matcherFor(query, o)
 }
 
-// Only the project search reads its query as a regular expression.
+func (a *app) findMatcher(query string) matcher {
+	o := a.options
+	o.Regexp = a.finder.regex && !a.finder.hex
+	return a.matcherFor(query, o)
+}
+
 func (a *app) searchMatcher() matcher {
 	if a.quick {
 		return matcher{}
@@ -88,7 +98,9 @@ func (m matcher) next(b []byte, from int) (int, int) {
 		if m.lines == nil {
 			return -1, -1
 		}
-		b = bytes.TrimRight(b, "\r\n")
+		if !m.multiline {
+			b = bytes.TrimRight(b, "\r\n")
+		}
 	}
 	for from < len(b) && m.query != "" {
 		var lo, hi int
@@ -127,6 +139,11 @@ func (m matcher) matches(t *tree, c cursor) bool {
 	if c.empty() || c.lo() < 0 || c.hi() > t.len() || c.hi()-c.lo() > m.span() {
 		return false
 	}
+	if m.multiline {
+		b, at := matchContext(t, c, true)
+		i, j := m.next(b, at)
+		return i == at && j-i == c.hi()-c.lo()
+	}
 	if m.options.Regexp {
 		return m.matchesLine(t, c)
 	}
@@ -135,6 +152,18 @@ func (m matcher) matches(t *tree, c cursor) bool {
 	return start+i == c.lo() && start+j == c.hi()
 }
 func (m matcher) scan(ctx context.Context, t *tree, from, to int, hit func(int, int) bool) error {
+	if m.err != nil {
+		return m.err
+	}
+	if m.lines != nil && !m.multiline {
+		line := 1
+		return m.scanLines(ctx, t, &line, func(pos int, _ []byte, lo, hi int) bool {
+			if pos >= to {
+				return false
+			}
+			return pos < from || pos+hi-lo > to || hit(pos, pos+hi-lo)
+		})
+	}
 	if m.plain() {
 		return scan(ctx, t, []byte(m.query), from, to, func(i int) bool { return hit(i, i+len(m.query)) })
 	}
@@ -217,6 +246,14 @@ func (a *app) toggleSearch(id commandID) {
 	case wholeWord:
 		a.options.WholeWord = !a.options.WholeWord
 	case regularExpression:
+		if a.findFocused() {
+			a.finder.regex = !a.finder.regex
+			a.paint = true
+			if q := a.findQuery(); q != "" && !a.finder.selection {
+				a.searchFrom(q, false, point(0), a.doc().set)
+			}
+			return
+		}
 		a.options.Regexp = !a.options.Regexp
 	}
 	if !a.quick {
@@ -250,18 +287,18 @@ const searchControlsHeight = 29
 
 func (a *app) searchFilters() box {
 	// Opening the first preview adds a status bar. Keep the results under the pointer.
-	if a.quick || a.search.text == "" && !a.replacingProject() || a.h-statusHeight-a.barHeight() < 135 {
+	if a.quick || a.search.text == "" && !a.replacingProject() && a.filterRowHeight() == 0 || a.h-statusHeight-a.barHeight() < 135 {
 		return box{}
 	}
 	row := a.searchRow()
-	return box{0, row.y + row.h + a.changesHeader(), a.Width, a.replaceRowHeight() + searchControlsHeight}
+	return box{0, row.y + row.h + a.changesHeader(), a.Width, a.replaceRowHeight() + searchControlsHeight + a.filterRowHeight()}
 }
 
 // The options below the replacement field.
 func (a *app) searchStrip() box {
 	row := a.searchFilters()
 	if row.h > 0 {
-		row.y += row.h - searchControlsHeight
+		row.y += a.replaceRowHeight()
 		row.h = searchControlsHeight
 	}
 	return row
@@ -299,7 +336,7 @@ func (a *app) searchSteps() box {
 	}
 	const width = 56
 	x := a.searchFilterButtons()[0].x - width
-	if x < 0 {
+	if x < filterButtonWidth {
 		return box{}
 	}
 	return box{x, row.y, width, row.h}
@@ -322,6 +359,8 @@ func (a *app) drawSearchOptions() {
 	a.fill(0, row.y, a.Width, row.h, a.top)
 	a.drawReplaceRow()
 	a.clip = row
+	a.drawFilterRow()
+	a.clip = row
 	filters := a.searchFilterButtons()
 	for _, f := range filters {
 		a.toolIcon(f.box, f.icon, a.overSidebar(f.box), f.on)
@@ -334,16 +373,21 @@ func (a *app) drawSearchOptions() {
 			a.toolIcon(b, symbol, a.overSidebar(b), false)
 		}
 	}
+	left := 12
+	if b := a.globButton(); b.w > 0 {
+		a.toolIcon(b, iconFilter, a.overSidebar(b), a.projectFilter.open || a.options.Globs != "")
+		left = b.x + b.w + 4
+	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
 		total := matchLabel(view.matchCount)
-		if 12+a.width(&a.small, total)+10 > right {
+		if left+a.width(&a.small, total)+10 > right {
 			total = strconv.Itoa(view.matchCount)
 		}
-		if 12+a.width(&a.small, total)+10 <= right {
-			a.note(12, y+19, total, a.dim)
+		if left+a.width(&a.small, total)+10 <= right {
+			a.note(left, y+19, total, a.dim)
 		}
 	}
-	a.bottomLine(0, y+searchControlsHeight, a.Width, a.border)
+	a.bottomLine(0, row.y+row.h, a.Width, a.border)
 	a.full()
 }
 

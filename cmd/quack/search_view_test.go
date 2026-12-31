@@ -96,6 +96,9 @@ func TestSearchStepButtons(t *testing.T) {
 	a.results = []result{{path: "b.go", group: true}, {path: "b.go", pos: 6}, {path: "c.go", group: true}, {path: "c.go", pos: 6}}
 	a.matchCount = 2
 	b, first := a.searchSteps(), a.searchFilterButtons()[0]
+	if filter := a.globButton(); filter.x != 0 || filter.w == 0 || filter.x+filter.w >= b.x {
+		t.Fatal("file filter should precede the count", filter, b)
+	}
 	if b.w == 0 || b.x+b.w > first.x {
 		t.Fatal("arrows should sit left of the options", b, first)
 	}

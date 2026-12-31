@@ -25,6 +25,13 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 		a.label(&a.files, 14, baseline, a.fitName(&a.files, v.preview, right-14), a.fg)
 		return
 	}
+	if !view.quickResults && a.replacingProject() {
+		icon := iconChecked
+		if v.excluded {
+			icon = iconUnchecked
+		}
+		a.icon(icon, 16, mid, a.dim)
+	}
 	if !view.quickResults && !v.group {
 		left := a.excerptLeft(v, maxLine)
 		if v.line > 0 {
@@ -60,7 +67,9 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 		return
 	}
 
-	a.fileIcon(12, mid, v.path)
+	if !a.replacingProject() {
+		a.fileIcon(12, mid, v.path)
+	}
 	color := a.fg
 	if v.group {
 		end := i + 1
@@ -168,10 +177,14 @@ func previewText(text string) string {
 }
 
 func (a *app) resultReplacement(v result) replacementPreview {
-	if !a.replacingProject() || v.group || v.line == 0 {
+	if !a.replacingProject() || v.excluded || v.group || v.line == 0 {
 		return replacementPreview{}
 	}
-	text := previewText(a.projectReplace.field.text)
+	text := a.projectReplace.field.text
+	if a.options.Regexp {
+		text = replaceEscapes(text)
+	}
+	text = previewText(text)
 	if a.options.Regexp && strings.Contains(text, "$") {
 		if v.groups == nil {
 			// A truncated remote or very large match may lack captures.
@@ -286,7 +299,11 @@ func (a *app) excerptLeft(v result, maxLine int) int {
 	if v.line == 0 {
 		return 36
 	}
-	return max(41, a.width(&a.small, strconv.Itoa(maxLine))+22)
+	inset := 0
+	if a.replacingProject() {
+		inset = 21
+	}
+	return inset + max(41, a.width(&a.small, strconv.Itoa(maxLine))+22)
 }
 
 // Without room for the detail, the selected match takes a second line.
@@ -320,7 +337,7 @@ func (a *app) searchDetail() (result, int) {
 	}
 	// Take the leftover space so the last result above isn't cut in half.
 	row := a.searchRow()
-	rows := a.contentBottom() - searchControlsHeight - a.replaceRowHeight() - searchDetailHeight - row.y - row.h - a.changesHeader() - treePad
+	rows := a.contentBottom() - a.searchFilters().h - searchDetailHeight - row.y - row.h - a.changesHeader() - treePad
 	height := searchDetailHeight
 	// On a tall desktop reserve three lines of context for long hits.
 	if rows >= 24*a.sidebarStride()+searchDetailLine {

@@ -95,6 +95,12 @@ func (p *termPane) tabLabel() (symbol, string) {
 	if len(p.start.SSH) > 0 {
 		icon, fallback = iconRemote, "Remote"
 	}
+	if p.task != "" {
+		if p.finished {
+			return iconMonitor, p.task + " · " + p.taskStatus
+		}
+		return iconFilePlay, p.task
+	}
 	if p.frame.Title != "" {
 		return icon, p.frame.Title
 	}

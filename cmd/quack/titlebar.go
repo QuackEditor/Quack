@@ -596,7 +596,7 @@ func (b barButton) panel() bool {
 
 func (a *app) leftPanelFocused() bool {
 	switch a.focus {
-	case "tree", "graph", "search", "historyQuery", "commit", replaceFocus, extensionFocus, rebaseFocus, rebaseMessage:
+	case "tree", "graph", "search", "historyQuery", "commit", replaceFocus, filterFocus, extensionFocus, rebaseFocus, rebaseMessage:
 		return true
 	}
 	return a.naming != nil

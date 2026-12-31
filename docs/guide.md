@@ -144,6 +144,23 @@ The terminal uses the editor’s code font, size, line height and theme. ANSI ac
 
 Set `QUACK_TERM_HISTORY` before launching Quack to keep between 1 and 100,000 physical rows per session. The default is 10,000. When reading history, Quack keeps the same text in view through width changes until the corresponding line is evicted. Typing returns to live output. Reflow applies to scrollback. Programs drawing a live grid are responsible for repainting after a resize. See the [terminal measurements](../scripts/benchmark/terminal/README.md) for CPU and memory trade-offs.
 
+### Project tasks
+
+Press **Ctrl+Shift+B** or choose **Run Task**. Pick a task and confirm the command to run it in a dedicated terminal tab at the project root. **Ctrl+F5** runs the last confirmed command again, replacing the previous tab for that task. Use **Stop Task** or close the tab to cancel a running task. Quack does not run tasks on project open. Commands operate on saved files and can execute project code, so only run tasks you trust. Task execution is disabled in restricted and SSH projects.
+
+Quack lists root Makefile targets, Go build/test/vet for a Go module, Cargo commands, and package.json scripts using npm or Bun. Discovery reads manifests without executing them. To add your own commands, include a **tasks** object in `.quack/settings.json`. Each array contains an executable followed by separate arguments. Paths with spaces need no extra quoting.
+
+```json
+{
+  "tasks": {
+    "Check editor": ["go", "test", "./cmd/quack", "-run", "TestFind"],
+    "Build": ["make", "all"]
+  }
+}
+```
+
+Ctrl-click a location in task output to open the corresponding project file. Quack also collects up to 500 locations per run in Problems, including diagnostics like `src/main.go:12:8: undefined name` and `src/app.ts(4,9): error TS123`. Rerunning the task clears its previous diagnostics.
+
 ## Remote folders over SSH
 
 Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.
@@ -206,9 +223,11 @@ Right-click a folder and choose **Search in Folder**. The file tree shows only t
 
 **Match case** and **Whole word** apply to Find, Replace, highlighting, repeat searches, project and folder searches, and line filters. Use the Find buttons or click the **Aa** or underlined **ab** icon above project results. In text search fields, Alt+C and Alt+W toggle these options. With Whole word on and Match case off, `user` finds `User` but skips `user_id` and `username`. Hex searches stay exact.
 
-The **.\*** icon beside them, or Alt+R in the project search field, reads the project search as a regular expression in [Go syntax](https://pkg.go.dev/regexp/syntax). Each match stays within one line, so `^` and `$` mean the start and end of a line. Find, Replace and line filters always look for plain text.
+Toggle **.\*** or press Alt+R to use [Go regular expressions](https://pkg.go.dev/regexp/syntax). File Find and project search remember this option separately. Line filters stay literal. Ordinary patterns match within a line. To cross lines, use `\n` (or `\r?\n` for either line ending) or enable `(?s)` for dot matching across lines. Multiline project searches require a local project. In regex replacements use `$1`, `${name}`, `\t`, `\n`, `\r` or `\\`.
 
-Find stays below the code. As the editor narrows, **Whole word** and then **Match case** switch to icons. Typing selects the first match in the file. When space allows, the field shows your position, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
+Click the funnel before the match count or choose **Filter Project Search Files** in the palette. The filter opens below the search controls and updates results as you type. Enter comma-separated patterns like `*.go, !*_test.go, !vendor/**`. A pattern with a slash matches from the project root. Click the funnel again to hide the row and keep filtering. Use the × in the filter field to search all files again. In project Replace, uncheck individual results or entire files before confirming. The confirmation shows the selected counts.
+
+Find stays below the code. As the editor narrows, **Match case**, **Whole word** and **RegExp** switch to icons. Typing selects the first match in the file. When space allows, the field shows your position, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
 Click the pin beside **X** to keep Find or Replace open while you edit and switch tabs. Pinning turns off **Hide find and replace on blur** in **Settings → Preferences → Editor**. Click the pin again to turn it back on. Ctrl+F returns to the search field. Click **X** or press Esc to close the panel.
 
@@ -1014,6 +1033,25 @@ Drag a slider or use the minus and plus buttons for 0.01 increments. Speed range
 **Scroll past last line** lets you scroll until the last line sits at the top of the editor. It's on by default. Turn it off to stop when the last line reaches the bottom of the window.
 
 **Interface font** and **Code font** are separate, each with its own size from 10 to 36 px in steps of 0.5. **Interface size** applies to tab titles, the file tree, search results and every text field. Above 16 px it also enlarges the Git graph and file history, which then hide the commit hashes in a narrow sidebar. Buttons, menus and the status bar use the interface font but stay compact. **Code size** applies to the editor. If you upgrade, the interface keeps the size you had. **Line height** and project zoom affect only the code. Changes apply immediately and are saved across projects in `quack/settings.json` under the system config folder (usually `~/.config` on Linux and the BSDs, `~/Library/Application Support` on macOS and `%AppData%` on Windows). Set `XDG_CONFIG_HOME` to an absolute path to override it. If Quack can't read the file, for example after a typo in a hand edit, the next change of a setting keeps it as `settings.json.bad` and writes a new one. Code zoom is saved separately per project until the default size changes. `Ctrl+0` returns to the configured code size.
+
+### Project settings
+
+Quack reads local `.editorconfig` files from the file's directory up to the project root or the nearest `root = true`. It supports tab or space indentation, tab width, LF and CRLF, UTF-8 with or without a BOM, trailing whitespace and a final newline. Quack does not transcode other character sets. Explicit saves of edited files apply whitespace and line endings after formatting on the save worker for indexed files up to 8 MiB. Staging and background saves skip this cleanup.
+
+For project and language overrides, create `.quack/settings.json`. For example
+
+```json
+{
+  "editor": { "indent_style": "space", "indent_size": 2, "word_wrap": false },
+  "languages": {
+    "Go": { "indent_style": "tab", "indent_size": 4 },
+    "Markdown": { "word_wrap": true, "trim_trailing_whitespace": false, "format_on_save": false }
+  },
+  "exclude": ["vendor/**", "**/dist/**"]
+}
+```
+
+Use the editor's language names. The editor block overrides EditorConfig, language rules override that block, and explicit file indentation and wrapping choices win. Set `format_on_save` to an approved formatter extension ID, or use false to disable it. The exclude list applies to project text searches. Run **Reload Project Settings** after changing these files and **Show Effective File Settings** to inspect values and sources for the current file.
 
 ## Scaling and fonts
 

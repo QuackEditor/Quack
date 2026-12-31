@@ -160,6 +160,7 @@ type app struct {
 	finder                     findState
 	kept                       *keptFind
 	projectReplace             projectReplace
+	projectFilter              projectFilter
 	saveAs                     saveAsRequest
 	scanning                   *fileScan
 	goTypes                    goTypeIndex
@@ -903,6 +904,8 @@ func (a *app) clearSearch() {
 	a.quickCompare = false
 	a.quickSymbols = false
 	a.projectReplace.open = false
+	a.projectFilter = projectFilter{}
+	a.options.Globs = ""
 	a.focus = "code"
 }
 func (a *app) scheduleSearch() {

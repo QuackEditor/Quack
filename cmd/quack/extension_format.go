@@ -22,6 +22,7 @@ import (
 // A format job only reads the captured revision. The editor owns applying
 // the result, including when a Save All has moved on to a background tab.
 type formatJob struct {
+	rules           fileRules
 	tools           map[string]toolRequest
 	pending         *toolRequest
 	root, name, eol string
@@ -53,7 +54,7 @@ func (a *app) newFormatJob(t *tab, ext *installedExtension, selection bool) *for
 }
 
 func (j *formatJob) current(a *app, t *tab) bool {
-	return t != nil && t.Name == j.name && t.doc != nil && t.doc.root == j.text && t.doc.version == j.version && !t.doc.readOnly && t.doc.src.ready == nil && a.extensions.byID(j.ext.ID) == j.ext && a.extensionAllowed(j.ext)
+	return t != nil && t.Name == j.name && t.doc != nil && t.doc.root == j.text && t.doc.version == j.version && !t.doc.readOnly && t.doc.src.ready == nil && (j.ext == nil || a.extensions.byID(j.ext.ID) == j.ext && a.extensionAllowed(j.ext))
 }
 
 func (j *formatJob) apply(a *app, d *document) {
@@ -294,7 +295,28 @@ func (j *formatJob) executable(f extbridge.Formatter) (string, error) {
 }
 
 func (j *formatJob) run(ctx context.Context) {
-	j.ops, j.err = j.compute(ctx)
+	if j.ext != nil {
+		j.ops, j.err = j.compute(ctx)
+	}
+	if j.rules == nil || j.err != nil || ctx.Err() != nil {
+		return
+	}
+	old, err := documentText(j.text)
+	if err != nil {
+		j.err = err
+		return
+	}
+	next := old
+	if len(j.ops) > 0 {
+		next, err = documentText(j.text.replaceMany(j.ops))
+		if err != nil {
+			j.err = err
+			return
+		}
+	}
+	if clean := j.rules.normalize(next, j.eol); clean != next {
+		j.ops = formatChanges(old, clean, 0)
+	}
 }
 
 func (j *formatJob) compute(ctx context.Context) ([]change, error) {

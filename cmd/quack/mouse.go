@@ -595,11 +595,19 @@ func (a *app) mouse(e event) {
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
+		if a.globButton().has(e.x, e.y) {
+			if a.projectFilter.open {
+				a.closeFilter()
+			} else {
+				a.editGlobs()
+			}
+			return
+		}
 		if b := a.searchSteps(); b.has(e.x, e.y) {
 			a.stepResult(e.x < b.x+b.w/2)
 			return
 		}
-		if a.pressReplaceRow(e) {
+		if a.pressReplaceRow(e) || a.pressFilterRow(e) {
 			return
 		}
 		if a.searchFilters().has(e.x, e.y) {
@@ -824,6 +832,7 @@ func (a *app) mouse(e event) {
 		}
 		icon := cursorArrow
 		replaceField, replaceAll := a.replaceRow()
+		filterField, clearFilter := a.filterRow()
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
 		mergeIcon, overMerge := a.mergePointer(x, y)
@@ -869,9 +878,9 @@ func (a *app) mouse(e event) {
 			icon = mergeIcon
 		case a.strip.drag.has(x, y):
 			icon = cursorArrow
-		case a.clearBox().has(x, y):
+		case a.clearBox().has(x, y), clearFilter.has(x, y), a.globButton().has(x, y):
 			icon = cursorHand
-		case searchRow.has(x, y) || replaceField.has(x, y):
+		case searchRow.has(x, y) || replaceField.has(x, y) || filterField.has(x, y):
 			icon = cursorText
 		case replaceAll.has(x, y):
 			icon = cursorHand
@@ -1083,6 +1092,10 @@ func (a *app) mouse(e event) {
 		i := s.index(y)
 		if a.wantsResults() {
 			if i >= len(a.results) {
+				return
+			}
+			if e.button == 1 && x < 31 && a.replacingProject() {
+				a.toggleReplacement(i)
 				return
 			}
 			afterHit = func() {

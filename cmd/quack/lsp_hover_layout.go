@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	hoverMaxWidth  = 450 // Logical pixels, including padding and scrollbar.
 	hoverPadX      = 12
 	hoverPadY      = 6
 	hoverCopyWidth = 26
@@ -353,10 +354,11 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	left, right, above, below := a.popupSpace(anchor)
 	a.hoverMetrics(c)
 	capacity := clamp((max(above, below)-5-2*hoverPadY)/c.step, 1, 12)
-	lines := a.measureHoverWithin(c, right-left-2*hoverPadX-hoverCopyWidth-scrollW)
-	width := c.wrap(lines, right-left, 2*a.cw, false)
+	limit := min(hoverMaxWidth, right-left)
+	lines := a.measureHoverWithin(c, limit-2*hoverPadX-hoverCopyWidth-scrollW)
+	width := c.wrap(lines, limit, 2*a.cw, false)
 	if len(c.lines) > capacity {
-		width = c.wrap(lines, right-left-scrollW, 2*a.cw, true) + scrollW
+		width = c.wrap(lines, limit-scrollW, 2*a.cw, true) + scrollW
 	}
 	c.rows = min(len(c.lines), capacity)
 	height := 2*hoverPadY + c.rows*c.step

@@ -491,13 +491,13 @@ func TestHoverLayout(t *testing.T) {
 	if small.panel.h != small.step+2*hoverPadY || small.panel.w != 4*7+2*hoverPadX+hoverCopyWidth {
 		t.Fatal("unexpected space around a single line", small.panel)
 	}
-	// A long signature at the right edge can extend left before it wraps.
+	// Long lines wrap to a readable width, independently of window width.
 	a.w, a.prefs.Minimap = 1280, true
 	wide := &hoverCard{text: strings.Repeat("x", 115)}
 	a.layoutHover(wide, box{a.codeRight() - 30, 50, 30, 24})
 	b := wide.panel
-	if wide.rows != 1 || b.w < 805 || b.x < 6 || b.x+b.w != a.windowWidth()-6 || wide.copyButton().x < b.x+hoverPadX+805 {
-		t.Fatal("unnecessary wrap, overflow or copy icon overlap", b)
+	if wide.rows != 2 || b.w > 450 || b.x+b.w != a.windowWidth()-6 || wide.copyButton().x < b.x+hoverPadX+len(wide.lines[0].cells)*7 {
+		t.Fatal("incorrect wrapping, overflow or copy icon overlap", b)
 	}
 	// The icon must stay clear of selectable text on every scroll step.
 	long := &hoverCard{text: strings.Repeat("item\n", 14)}
@@ -854,7 +854,7 @@ func TestHoverCodeLigatures(t *testing.T) {
 
 func TestHoverAcrossGroups(t *testing.T) {
 	a := scrollApp()
-	a.w, a.h, a.web.width = 800, 640, 200
+	a.w, a.h, a.web.width = 540, 640, 100
 	a.Font, a.palette = 16, &themes[0]
 	a.files.glyphs = map[rune]glyph{'x': {advance: 8}}
 	a.splitEditor(false)
@@ -863,7 +863,7 @@ func TestHoverAcrossGroups(t *testing.T) {
 	c := &hoverCard{text: strings.Repeat("x", 100)}
 	a.layoutHover(c, anchor)
 	b := c.panel
-	if c.rows != 1 || b.x >= a.Width || b.x < 6 || b.x+b.w != a.windowWidth()-6 {
+	if c.rows != 2 || b.w != 450 || b.x >= a.Width || b.x < 6 || b.x+b.w != a.windowWidth()-6 {
 		t.Fatal("hover should span the split and both sidebars", b)
 	}
 	button := c.copyButton()

@@ -26,6 +26,8 @@ func (a *app) form() *input {
 		return &a.replacement
 	case replaceFocus:
 		return &a.projectReplace.field
+	case filterFocus:
+		return &a.projectFilter.field
 	case "dialog":
 		return &a.field
 	case "commands":
@@ -102,7 +104,7 @@ func (a *app) regularText(s string) {
 	if f := a.form(); f != nil {
 		before := f.text
 		f.insert(s)
-		if a.focus == "historyQuery" || a.focus == "dialog" {
+		if a.focus == "historyQuery" || a.focus == "dialog" || a.focus == filterFocus {
 			a.fieldChanged(f, before)
 		} else if a.focus == "search" {
 			a.searchChanged(before)
@@ -637,7 +639,11 @@ func (a *app) shortcutAction(e event) {
 			a.dialogAction(dismissPanel)
 			return
 		}
-		if a.searchOpen() || a.projectReplace.open || a.searchFocused() {
+		if a.focus == filterFocus {
+			a.closeFilter()
+			return
+		}
+		if a.searchOpen() || a.projectReplace.open || a.projectFilter.open || a.searchFocused() {
 			a.clearSearch()
 			return
 		}
@@ -694,7 +700,7 @@ func (a *app) shortcutAction(e event) {
 		a.rename(name)
 		return
 	}
-	if a.projectReplaceKey(e) {
+	if a.projectSearchKey(e) {
 		return
 	}
 	if a.searchFocused() {
@@ -716,11 +722,10 @@ func (a *app) shortcutAction(e event) {
 		case "Return", "Keypad Enter":
 			a.jump(a.resultSelect)
 		default:
-			old := a.search.text
-			a.search.key(e)
-			if old != a.search.text {
-				a.searchChanged(old)
-			}
+			f := a.form()
+			old := f.text
+			f.key(e)
+			a.fieldChanged(f, old)
 		}
 		return
 	}

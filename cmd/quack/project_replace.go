@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -16,7 +17,9 @@ type projectReplace struct {
 
 const replaceFocus = "projectReplacement"
 
-func (a *app) searchFocused() bool { return a.focus == "search" || a.focus == replaceFocus }
+func (a *app) searchFocused() bool {
+	return a.focus == "search" || a.focus == replaceFocus || a.focus == filterFocus
+}
 
 func (a *app) replacingProject() bool {
 	return a.projectReplace.open && !a.quick && a.historyField() == nil
@@ -70,7 +73,7 @@ func (a *app) drawReplaceRow() {
 	a.well(b, 6, edge, focused)
 	a.inputBox(&a.projectReplace.field, b.fieldText(), "Replace with", focused)
 	kind := primaryAction
-	if a.matchCount == 0 || a.searchBusy() {
+	if a.matchCount == 0 || a.searchBusy() || a.projectFilter.invalid {
 		kind = disabledAction
 	}
 	a.actionButton(button, a.replaceAllLabel(), kind, kind != disabledAction && a.overSidebar(button), false)
@@ -124,37 +127,49 @@ func (a *app) openProjectReplace() {
 	a.scheduleSearch()
 }
 
-// Handle the keys that differ from those of the search field.
-func (a *app) projectReplaceKey(e event) bool {
+// Cycle through the visible search fields in the same order as the sidebar.
+func (a *app) projectSearchKey(e event) bool {
 	if !a.searchFocused() {
 		return false
 	}
-	if row, _ := a.replaceRow(); row.w <= 0 {
-		if a.focus == replaceFocus {
-			a.focus = "search"
-		}
-		return false
+	replace, _ := a.replaceRow()
+	filter, _ := a.filterRow()
+	if a.focus == replaceFocus && replace.w <= 0 || a.focus == filterFocus && filter.w <= 0 {
+		a.focus = "search"
 	}
-	if e.key == "Tab" && !e.ctrl && !e.alt {
-		a.form().lastType = time.Time{}
-		if a.focus == "search" {
-			a.focus = replaceFocus
-		} else {
-			a.focus = "search"
+	if e.key == "Tab" && !e.ctrl && !e.alt && (replace.w > 0 || filter.w > 0) {
+		fields := []string{"search"}
+		if replace.w > 0 {
+			fields = append(fields, replaceFocus)
 		}
+		if filter.w > 0 {
+			fields = append(fields, filterFocus)
+		}
+		delta := 1
+		if e.shift {
+			delta = -1
+		}
+		i := slices.Index(fields, a.focus)
+		a.form().lastType = time.Time{}
+		a.focus = fields[(i+delta+len(fields))%len(fields)]
 		a.form().selectAll()
 		return true
 	}
-	enter := e.key == "Return" || e.key == "Keypad Enter"
-	if enter && (e.ctrl || a.focus == replaceFocus) {
-		a.confirmProjectReplace()
-		return true
+	if e.key == "Return" || e.key == "Keypad Enter" {
+		if a.focus == filterFocus {
+			if a.projectFilter.invalid {
+				a.message("Invalid file pattern")
+			} else {
+				a.focus = "search"
+			}
+			return true
+		}
+		if replace.w > 0 && (e.ctrl || a.focus == replaceFocus) {
+			a.confirmProjectReplace()
+			return true
+		}
 	}
-	if a.focus != replaceFocus || e.key == "Up" || e.key == "Down" {
-		return false
-	}
-	a.projectReplace.field.key(e)
-	return true
+	return false
 }
 
 func countLabel(n int, one, many string) string {
@@ -166,6 +181,9 @@ func countLabel(n int, one, many string) string {
 
 func (a *app) confirmProjectReplace() {
 	switch {
+	case a.projectFilter.invalid:
+		a.message("Invalid file pattern")
+		return
 	case a.search.text == "":
 		a.message("Enter text to search for first")
 		return

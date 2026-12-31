@@ -287,18 +287,18 @@ const searchControlsHeight = 29
 
 func (a *app) searchFilters() box {
 	// Opening the first preview adds a status bar. Keep the results under the pointer.
-	if a.quick || a.search.text == "" && !a.replacingProject() || a.h-statusHeight-a.barHeight() < 135 {
+	if a.quick || a.search.text == "" && !a.replacingProject() && a.filterRowHeight() == 0 || a.h-statusHeight-a.barHeight() < 135 {
 		return box{}
 	}
 	row := a.searchRow()
-	return box{0, row.y + row.h + a.changesHeader(), a.Width, a.replaceRowHeight() + searchControlsHeight}
+	return box{0, row.y + row.h + a.changesHeader(), a.Width, a.replaceRowHeight() + searchControlsHeight + a.filterRowHeight()}
 }
 
 // The options below the replacement field.
 func (a *app) searchStrip() box {
 	row := a.searchFilters()
 	if row.h > 0 {
-		row.y += row.h - searchControlsHeight
+		row.y += a.replaceRowHeight()
 		row.h = searchControlsHeight
 	}
 	return row
@@ -336,7 +336,7 @@ func (a *app) searchSteps() box {
 	}
 	const width = 56
 	x := a.searchFilterButtons()[0].x - width
-	if x < 0 {
+	if x < filterButtonWidth {
 		return box{}
 	}
 	return box{x, row.y, width, row.h}
@@ -359,6 +359,8 @@ func (a *app) drawSearchOptions() {
 	a.fill(0, row.y, a.Width, row.h, a.top)
 	a.drawReplaceRow()
 	a.clip = row
+	a.drawFilterRow()
+	a.clip = row
 	filters := a.searchFilterButtons()
 	for _, f := range filters {
 		a.toolIcon(f.box, f.icon, a.overSidebar(f.box), f.on)
@@ -373,7 +375,7 @@ func (a *app) drawSearchOptions() {
 	}
 	left := 12
 	if b := a.globButton(); b.w > 0 {
-		a.toolIcon(b, iconFolder, a.overSidebar(b), a.options.Globs != "")
+		a.toolIcon(b, iconFilter, a.overSidebar(b), a.projectFilter.open || a.options.Globs != "")
 		left = b.x + b.w + 4
 	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
@@ -385,7 +387,7 @@ func (a *app) drawSearchOptions() {
 			a.note(left, y+19, total, a.dim)
 		}
 	}
-	a.bottomLine(0, y+searchControlsHeight, a.Width, a.border)
+	a.bottomLine(0, row.y+row.h, a.Width, a.border)
 	a.full()
 }
 

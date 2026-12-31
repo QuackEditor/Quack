@@ -463,6 +463,8 @@ func (a *app) fieldChanged(f *input, before string) {
 		a.updateHistoryQuery()
 	case f == &a.search:
 		a.searchChanged(before)
+	case f == &a.projectFilter.field:
+		a.updateGlobs()
 	case a.keys.emacs.search != nil:
 		a.refineSearch(false)
 	case f == &a.field && a.findFocused():

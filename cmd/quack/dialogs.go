@@ -27,6 +27,7 @@ const (
 	connectRemote
 	caseOption
 	wordOption
+	regexOption
 	pinFind
 	partCount
 )
@@ -85,6 +86,10 @@ func (a *app) findBar(h, field int) dialogLayout {
 	}
 	// Collapse both labels before the match count or magnifier loses space.
 	if !a.doc().binary() {
+		if l.panel.w >= 370 && a.diffSource() == (diffSource{}) {
+			l.parts[regexOption] = box{right - 30, mid - 14, 30, 28}
+			end -= 36
+		}
 		option := 106
 		if a.small.glyphs != nil {
 			option = max(option, a.width(&a.small, findCaseLabel)+30, a.width(&a.small, findWordLabel)+30)
@@ -93,6 +98,9 @@ func (a *app) findBar(h, field int) dialogLayout {
 			option = 30
 		}
 		second := right - option
+		if l.parts[regexOption].w != 0 {
+			second -= 36
+		}
 		first := second - 6 - option
 		l.parts[caseOption] = box{first, mid - 14, option, 28}
 		l.parts[wordOption] = box{second, mid - 14, option, 28}
@@ -309,6 +317,8 @@ func (a *app) dialogAction(id dialogPart) {
 		return
 	}
 	switch id {
+	case regexOption:
+		a.toggleSearch(regularExpression)
 	case caseOption:
 		a.toggleSearch(matchCase)
 	case wordOption:
@@ -501,6 +511,9 @@ func (a *app) findPanel(l dialogLayout) {
 		a.dialogButton(caseOption, l.parts[caseOption], findCaseLabel)
 		a.dialogButton(wordOption, l.parts[wordOption], findWordLabel)
 
+	}
+	if b := l.parts[regexOption]; b.w > 0 {
+		a.toolIcon(b, iconRegexp, b.has(a.mx, a.my), a.finder.regex)
 	}
 	hint := "Find in file"
 	if a.diffSource() != (diffSource{}) {

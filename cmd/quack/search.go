@@ -141,6 +141,7 @@ type result struct {
 	pos, length, line int
 	previewAt         int
 	groups            *replacementGroups
+	excluded          bool
 	group, clipped    bool
 	continues         bool
 	recent            uint8 // Quick Open only, higher means more recent
@@ -333,6 +334,9 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	count := 0
 	emit := func(name string, pos, length, number int, b []byte, off int) bool {
 		// Bound excerpt work even when a regex matched a whole minified line.
+		if !o.scoped(name) {
+			return true
+		}
 		start := max(0, off-excerptBefore-maxEmojiBytes)
 		r := matchExcerpt(b[start:min(len(b), start+excerptWindow)], off-start, length)
 		if m.lines != nil && length <= 4096 {
@@ -361,7 +365,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			return emit(name, i, j-i, line, b, i-start)
 		}
 		var err error
-		if o.Regexp {
+		if o.Regexp && !m.multiline {
 			err = m.scanLines(ctx, t, &line, func(pos int, row []byte, lo, hi int) bool {
 				return emit(name, pos, hi-lo, line, row, lo)
 			})
@@ -384,6 +388,10 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 	}
 	if remote != nil {
+		if m.multiline {
+			send(result{problem: "Multiline search requires a local project"})
+			return
+		}
 		pattern := query
 		if o.Regexp {
 			pattern = m.lines.python()
@@ -426,6 +434,10 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	pattern := query
 	if o.Regexp {
 		pattern = m.lines.shortlist()
+		if m.multiline {
+			args = append(args, "-U")
+			pattern = query
+		}
 	} else {
 		args = append(args, "-F")
 	}
@@ -463,7 +475,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		}
 		name := filepath.Join(o.Folder, rgName(s))
 		if shortlist {
-			if _, ok := dirty[name]; !ok {
+			if _, ok := dirty[name]; !ok && o.scoped(name) {
 				file, e := openShared(filepath.Join(root, name))
 				if e == nil {
 					if info, e := file.Stat(); e == nil {
@@ -536,7 +548,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if ctx.Err() != nil {
 			return false
 		}
-		if _, skip := dirty[name]; skip {
+		if _, skip := dirty[name]; skip || !o.scoped(name) {
 			return true
 		}
 		path := root + string(filepath.Separator) + name

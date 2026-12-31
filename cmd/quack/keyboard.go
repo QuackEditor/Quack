@@ -240,7 +240,7 @@ func (a *app) searchToggle(e event) (commandID, bool) {
 		return 0, false
 	}
 	id, ok := map[string]commandID{"C": matchCase, "W": wholeWord, "R": regularExpression}[e.key]
-	return id, ok && (id != regularExpression || !a.findFocused())
+	return id, ok && (id != regularExpression || !a.findFocused() || a.diffSource() == (diffSource{}))
 }
 
 func skipsText(skip, s string) bool {

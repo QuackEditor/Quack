@@ -57,6 +57,9 @@ func (p *inlinePreview) match(a *app, hit cursor, rtl hebrewRuns, cells selectio
 		return
 	}
 	preview := p.file
+	if preview.show && a.finder.regex {
+		preview.text = previewText(a.findMatcher(a.field.text).expand(a.doc().root, hit, a.replacement.text))
+	}
 	if len(p.results) > 0 {
 		i := sort.Search(len(p.results), func(i int) bool { return p.results[i].pos >= hit.lo() })
 		if i < len(p.results) && p.results[i].selection(a.search.text) == hit {

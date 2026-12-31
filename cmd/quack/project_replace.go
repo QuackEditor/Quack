@@ -43,7 +43,12 @@ func (a *app) replaceRow() (field, button box) {
 
 // A narrow sidebar needs the room for the field.
 func (a *app) replaceAllLabel() string {
-	const label = "Replace all"
+	label := "Replace all"
+	for _, v := range a.results {
+		if v.excluded {
+			return "Replace"
+		}
+	}
 	if a.Width-a.width(&a.ui, label) < 150 {
 		return "All"
 	}
@@ -178,13 +183,19 @@ func (a *app) confirmProjectReplace() {
 	job := projectReplacement{root: a.root, text: a.projectReplace.field.text, matcher: a.searchMatcher()}
 	total := 0
 	for _, r := range a.results {
-		if r.group {
-			job.files = append(job.files, fileHits{name: r.path})
+		if r.group || r.excluded {
 			continue
+		}
+		if len(job.files) == 0 || job.files[len(job.files)-1].name != r.path {
+			job.files = append(job.files, fileHits{name: r.path})
 		}
 		f := &job.files[len(job.files)-1]
 		f.hits = append(f.hits, r.selection(a.search.text))
 		total++
+	}
+	if total == 0 {
+		a.message("Select matches to replace")
+		return
 	}
 	verb := "Replace "
 	if job.text == "" {
@@ -350,10 +361,13 @@ func (d *document) applyInPlace(ops []change) {
 
 // Fill in $1 and ${name} from the match at c.
 func (m matcher) expand(t *tree, c cursor, text string) string {
+	if m.lines != nil {
+		text = replaceEscapes(text)
+	}
 	if m.lines == nil || !strings.Contains(text, "$") {
 		return text
 	}
-	b, at := lineAround(t, c)
+	b, at := matchContext(t, c, m.multiline)
 	b = []byte(strings.TrimRight(string(b), "\r"))
 	groups := m.lines.groups(b, at, c.hi()-c.lo())
 	if groups == nil {

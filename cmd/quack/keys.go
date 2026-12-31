@@ -137,9 +137,9 @@ func (a *app) find(replace, all bool) {
 			return
 		}
 		c := d.main()
-		if a.textMatcher(q).matches(d.root, c) {
+		if m := a.findMatcher(q); m.matches(d.root, c) {
 			// Other selections may not match the query.
-			d.apply([]change{{c.lo(), c.hi(), a.replacement.text}}, false)
+			d.apply([]change{{c.lo(), c.hi(), m.expand(d.root, c, a.replacement.text)}}, false)
 			a.editDone()
 		}
 	}

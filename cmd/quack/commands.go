@@ -88,6 +88,7 @@ const (
 	matchCase
 	wholeWord
 	regularExpression
+	searchGlobs
 	filterIn
 	filterOut
 	copyToFile
@@ -326,6 +327,7 @@ var commands = []command{
 	{"Move Selection to New File", "", 0, moveToFile},
 	{"Toggle Match Case", "", 0, matchCase},
 	{"Toggle Whole Word", "", 0, wholeWord},
+	{"Filter Project Search Files", "", 0, searchGlobs},
 	{"Toggle Regular Expressions in Project Search", "", 0, regularExpression},
 	{"Filter Lines Containing", "", 0, filterIn},
 	{"Filter Lines Excluding", "", 0, filterOut},
@@ -418,7 +420,7 @@ func (c command) available(d *document) bool {
 			return d != nil && !d.binary()
 		}
 		return d != nil
-	case toggleLSP, toggleSemantic, matchCase, wholeWord, regularExpression, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
+	case searchGlobs, toggleLSP, toggleSemantic, matchCase, wholeWord, regularExpression, recentCommands, toggleLastTab, jumpHistory, lastEdit, unsavedTabs, changedFiles, pickGitFile, reopenTab, goBack, goForward, nextResult, prevResult, tabNumber, openCopied,
 		newFile, newFolder, nextMatchingFile, prevMatchingFile, copyMatches, nextChangedFile, prevChangedFile, toggleGitView, pickKeyboardMode:
 		return true
 	case pinTab, nextFind, prevFind, keepTab, revealFile, copyLocation, swapEnds, openFolder, copyPath, closeSaved:
@@ -645,6 +647,8 @@ func (a *app) runCommand(c command) {
 		a.completeWord()
 	case copyToFile, moveToFile:
 		a.selectionToFile(c.id == moveToFile)
+	case searchGlobs:
+		a.editGlobs()
 	case matchCase, wholeWord, regularExpression:
 		a.toggleSearch(c.id)
 	case filterIn, filterOut:

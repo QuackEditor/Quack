@@ -595,6 +595,10 @@ func (a *app) mouse(e event) {
 	searchRow := a.searchRow()
 	treeTop := searchRow.y + searchRow.h
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
+		if a.globButton().has(e.x, e.y) {
+			a.editGlobs()
+			return
+		}
 		if b := a.searchSteps(); b.has(e.x, e.y) {
 			a.stepResult(e.x < b.x+b.w/2)
 			return
@@ -1083,6 +1087,10 @@ func (a *app) mouse(e event) {
 		i := s.index(y)
 		if a.wantsResults() {
 			if i >= len(a.results) {
+				return
+			}
+			if e.button == 1 && x < 31 && a.replacingProject() {
+				a.toggleReplacement(i)
 				return
 			}
 			afterHit = func() {

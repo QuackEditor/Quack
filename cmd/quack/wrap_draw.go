@@ -48,7 +48,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 		}
 		q = a.field.text
 	}
-	m := a.textMatcher(q)
+	m := a.findMatcher(q)
 	if !find {
 		m = a.searchMatcher()
 	}

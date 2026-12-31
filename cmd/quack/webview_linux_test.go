@@ -1167,7 +1167,7 @@ func TestPreloadWebViews(t *testing.T) {
 	}
 }
 
-func TestWebViewDragPresentsMatchingWidth(t *testing.T) {
+func TestWebViewResizePresentsMatchingWidth(t *testing.T) {
 	a := scrollApp()
 	a.scale, a.w, a.h, a.Width = 1.5, 961, 700, 0
 	a.win = &window{pixelW: 1441, pixelH: 1049}
@@ -1193,7 +1193,7 @@ func TestWebViewDragPresentsMatchingWidth(t *testing.T) {
 	p.texture, p.texW, p.texH = 1, p.viewport.w, p.viewport.h
 	drag := func(width int) int {
 		t.Helper()
-		a.dragWebSide(width)
+		a.resizeWebSide(width)
 		want := a.webSidePixels(961, width)
 		if len(out) != 1 || <-out != fmt.Sprintf("3 size %d %d 1.50000 1", want.w, want.h) {
 			t.Fatal("resize missing or sent twice", width)
@@ -1211,5 +1211,17 @@ func TestWebViewDragPresentsMatchingWidth(t *testing.T) {
 	layout(310)
 	if p.resizing || len(out) != 0 {
 		t.Fatal("resize did not settle")
+	}
+
+	a.webMouse(event{kind: evDown, x: a.w, y: 200, button: 1, clicks: 2})
+	want := a.webSidePixels(961, 360)
+	if len(out) != 1 || <-out != fmt.Sprintf("3 size %d %d 1.50000 1", want.w, want.h) {
+		t.Fatal("double click did not request the default size immediately")
+	}
+	layout(310)
+	p.texW = want.w
+	layout(360)
+	if p.resizing || len(out) != 0 {
+		t.Fatal("reset did not settle")
 	}
 }

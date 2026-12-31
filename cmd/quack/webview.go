@@ -360,7 +360,10 @@ func (p *webPane) useFrame(w, h int) bool {
 	return p.texture != 0 && abs(w-v.w)+abs(h-v.h) < abs(p.texW-v.w)+abs(p.texH-v.h)
 }
 
-const webBar = panelHeaderHeight
+const (
+	webBar              = panelHeaderHeight
+	defaultWebSideWidth = 360
+)
 
 func (a *app) webSideWidth(window int) int {
 	available := max(0, window-a.Width)
@@ -372,9 +375,9 @@ func (a *app) webSidePixels(window, width int) box {
 	return a.webPixels(box{window - width + 1, top, width - 1, a.contentBottom() - top})
 }
 
-// Start layout on motion, before the next editor paint. Keep the existing
+// Start layout on drag or double-click, before the next editor paint. Keep the existing
 // divider and sidebar together until a new texture is available.
-func (a *app) dragWebSide(width int) {
+func (a *app) resizeWebSide(width int) {
 	v := &a.web
 	v.requested = max(230, width)
 	p := v.panes[webSide]
@@ -403,7 +406,7 @@ func (a *app) reserveWebSide() {
 	v.width = 0
 	if a.settings == nil && a.welcome == nil && a.panelVisible(rightPanelButton) {
 		if v.requested == 0 {
-			v.requested = 360
+			v.requested = defaultWebSideWidth
 		}
 		// Leave 300 pixels for editing when possible. On narrow windows
 		// let Ombrine use up to a third of the remaining space.

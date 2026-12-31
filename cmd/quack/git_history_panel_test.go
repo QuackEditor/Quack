@@ -726,7 +726,7 @@ func TestSplitCornerBottom(t *testing.T) {
 			t.Fatal("still dragging", a.drag)
 		}
 		a.mouse(event{kind: evDown, button: 1, clicks: 2, x: x + 30, y: y - 20})
-		if a.ProblemsShare != defaultProblemsShare || right && a.web.requested != 0 || !right && a.SidebarShare != defaultSidebarShare {
+		if a.ProblemsShare != defaultProblemsShare || right && a.web.requested != defaultWebSideWidth || !right && a.SidebarShare != defaultSidebarShare {
 			t.Fatal("corner reset did not restore both defaults")
 		}
 	}

@@ -323,7 +323,7 @@ Enter `75%` in Go to Line to move three quarters of the way through the current 
 
 Right-click a file tab and choose **Split Editor Right** or **Split Editor Down**. The top row shows the project and active file. Each group gets a full-width tab bar below the window controls.
 
-Both groups show the same file. Each view has its own selections and scroll position. Edits, undo and saves apply to the shared document. Closing one view leaves the other open.
+Both groups show the same file. Each view has its own selections, scroll position and minimap. Click or drag either minimap to scroll that view. Edits, undo and saves apply to the shared document. Closing one view leaves the other open.
 
 Click in a group to focus it, then open a file from the tree or Quick Open. If the file is already open, Quack takes you to its group. Each group has its own preview tab. Use **+** to create a new tab in that group. Scroll over a pane to read it without moving keyboard focus.
 
@@ -981,7 +981,7 @@ Hover over a swatch to preview it. Click to save it for this project and turn of
 
 **Indent guides** draw a vertical line for each indentation level using the file's tab size. They follow spaces and tabs and continue across short gaps. Quack estimates nesting from whitespace and looks at most eight lines and 512 bytes in either direction to bridge empty lines.
 
-**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. Set its width from 64 to 176 pixels beside the switch in Settings.
+**Minimap** shows an overview of the file and its Git changes along the right edge. Click to jump or drag the highlighted area to scroll without moving the caret. It's on by default. The editor shows a scrollbar instead when the minimap is off or would leave less than about 60 columns for unwrapped lines. In a split layout, each group keeps its minimap until there’s room for fewer than about 32 columns. Set its width from 64 to 176 pixels beside the switch in Settings.
 
 Quack samples up to 1,024 lines and the first 100 columns of each line in the background. Colors are approximate. Scrolling and changing the window height reuse the cached overview. Git and Problems markers stay sharp as the text scales.
 

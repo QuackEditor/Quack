@@ -15,7 +15,7 @@ func (a *app) clearCaches() {
 	a.resetAtlas()
 	a.blame.stop()
 	a.git.rows = nil
-	a.minimap.stop()
+	a.stopMinimaps()
 	a.minimap = minimap{}
 	a.status.root, a.status.encoding = nil, ""
 	a.goTypes.stop()

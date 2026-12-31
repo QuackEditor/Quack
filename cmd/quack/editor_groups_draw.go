@@ -230,9 +230,8 @@ func (g *editorGroup) hit(a *app, x, y int) int {
 	return -1
 }
 
-// Reuse the text, wrap and hex renderers for an inactive group. A borrowed
-// view never starts a worker or changes focus. Restore the active document
-// and its scroll animations before returning to event dispatch.
+// Borrow an inactive view for painting, minimap updates and hit testing.
+// Restore the active document and scroll animations before event dispatch.
 func (a *app) withGroup(g *editorGroup, visit func(*document)) {
 	t := g.selected
 	i := slices.Index(a.Tabs, t)
@@ -247,7 +246,10 @@ func (a *app) withGroup(g *editorGroup, visit func(*document)) {
 	active, handlers, changes := a.Active, a.handlers, a.changes
 	wheel, horizontal, hex := a.wheel, a.horizontal, a.hexHigh
 	a.hexHigh = 0
-	a.Active, a.passive, a.changes = i, g, diffTracker{}
+	if i != active || changes.open != nil {
+		a.changes = diffTracker{}
+	}
+	a.Active, a.passive = i, g
 	a.wheel, a.horizontal = wheelMotion{}, wheelMotion{}
 	a.bindEditor()
 	visit(d)

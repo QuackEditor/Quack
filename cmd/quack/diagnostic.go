@@ -52,7 +52,7 @@ func diagnose(root string) error {
 	defer a.textRuns.close()
 	defer a.git.stop()
 	defer a.changes.stop()
-	defer a.minimap.stop()
+	defer a.stopMinimaps()
 	fmt.Fprintln(os.Stderr, "Internal rendering only:", a.win.renderer)
 	commands := make(chan string)
 	go func() {

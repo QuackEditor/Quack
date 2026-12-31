@@ -124,6 +124,7 @@ type app struct {
 	pendingStage               *stageRequest
 	changes                    diffTracker
 	minimap                    minimap
+	extraMaps                  []minimap
 	mx, my                     int
 	myOffsetPx                 int
 	drag                       string
@@ -1323,6 +1324,11 @@ func (a *app) wait() int {
 	}
 	if a.wrapWork != nil || a.animating() {
 		return 1
+	}
+	for i := range a.extraMaps {
+		if m := &a.extraMaps[i]; m.result != nil || !m.due.IsZero() {
+			return 8
+		}
 	}
 	if !a.rootCopied.IsZero() {
 		return 16

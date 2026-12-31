@@ -6,7 +6,139 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestEditorGroupInactiveScrollbar(t *testing.T) {
+	a := previewApp(t)
+	a.w, a.h, a.win = 1500, 700, &window{}
+	a.open("a.go")
+	a.splitEditor(false)
+	a.layoutGroups()
+	left, right := a.groups.root.first.leaf, a.groups.focus
+	hover := func(x, want int) {
+		t.Helper()
+		a.mouse(event{kind: evMouse, x: x, y: 200})
+		if a.win.cursor != want || a.groups.focus != right {
+			t.Fatalf("hover at %d: pointer %d, want %d without focusing left", x, a.win.cursor, want)
+		}
+	}
+	edge := left.area.x + left.area.w
+	a.prefs.Minimap = false
+	hover(edge-scrollW-10, cursorText)
+	hover(edge-scrollW/2, cursorArrow)
+	hover(edge, cursorWE)
+	a.prefs.Minimap = true
+	hover(left.area.x+160, cursorText)
+	hover(edge-40, cursorArrow)
+	a.groups.root.share = .24
+	a.layoutGroups()
+	edge = left.area.x + left.area.w
+	hover(edge-40, cursorText)
+	hover(edge-scrollW/2, cursorArrow)
+}
+
+func waitGroupMaps(t *testing.T, a *app) {
+	t.Helper()
+	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
+		a.pollMinimap(time.Now().Add(time.Second))
+		ready := func(m *minimap) bool {
+			return m.doc != nil && m.have.root == m.doc.root && m.have == m.want && m.result == nil
+		}
+		ok := ready(&a.minimap)
+		for i := range a.extraMaps {
+			ok = ok && ready(&a.extraMaps[i])
+		}
+		if ok {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("group minimaps did not finish")
+}
+
+func TestEditorGroupMinimaps(t *testing.T) {
+	a := previewApp(t)
+	a.palette, a.scale, a.w, a.h = &themes[0], 1, 1500, 710
+	t.Cleanup(a.stopMinimaps)
+	must(t, os.WriteFile(filepath.Join(a.root, "a.go"), []byte(strings.Repeat("package example\n", 300)), 0600))
+	a.open("a.go")
+	a.splitEditor(false)
+	waitGroupMaps(t, a)
+	gs := a.groups
+	left, right := gs.root.first.leaf, gs.focus
+	if len(a.extraMaps) != 0 || !a.editorList().minimap {
+		t.Fatal("plain views should share rasterized text")
+	}
+	var panel box
+	a.withGroup(left, func(d *document) {
+		s := a.editorList()
+		panel = a.mapPanel(s)
+		if !s.minimap || !a.mapReady() || panel.w < minMapWidth || panel.x+panel.w != gs.root.divider.x {
+			t.Fatal("missing or misplaced left map", panel)
+		}
+	})
+	x, y := panel.x+15, panel.y+panel.h/2
+	a.mouse(event{kind: evDown, x: x, y: y, button: 1})
+	if gs.focus != left || a.drag != "minimap" {
+		t.Fatal("could not drag inactive map", a.drag)
+	}
+	a.mouse(event{kind: evUp, x: x, y: y, button: 1})
+	a.animateScroll(a.wheel.input.Add(time.Second))
+	if a.doc().row < 100 || a.current().parked[right].Row != 0 {
+		t.Fatal("left map did not scroll independently", a.doc().row)
+	}
+	gs.root.share = .23
+	waitGroupMaps(t, a)
+	if a.mapWidth() != 0 || !a.mapReady() {
+		t.Fatal("collapsing left map dropped the right map")
+	}
+	gs.root.share = .5
+	a.open("b.go")
+	waitGroupMaps(t, a)
+	if len(a.extraMaps) != 1 || a.minimap.doc != left.selected.doc || a.extraMaps[0].doc != right.selected.doc {
+		t.Fatal("separate drafts need separate textures")
+	}
+	a.focusGroup(right, right.selected)
+	a.pollMinimap(time.Now())
+	if a.paneMap().slot != 1 || !a.mapReady() || a.minimap.result != nil || a.extraMaps[0].result != nil {
+		t.Fatal("focus change rerasterized a map")
+	}
+	a.groupKey(joinEditors)
+	waitGroupMaps(t, a)
+	if len(a.extraMaps) != 0 || a.minimap.doc != a.doc() {
+		t.Fatal("join kept an unused minimap")
+	}
+}
+
+func TestEditorGroupWrappedMinimaps(t *testing.T) {
+	a := previewApp(t)
+	a.palette, a.scale, a.w, a.h = &themes[0], 1, 1650, 700
+	a.prefs.WordWrap = wrapOn
+	t.Cleanup(a.stopMinimaps)
+	text := strings.Repeat(strings.Repeat("word ", 80)+"\n", 120)
+	must(t, os.WriteFile(filepath.Join(a.root, "a.go"), []byte(text), 0600))
+	a.open("a.go")
+	a.splitEditor(false)
+	a.groups.root.share = .4
+	waitGroupMaps(t, a)
+	check := func() {
+		t.Helper()
+		right := a.editorList().count
+		if len(a.extraMaps) != 1 || a.paneMap().rows != a.wrapGrid().index.rows {
+			t.Fatal("missing right wrap geometry")
+		}
+		a.withGroup(a.groups.root.first.leaf, func(d *document) {
+			if !a.mapReady() || a.paneMap().rows != a.wrapGrid().index.rows || a.editorList().count <= right {
+				t.Fatal("left map lost its own wrapped layout")
+			}
+		})
+	}
+	check()
+	a.typed("edit")
+	waitGroupMaps(t, a)
+	check()
+}
 
 func TestEditorGroupSharedDraft(t *testing.T) {
 	a := previewApp(t)

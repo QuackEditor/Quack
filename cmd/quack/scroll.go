@@ -657,7 +657,7 @@ func (a *app) dragList(s scrollList, y int) {
 		if at == track {
 			px = s.limit()
 		} else {
-			px = (wrapIndex{rows: a.minimap.rows}).mapOffset(px, s.stride, *live)
+			px = (wrapIndex{rows: a.paneMap().rows}).mapOffset(px, s.stride, *live)
 		}
 	}
 	a.scrollTo(s, float64(px))

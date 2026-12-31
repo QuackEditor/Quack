@@ -245,7 +245,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.closeHistory()
 	defer a.closeReview()
 	defer a.changes.stop()
-	defer a.minimap.stop()
+	defer a.stopMinimaps()
 	defer a.goTypes.stop()
 	defer a.stopLSP()
 	defer a.extensions.webWorkers.Wait()

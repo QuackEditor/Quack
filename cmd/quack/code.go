@@ -454,7 +454,7 @@ func (a *app) finishEditor(s scrollList) {
 	if s.minimap {
 		a.drawMinimap(s)
 	} else {
-		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.drag == "scroll"
+		active := a.editorRegion(a.mx, a.my) == editorScrollbar || a.passive == nil && a.drag == "scroll"
 		a.drawScrollbar(s, a.editorEdge(), active)
 		if p := a.revision; p != nil && p.split && a.prefs.Minimap {
 			a.drawSplitMarks(s, p)

@@ -272,7 +272,7 @@ type window struct {
 	lastFade                float32
 	batchCount              C.GLsizei
 	alpha, batchMask        bool
-	mapTexture              bool
+	mapSlots                int
 	cursors                 [cursorCount]*C.SDL_Cursor
 	cursor                  int
 	renderer                string
@@ -1209,7 +1209,7 @@ void main(){
  bool map=origin.x==-2.;
  // When scrolling past the end, rect.w spans the line starts. Include
  // the last stroke even if a whole line is less than half a pixel high.
- if(map && origin.y<0.) size.y+=float(tint>>16u);
+ if(map && origin.y<0.) size.y+=float(tint>>24u);
  vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*size;
  gl_Position=vec4((rect.xy+d)/screen.xy*vec2(2,-2)+screen.zw,0,1);
  uv=(origin+d)/1024.;
@@ -1244,8 +1244,9 @@ void main(){
   float rows=abs(origin.y);
   float stepY=rect.w/(origin.y<0. ? rows-1. : rows);
   // Leave one eighth of each row clear, with a cap for short files.
-  float stroke=min(float(tint>>16u),stepY*(3./4.));
-  uv=vec2(d.x/size.x*float(tint&65535u),d.y);
+  float stroke=min(float(tint>>24u),stepY*(3./4.));
+  float left=float((tint>>8u)&65535u);
+  uv=vec2(left+d.x/size.x*float(tint&255u),d.y);
   ink=vec4(stroke,stepY,1./stepY,rows);
  }
 }`
@@ -1440,20 +1441,22 @@ func upload(x, y, w, h int, pix []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, C.int(x), C.int(y), C.int(w), C.int(h), C.GL_RED, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pix[0]))
 }
 
-// Leave the atlas bound to unit zero. The overview is a single instance
-// in the same batch, even when the document contains millions of lines.
-func (w *window) uploadMap(first int, pixels []byte) {
+// Store the visible overviews side by side on unit one. Each is still
+// a single quad in the editor batch, with independent partial uploads.
+func (w *window) uploadMap(slot, slots, first int, pixels []byte) {
 	C.glActiveTexture(C.GL_TEXTURE1)
-	if !w.mapTexture {
+	if w.mapSlots == 0 {
 		var tex C.GLuint
 		C.glGenTextures(1, &tex)
 		C.glBindTexture(C.GL_TEXTURE_2D, tex)
-		C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_RGBA8, mapCols, mapRows, 0, C.GL_RGBA, C.GL_UNSIGNED_BYTE, nil)
 		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_NEAREST)
 		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_NEAREST)
-		w.mapTexture = true
 	}
-	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
+	if w.mapSlots != slots {
+		C.glTexImage2D(C.GL_TEXTURE_2D, 0, C.GL_RGBA8, C.int(slots*mapCols), mapRows, 0, C.GL_RGBA, C.GL_UNSIGNED_BYTE, nil)
+		w.mapSlots = slots
+	}
+	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, C.int(slot*mapCols), C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
 	C.glActiveTexture(C.GL_TEXTURE0)
 }
 func (w *window) batch(q []quad, fade float32, mask bool, zoom batchZoom) {

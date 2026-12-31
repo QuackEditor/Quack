@@ -14,6 +14,7 @@ type editorGroups struct {
 	maximized, single bool
 	resize            *groupNode
 	drag              *groupDrag
+	maps              []*editorGroup // representative view for each minimap texture
 }
 
 type groupNode struct {
@@ -31,6 +32,7 @@ type editorGroup struct {
 	hits                       []tabArea
 	titles                     []tabTitle
 	atlas                      int
+	mapSlot                    int
 	offset, limit              int
 	reveal                     bool
 }

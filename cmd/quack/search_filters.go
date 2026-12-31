@@ -1,9 +1,10 @@
 package main
 
 import (
-	"github.com/bmatcuk/doublestar/v4"
 	"path/filepath"
 	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 func matchGlobs(filters, name string) bool {
@@ -49,7 +50,7 @@ func (a *app) globButton() box {
 	if right < 32 {
 		return box{}
 	}
-	return box{right - 32, row.y, 32, row.h}
+	return box{0, row.y, 32, row.h}
 }
 
 func (a *app) editGlobs() {

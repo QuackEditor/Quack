@@ -371,17 +371,18 @@ func (a *app) drawSearchOptions() {
 			a.toolIcon(b, symbol, a.overSidebar(b), false)
 		}
 	}
+	left := 12
 	if b := a.globButton(); b.w > 0 {
-		a.toolIcon(b, iconFolder, b.has(a.mx, a.my), a.options.Globs != "")
-		right = b.x
+		a.toolIcon(b, iconFolder, a.overSidebar(b), a.options.Globs != "")
+		left = b.x + b.w + 4
 	}
 	if view := a.sidebarResults(); view != nil && !view.quickResults && !a.searchBusy() {
 		total := matchLabel(view.matchCount)
-		if 12+a.width(&a.small, total)+10 > right {
+		if left+a.width(&a.small, total)+10 > right {
 			total = strconv.Itoa(view.matchCount)
 		}
-		if 12+a.width(&a.small, total)+10 <= right {
-			a.note(12, y+19, total, a.dim)
+		if left+a.width(&a.small, total)+10 <= right {
+			a.note(left, y+19, total, a.dim)
 		}
 	}
 	a.bottomLine(0, y+searchControlsHeight, a.Width, a.border)

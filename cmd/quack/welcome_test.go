@@ -186,6 +186,41 @@ func TestWelcomeRecentScroll(t *testing.T) {
 	}
 }
 
+func TestRecentScrollPixelSteps(t *testing.T) {
+	a := scrollApp()
+	a.h, a.scale, a.palette = 640, 1.25, &themes[0]
+	a.heading.glyphs = a.ui.glyphs
+	a.welcome = &welcomeScreen{projects: make([]recentProject, 10)}
+	a.welcome.projects[1] = recentProject{name: "N", root: "P", remote: true}
+	// Mark the second row's icon, name and path with distinct atlas coordinates.
+	a.icons[iconQuickOpen] = box{x: 1, w: 16, h: 16}
+	a.strong.glyphs['N'] = glyph{at: box{x: 2, w: 7, h: 12}, advance: 7}
+	a.small.glyphs['P'] = glyph{at: box{x: 3, w: 7, h: 12}, advance: 7}
+	a.icons[iconFolder] = box{w: 16, h: 16}
+	a.scrollCap = box{w: 6, h: 6}
+	a.icons[iconScrollUp], a.icons[iconScrollDown] = a.scrollCap, a.scrollCap
+
+	var start [3]int
+	for _, px := range []int{0, 1, 2, 3, 4, 5, 4, 3, 2, 1, 0} {
+		a.welcome.row = position(px) / (position(a.scale) * recentHeight)
+		a.list = nil
+		a.full()
+		a.drawRecent(a.welcomeLayout(), 0)
+		var y [3]int
+		for _, q := range a.list {
+			if q.u >= 1 && q.u <= 3 {
+				y[q.u-1] = int(q.y) + px
+			}
+		}
+		if start == [3]int{} {
+			start = y
+		}
+		if y != start || a.shiftY != (scrollShift{}) {
+			t.Fatalf("at %dpx, normalized icon/name/path positions %v, want %v, remaining shift %v", px, y, start, a.shiftY)
+		}
+	}
+}
+
 func TestRecentScrollbar(t *testing.T) {
 	a := scrollApp()
 	a.w, a.h, a.win = 860, 620, &window{}

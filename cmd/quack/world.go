@@ -87,7 +87,8 @@ type savedHistory struct {
 type savedPlace struct {
 	Name     []byte
 	Caret    cursor
-	Row, Col position `json:",omitempty"`
+	Row, Col position    `json:",omitempty"`
+	View     *closedView `json:",omitempty"`
 }
 
 // A world still coming back. Git's screens wait for the first status, and
@@ -112,13 +113,13 @@ func (e *savedEntry) entry() entry {
 
 func savePlaces(list locations) (saved []savedPlace) {
 	for _, p := range list {
-		saved = append(saved, savedPlace{[]byte(p.name), p.caret, p.row, p.col})
+		saved = append(saved, savedPlace{[]byte(p.name), p.caret, p.row, p.col, p.view})
 	}
 	return saved
 }
 
 func (p savedPlace) location() location {
-	return location{name: string(p.Name), caret: p.Caret, row: p.Row, col: p.Col}
+	return location{name: string(p.Name), caret: p.Caret, row: p.Row, col: p.Col, view: p.View}
 }
 
 func (h *gitHistory) save() *savedHistory {

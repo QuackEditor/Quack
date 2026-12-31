@@ -319,12 +319,16 @@ func (a *app) beginGroups() {
 }
 
 func (gs *editorGroups) insert(target, g *editorGroup, down, before bool) {
-	n := gs.root.node(target)
-	old, next := &groupNode{leaf: target}, &groupNode{leaf: g}
+	gs.splitNode(gs.root.node(target), g, down, before, .5)
+}
+
+func (gs *editorGroups) splitNode(n *groupNode, g *editorGroup, down, before bool, share float64) {
+	old, next := new(groupNode), &groupNode{leaf: g}
+	*old = *n
 	if before {
 		old, next = next, old
 	}
-	*n = groupNode{first: old, second: next, down: down, share: .5}
+	*n = groupNode{first: old, second: next, down: down, share: share}
 	gs.maximized = false
 }
 
@@ -351,6 +355,7 @@ func (a *app) detachView(t *tab) bool {
 	if other == nil {
 		return false
 	}
+	a.rememberClosedTab(t)
 	if t.owner == g {
 		t.useView(other)
 	}

@@ -327,6 +327,8 @@ Both groups show the same file. Each view has its own selections, scroll positio
 
 Click in a group to focus it, then open a file from the tree or Quick Open. If the file is already open, Quack takes you to its group. Each group has its own preview tab. Use **+** to create a new tab in that group. Scroll over a pane to read it without moving keyboard focus.
 
+Press `Ctrl+Shift+T` or choose **Reopen Closed Tab** on a group's tab bar to restore its most recently closed tab. If another group still has the file open, the restored view shares its draft and keeps its own caret and scroll position. If you just closed the last tab in a group, reopening it also brings back the split.
+
 Drag a tab to another group's tab bar to place it between tabs, or drop it in the middle of the editor to move it there. Drop it near an edge to split in that direction. If it's the only tab in its group, dropping it at its own edge gives you a second view. Press Esc to cancel a drag.
 
 Drag a divider to resize a group. Where dividers meet, drag the intersection to resize both directions at once. Double-click a divider to split the space equally or double-click the intersection to reset both directions.

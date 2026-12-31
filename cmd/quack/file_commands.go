@@ -161,7 +161,7 @@ func (a *app) closeGroup(first int, except *tab, targets map[*tab]bool) {
 		} else if t.Untitled {
 			a.forgetUntitled(t)
 		} else {
-			a.nav.closed.push(t.location())
+			a.rememberClosedTab(t)
 		}
 		t.stopDownload()
 		if t.doc != nil {

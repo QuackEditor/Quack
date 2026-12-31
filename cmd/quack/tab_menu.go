@@ -18,7 +18,7 @@ func (a *app) openTabMenu(x, y int) {
 
 func (a *app) openTabMenuAt(x, y, i int) {
 	m := &treeMenu{x: x, y: y, selected: -1}
-	reopen := tabMenuAction{treeAction{"reopenTab", "Reopen Closed Tab", iconClock}, "Ctrl+Shift+T", len(a.nav.closed) == 0}
+	reopen := tabMenuAction{treeAction{"reopenTab", "Reopen Closed Tab", iconClock}, "Ctrl+Shift+T", a.reopenIndex() < 0}
 	if i >= 0 && i < len(a.Tabs) {
 		m.tab = a.Tabs[i]
 		pin := "Pin Tab"

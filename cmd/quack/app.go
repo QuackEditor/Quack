@@ -312,6 +312,10 @@ func (a *app) insertTabs(tabs ...*tab) int {
 }
 
 func (a *app) openMode(name string, preview bool) {
+	a.openFileTab(name, preview, nil)
+}
+
+func (a *app) openFileTab(name string, preview bool, reopen *location) {
 	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
 		a.message(waitForRename)
 		return
@@ -323,6 +327,9 @@ func (a *app) openMode(name string, preview bool) {
 	slot := len(a.Tabs)
 	for i, t := range a.Tabs {
 		if t.Name == name && !a.yieldName(t) {
+			if reopen != nil && t.page == nil && t.diff == nil && !a.reopenExisting(t, reopen.view) {
+				return
+			}
 			a.activate(i)
 			return
 		}
@@ -363,7 +370,15 @@ func (a *app) openMode(name string, preview bool) {
 		}
 		a.Tabs = slices.Delete(a.Tabs, slot, slot+1)
 	}
-	a.showTab(a.insertTabs(t))
+	if reopen != nil && reopen.view != nil {
+		a.reopenGroup(reopen.view)
+	}
+	i := a.insertTabs(t)
+	if reopen != nil && reopen.view != nil && a.grouped() {
+		g := a.groups.focus
+		moveSlot(g.tabs, slices.Index(g.tabs, t), clamp(reopen.view.Index, 0, len(g.tabs)-1))
+	}
+	a.showTab(i)
 }
 func (a *app) keepPreview() {
 	if t := a.current(); t != nil && t.Preview {
@@ -555,7 +570,7 @@ func (a *app) removeTab(i int, discard bool) {
 	} else if t.Untitled {
 		a.forgetUntitled(t)
 	} else {
-		a.nav.closed.push(t.location())
+		a.rememberClosedTab(t)
 	}
 	a.Tabs[i].stopDownload()
 	if d := a.Tabs[i].doc; d != nil {

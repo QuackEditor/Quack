@@ -934,6 +934,82 @@ export function activate() {
 	}
 }
 
+func TestApprovalAfterManifestUpdate(t *testing.T) {
+	manifest := strings.Replace(testManifest, `"api":1`, `"api":4`, 1)
+	approved, err := extbridge.ParseManifest([]byte(manifest))
+	must(t, err)
+	for _, tc := range []struct {
+		name, before, after string
+		review              bool
+	}{
+		{"version only", "1.0.0", "1.0.1", false},
+		{"reordered hosts", `"api.example.com","cdn.example.com"`, `"cdn.example.com","api.example.com"`, false},
+		{"new host", "cdn.example.com", "other.example.com", true},
+		{"draft editing", `"documents":"read"`, `"documents":"edit"`, true},
+		{"clipboard writes", `"project":"read"`, `"project":"read","clipboard":"write"`, true},
+		{"native program", `"project":"read"`, `"project":"read","programs":{"version":["example","--version"]}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := open(t, program(`await ui.notify("ran")`))
+			updated := strings.Replace(manifest, tc.before, tc.after, 1)
+			must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(updated), 0600))
+			m, err := extbridge.ReadInstalledManifest(w.dir)
+			must(t, err)
+			run := func(host *window, grant string) ([]string, *extbridge.Error) {
+				return host.finish(host.call("run", extbridge.Run{Command: "go", Allowed: grant}))
+			}
+			got, failure := run(w, approved.Digest())
+			if tc.review {
+				if len(got) != 0 || failure == nil || !strings.Contains(failure.Message, "other permissions") {
+					t.Fatalf("old approval: notices %q, error %v", got, failure)
+				}
+				got, failure = run(openHostAgain(t, w), m.Digest())
+			}
+			if failure != nil || !slices.Equal(got, []string{"ran"}) {
+				t.Fatalf("valid approval: notices %q, error %v", got, failure)
+			}
+		})
+	}
+}
+
+func TestWebViewEntryContents(t *testing.T) {
+	dir := t.TempDir()
+	m := &extbridge.Manifest{WebViews: map[string]extbridge.WebView{"page": {Entry: "page.html"}}}
+	request := extbridge.Data(map[string]string{"view": "page", "html": "ignored"})
+	for _, tc := range []struct {
+		name  string
+		data  []byte
+		valid bool
+	}{
+		{"empty", nil, true},
+		{"packaged", []byte("<body>🦆</body>"), true},
+		{"at limit", bytes.Repeat([]byte("x"), extbridge.MaxText), true},
+		{"over limit", bytes.Repeat([]byte("x"), extbridge.MaxText+1), false},
+		{"invalid UTF-8", []byte{0xff}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			must(t, os.WriteFile(filepath.Join(dir, "page.html"), tc.data, 0600))
+			b, err := webEntry(dir, m, request)
+			if !tc.valid {
+				if b != nil || err == nil || extbridge.AsError(err).Code != extbridge.InvalidArgument {
+					t.Fatalf("invalid entry produced %d bytes, error %v", len(b), err)
+				}
+				return
+			}
+			must(t, err)
+			var page struct{ HTML []byte }
+			must(t, json.Unmarshal(b, &page))
+			want := tc.data
+			if len(want) == 0 {
+				want = []byte("<body></body>")
+			}
+			if !bytes.Equal(page.HTML, want) {
+				t.Fatal("returned content did not match the packaged page")
+			}
+		})
+	}
+}
+
 func TestWebViewPermissions(t *testing.T) {
 	const raw = `{"id":"test.chat","name":"Chat","version":"1.0.0","api":7,"main":"chat.ts","commands":{"show":{"title":"Show"}},"webviews":{"chat":{"entry":"chat.html","title":"Chat"}},"permissions":{"processes":{"agent":["example","serve"]}}}`
 	m, err := extbridge.ParseManifest([]byte(raw))

@@ -29,6 +29,35 @@ func TestStatusItemManifest(t *testing.T) {
 	}
 }
 
+func TestStatusUpdatesAfterRestriction(t *testing.T) {
+	a := manifestApp(t, counterExtension)
+	x := a.extensions.installed[0]
+	a.allowExtension(x)
+	counts := func(n int) extbridge.StatusCounts { return extbridge.StatusCounts{"running": n} }
+	must(t, a.setStatusCounts(x.ID, counts(1)))
+	key := statusSource{ext: x}
+	old := a.extensions.feeds[key]
+	if old == nil || len(a.extensions.counters) != 1 {
+		t.Fatal("missing initial status")
+	}
+	a.setRestricted(true)
+	if err := a.setStatusCounts(x.ID, counts(2)); err == nil || extbridge.AsError(err).Code != extbridge.PermissionDenied {
+		t.Fatal("expected permission denial for a restricted status update", err)
+	}
+	if len(a.extensions.counters) != 0 || a.extensions.feeds[key] != nil {
+		t.Fatal("old status remained visible")
+	}
+	a.setRestricted(false)
+	must(t, a.setStatusCounts(x.ID, counts(3)))
+	a.extensions.statusEvents = make(chan statusChange, 2)
+	a.extensions.statusEvents <- statusChange{feed: a.extensions.feeds[key], counts: counts(4)}
+	a.extensions.statusEvents <- statusChange{feed: old, counts: counts(5)}
+	a.pollStatusFeeds()
+	if got := a.extensions.counters; len(got) != 1 || got[0].text != "4" {
+		t.Fatal("a late status update replaced the current count")
+	}
+}
+
 func TestExtensionStatusCounters(t *testing.T) {
 	a := manifestApp(t, counterExtension)
 	prepareStatusPainter(a)

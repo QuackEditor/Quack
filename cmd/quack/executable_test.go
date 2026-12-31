@@ -70,6 +70,47 @@ func TestDynamicExecApproval(t *testing.T) {
 	}
 }
 
+func TestToolApprovalAfterContextChange(t *testing.T) {
+	for _, change := range []string{"unchanged", "restricted", "revoked", "reinstalled", "other project", "remote"} {
+		t.Run(change, func(t *testing.T) {
+			a := manifestApp(t, formatExtension)
+			prepareStatusPainter(a)
+			x := a.extensions.installed[0]
+			a.allowExtension(x)
+			req := a.tool(x, "cat", "fixed")
+			loc, err := req.resolve()
+			must(t, err)
+			var answers []bool
+			a.askTool(req, loc, nil, nil, func(ok bool) { answers = append(answers, ok) })
+			if a.picker == nil {
+				t.Fatal("missing tool confirmation")
+			}
+			switch change {
+			case "restricted":
+				a.setRestricted(true)
+			case "revoked":
+				a.disallowExtension(x)
+			case "reinstalled":
+				replacement := *x
+				a.extensions.installed[0] = &replacement
+			case "other project":
+				a.root = t.TempDir()
+			case "remote":
+				a.remote = &sshProject{}
+				defer func() { a.remote = nil }()
+			}
+			pickMenu(t, a, "Allow for this project")
+			want := change == "unchanged"
+			if !slices.Equal(answers, []bool{want}) {
+				t.Fatalf("approval callback returned %v, want [%t]", answers, want)
+			}
+			if _, granted := a.ToolGrants[req.key()]; granted != want {
+				t.Fatalf("stored grant = %t, want %t", granted, want)
+			}
+		})
+	}
+}
+
 func TestGlobalToolsInTwoWindows(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, b := scrollApp(), scrollApp()

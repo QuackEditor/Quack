@@ -375,6 +375,7 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 	button(welcomeEdited, l.reopen, plainAction, iconFolderOpen, l.reopenLabel)
 	button(welcomeMissing, l.clear, dangerAction, iconTrash, l.clearLabel)
 	a.clip = list
+	a.shiftY = l.recent.shift(a.scale)
 	for i, item := range w.projects {
 		row := box{list.x, list.y + i*recentHeight - l.offset, list.w - 6, recentHeight}
 		if row.y+row.h <= list.y || row.y >= list.y+list.h {
@@ -415,6 +416,7 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 		a.label(&a.strong, x, row.y+20, a.fitName(&a.strong, item.name, width), name)
 		a.note(x, row.y+37, a.recentPath(item, width), a.dim)
 	}
+	a.shiftY = scrollShift{}
 	a.full()
 	active := a.drag == "recent" || w.pending == nil && a.dialog == "" && l.track.has(a.mx, a.my)
 	a.drawScrollbar(l.recent, l.track.x+l.track.w, active)

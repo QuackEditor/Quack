@@ -33,6 +33,10 @@ func newHost(out io.Writer) *host {
 
 func (h *host) send(m extbridge.Message) error {
 	b, err := extbridge.Encode(m)
+	if err != nil && m.Kind == extbridge.Reply {
+		// Complete the outstanding request even when its result cannot travel.
+		b, err = extbridge.Encode(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Method: m.Method, Error: extbridge.AsError(err)})
+	}
 	if err != nil {
 		return err
 	}

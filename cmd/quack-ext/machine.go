@@ -576,7 +576,13 @@ func (m *machine) module(name string, source []byte, tests bool) (*js.Object, er
 		return nil, err
 	}
 	v, err := mod.Get(vm, "exports")
-	return v.Object(), err
+	if err != nil {
+		return nil, err
+	}
+	if !v.IsObject() {
+		return nil, fmt.Errorf("%s must export an object", name)
+	}
+	return v.Object(), nil
 }
 
 func (m *machine) text(v js.Value) string {

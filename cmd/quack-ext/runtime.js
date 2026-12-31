@@ -3,6 +3,8 @@
 // functions. extensions/sdk/quack.d.ts describes it.
 "use strict"
 
+const { parse: parseJSON, stringify: stringifyJSON } = JSON
+
 class QuackError extends Error {
   constructor(code, message) {
     super(message)
@@ -39,8 +41,8 @@ async function call(method, data, options) {
   const id = native.next()
   const stop = signal && signal.onAbort(() => native.cancel(id))
   try {
-    const text = await native.call(id, method, JSON.stringify(data === undefined ? null : data))
-    return text === "" ? undefined : JSON.parse(text)
+    const text = await native.call(id, method, stringifyJSON(data === undefined ? null : data))
+    return text === "" ? undefined : parseJSON(text)
   } catch (e) {
     if (e && e.quack) throw new QuackError(e.code, e.message)
     throw e
@@ -100,7 +102,7 @@ async function provideHints(handler, id, hint, signal) {
       const at = p => ({ line: p.line, character: p.character })
       result.push({ text: h.text, range: h.range && { start: at(h.range.start), end: at(h.range.end) } })
     }
-    return JSON.stringify(result)
+    return stringifyJSON(result)
   } finally { stop.dispose() }
 }
 
@@ -235,7 +237,7 @@ const project = {
 const response = r => ({
   status: r.status, ok: r.status >= 200 && r.status < 300, url: r.url, headers: r.headers,
   async text() { return r.body },
-  async json() { return JSON.parse(r.body) },
+  async json() { return parseJSON(r.body) },
 })
 const http = {
   async fetch(url, options = {}) {
@@ -310,7 +312,7 @@ const ui = {
 const show = v => {
   if (typeof v === "string") return v
   if (v instanceof Error) return v.stack || String(v)
-  try { const s = JSON.stringify(v); return s === undefined ? String(v) : s } catch (_) { return String(v) }
+  try { const s = stringifyJSON(v); return s === undefined ? String(v) : s } catch (_) { return String(v) }
 }
 const console = {}
 for (const level of ["debug", "log", "info", "warn", "error"]) {
@@ -457,7 +459,7 @@ function context(id, signal, target) {
         need(typeof program === "string" && args.every(x => typeof x === "string"), "Expected executable and string arguments")
         target = undefined
       }
-      const denied = native.program(String(program), JSON.stringify(args ?? target ?? null))
+      const denied = native.program(String(program), stringifyJSON(args ?? target ?? null))
       if (denied) throw new QuackError(denied.code, denied.message)
       const onLines = options?.onLines
       if (onLines !== undefined) need(typeof onLines === "function" && !options.output, "Pass onLines or output")
@@ -486,7 +488,7 @@ return {
   missing: (kind, ids) => ids.filter(id => !(kind === "command" ? handlers : kind === "webview" ? webProviders : providers).has(id)),
   abort(id) { const s = running.get(id); if (s) s._abort() },
   async run(id, method, text) {
-    const q = JSON.parse(text)
+    const q = parseJSON(text)
     const handler = method === "inlineHints" ? hintProvider
       : method === "webviews.message" ? webProviders.get(q.view)
       : method === "run" ? handlers.get(q.command) : providers.get(q.view)
@@ -511,7 +513,7 @@ return {
         case "run": await handler.run(context(id, signal, q.target)); break
         case "items": {
           const items = rows(await handler.items({ signal }, q.item))
-          if (q.item || !handler.buttons) return JSON.stringify(items)
+          if (q.item || !handler.buttons) return stringifyJSON(items)
           const denied = native.permitted("view.buttons")
           if (denied) throw new QuackError(denied.code, denied.message)
           const list = handler.buttons()
@@ -520,7 +522,7 @@ return {
             need(native.declared(command) && icons.includes(icon), "Use a declared command and a known icon")
             return { command, icon, tooltip, disabled: !!disabled }
           })
-          return JSON.stringify({ items, buttons })
+          return stringifyJSON({ items, buttons })
         }
         case "open": if (handler.open) await handler.open(context(id, signal), q.item); break
         case "action":

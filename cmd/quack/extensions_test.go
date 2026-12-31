@@ -362,7 +362,8 @@ func TestExtensionCrashRecovery(t *testing.T) {
 	choose(0, "Restart")
 	waitExtensions(t, a, "manual restart failed", func() bool { return x.paused })
 	choose(1, "Disable and restart")
-	choose(1, "test.ext")
+	choose(1, "Test")
+	choose(0, "Disable all and restart")
 	if x.paused || x.client == nil || !x.disabled["test.ext"] || !a.extensionAllowed(x.installed[0]) {
 		t.Fatal("expected a temporary disable without revoking approval")
 	}
@@ -373,6 +374,60 @@ func TestExtensionCrashRecovery(t *testing.T) {
 	a.reloadExtensions()
 	if x.paused || x.disabled["test.ext"] {
 		t.Fatal("reload did not reset recovery")
+	}
+}
+
+func TestExtensionDisableMany(t *testing.T) {
+	a := extensionApp(t)
+	holdExtensionHost(t)
+	x := &a.extensions
+	x.paused = true
+	x.active = map[string]bool{}
+	for _, id := range []string{"demo.two", "demo.three", "demo.idle"} {
+		ext := *x.installed[0]
+		m := *ext.Manifest
+		m.ID, m.Name = id, id
+		ext.Manifest = &m
+		x.installed = append(x.installed, &ext)
+	}
+	for _, ext := range x.installed[:3] {
+		a.allowExtension(ext)
+		x.active[ext.ID] = true
+	}
+	choose := func(label string) {
+		t.Helper()
+		p := a.picker
+		for i, item := range p.menu {
+			if item.label == label {
+				a.picker = nil
+				p.choose(i)
+				return
+			}
+		}
+		t.Fatal("missing", label)
+	}
+	a.disableAndRestart()
+	choose("Select all")
+	choose("Select all")
+	choose("demo.two")
+	choose("demo.three")
+	choose("Back")
+	if !x.paused || len(x.disabled) != 0 {
+		t.Fatal("Back applied changes")
+	}
+	choose("Disable and restart")
+	choose("demo.two")
+	choose("demo.three")
+	choose("Disable selected (2) and restart")
+	if len(x.disabled) != 2 || !x.disabled["demo.two"] || !x.disabled["demo.three"] || len(x.active) != 1 || !x.active["test.ext"] {
+		t.Fatal(x.disabled, x.active)
+	}
+	a.extensionsStopped(x.client, "again")
+	choose("Disable and restart")
+	choose("Select all")
+	choose("Disable all and restart")
+	if len(x.disabled) != 4 || len(x.active) != 0 || x.paused {
+		t.Fatal(x.disabled, x.active)
 	}
 }
 

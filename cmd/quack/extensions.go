@@ -1459,6 +1459,10 @@ func saveExtensionConfig(change func(*extensionConfig) error) error {
 func (a *app) startExtension(c extensionCommand) { a.startTarget(c, nil) }
 
 func (a *app) startTarget(c extensionCommand, target *extbridge.CommandTarget) {
+	if a.extensions.disabled[c.ext.ID] {
+		a.message(c.ext.Name + " is disabled · Use Extensions: Reload to try again")
+		return
+	}
 	run := func() {
 		if c.view {
 			a.openExtensionView(c.ext, c.id)

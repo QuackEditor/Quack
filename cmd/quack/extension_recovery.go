@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -105,18 +107,57 @@ func (a *app) extensionCrashMenu() {
 
 func (a *app) disableAndRestart() {
 	x := &a.extensions
-	items := []menuAction{choice(iconBack, "Back", a.extensionCrashMenu)}
+	var candidates []*installedExtension
 	for _, ext := range x.installed {
-		if !x.active[ext.ID] {
-			continue
+		if ext.Main != "" && !x.disabled[ext.ID] {
+			candidates = append(candidates, ext)
 		}
-		items = append(items, choice(iconStop, ext.Name+" · "+ext.ID, func() {
-			if x.disabled == nil {
-				x.disabled = make(map[string]bool)
-			}
-			x.disabled[ext.ID] = true
-			a.restartExtensions()
-		}))
 	}
-	a.askMenu(choice(iconWarning, "Choose an extension to disable until Extensions: Reload", nil), items...)
+	selected := make(map[string]bool)
+	var show func()
+	show = func() {
+		var items []menuAction
+		if len(selected) > 0 {
+			label := fmt.Sprintf("Disable selected (%d) and restart", len(selected))
+			if len(selected) == len(candidates) {
+				label = "Disable all and restart"
+			}
+			items = append(items, choice(iconStop, label, func() {
+				if x.disabled == nil {
+					x.disabled = make(map[string]bool)
+				}
+				maps.Copy(x.disabled, selected)
+				a.restartExtensions()
+			}))
+		}
+		if len(candidates) > 0 {
+			all := len(selected) == len(candidates)
+			items = append(items, checkChoice(all, "Select all", func() {
+				clear(selected)
+				if !all {
+					for _, ext := range candidates {
+						selected[ext.ID] = true
+					}
+				}
+				show()
+			}))
+		}
+		for _, ext := range candidates {
+			note := ext.ID
+			if x.active[ext.ID] {
+				note = "Active · " + note
+			}
+			items = append(items, checkChoice(selected[ext.ID], ext.Name, func() {
+				if selected[ext.ID] {
+					delete(selected, ext.ID)
+				} else {
+					selected[ext.ID] = true
+				}
+				show()
+			}).noted(note))
+		}
+		items = append(items, choice(iconBack, "Back", a.extensionCrashMenu))
+		a.syncMenu(choice(iconWarning, "Disable until Extensions: Reload", nil), items...)
+	}
+	show()
 }

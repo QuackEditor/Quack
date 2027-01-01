@@ -353,8 +353,8 @@ class Mac(Process):
     def focus(self):
         self.send("focus")
 
-    def refocus(self, peer):
-        command = "refocus"
+    def refocus(self, peer, column, row):
+        command = f"refocus {column} {row}"
         if peer:
             x, y = peer.bounds[:2]
             command += f" {peer.pid} {x+15} {y+120}"

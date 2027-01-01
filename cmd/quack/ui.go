@@ -667,15 +667,18 @@ func (a *app) clipWindow() {
 func (a *app) overlay() {
 	if a.confirming() {
 		a.drawConfirmation(a.dialogLayout())
+		a.full()
 		return
 	}
 	if a.findOpen() {
 		a.findPanel(a.dialogLayout())
-	} else if a.dialog == "saveAs" {
-		a.saveAsPanel(a.dialogLayout())
 	} else if a.gotoOpen() {
 		a.clipWindow()
-		a.gotoPanel(a.dialogLayout())
+		if a.dialog == "saveAs" {
+			a.saveAsPanel(a.dialogLayout())
+		} else {
+			a.gotoPanel(a.dialogLayout())
+		}
 		a.full()
 	} else if a.dialog == "conflict" {
 		a.conflictPanel()
@@ -689,8 +692,9 @@ func (a *app) conflictPanel() {
 		return
 	}
 	title := fmt.Sprintf("Unresolved edit at byte %d   %.64q", d.conflict[0].At, d.conflict[0].Add)
-	w := min(a.w-16, max(625, 60+a.width(&a.ui, title)))
-	r := box{(a.w - w) / 2, a.barHeight() + 7, w, 82}
+	r := a.centeredPanel(max(625, 60+a.width(&a.ui, title)), 82, 8)
+	r.y = a.barHeight() + 7
+	a.clipWindow()
 	a.panel(r, 10)
 	a.clip = r
 	a.badge(r.x+24, r.y+23, 12, iconWarning, a.gold)

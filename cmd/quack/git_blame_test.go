@@ -113,14 +113,25 @@ func TestGitBlameDraft(t *testing.T) {
 	}
 	waitBlame(t, a)
 	before, caret := d.root, d.main()
-	a.openAttribution(entry)
-	waitHistory(t, a)
-	if v := a.inspection(); v == nil || v.id != entry.id || a.revision == nil || a.revision.rightPath != name || !a.revision.right {
-		t.Fatal("missing original commit", v)
-	}
-	press(a, "Escape", 0)
-	if a.doc() != d || d.root != before || d.main() != caret || a.history != nil || !d.dirty() {
-		t.Fatal("lost draft")
+	for _, how := range []string{"close button", "Ctrl+W", "Escape"} {
+		a.openAttribution(entry)
+		waitHistory(t, a)
+		if v := a.inspection(); v == nil || v.id != entry.id || a.revision == nil || a.revision.rightPath != name || !a.revision.right {
+			t.Fatal("missing original commit", v)
+		}
+		switch how {
+		case "close button":
+			a.guest = box{300, 0, 200, 32}
+			b := a.guestClose()
+			a.guestPress(event{kind: evDown, button: 1, x: b.x + 4, y: b.y + 4})
+		case "Ctrl+W":
+			press(a, "W", ctrl)
+		case "Escape":
+			press(a, "Escape", 0)
+		}
+		if a.doc() != d || d.root != before || d.main() != caret || a.history != nil || !d.dirty() || a.focus != "code" {
+			t.Fatal(how, "did not return to the original draft and caret")
+		}
 	}
 	a.runCommand(command{id: toggleFileBlame})
 	waitBlame(t, a)

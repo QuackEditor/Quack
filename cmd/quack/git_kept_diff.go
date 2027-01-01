@@ -270,7 +270,7 @@ func (a *app) closePreview() {
 		a.leaveMerge()
 	} else if a.showingKept() {
 		a.removeTab(a.Active, false)
-	} else if v := a.inspection(); v != nil && v.selected >= 0 {
+	} else if v := a.inspection(); v != nil && v.selected >= 0 && (v.overviewOpen() || !a.history.fromBlame) {
 		a.closeInspectedFile(v) // back to the overview
 	} else {
 		a.exitHistory()

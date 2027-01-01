@@ -108,7 +108,7 @@ func (a *app) timelineFilterButton() box {
 }
 
 func (a *app) timelineCloseButton() box {
-	if a.history == nil || a.history.file == "" || a.history.inspect != nil || a.wantsResults() {
+	if a.history == nil || a.history.file == "" || a.history.inspect != nil || a.sidebarResults() != nil {
 		return box{}
 	}
 	return a.gitHeaderButton(a.commitPane().header)
@@ -136,6 +136,8 @@ func (a *app) timelineMenu(e event) {
 		a.dismissCommitHint()
 		a.paint = true
 	}
+	b := a.timelineFilterButton()
+	e.y = b.y + b.h
 	a.showRevisionMenu(e, checkChoice(!h.hideLocal, "Local saves", func() { toggle(true) }), checkChoice(!h.hideGit, "Git commits", func() { toggle(false) }), choice(iconGear, "Timeline settings", a.timelineSettings))
 }
 

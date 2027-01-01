@@ -323,3 +323,25 @@ func TestTimelineOriginalAgainstCommit(t *testing.T) {
 		t.Fatal(p.leftTitle)
 	}
 }
+
+func TestTimelineCloseWithMenuOrWorkingPreview(t *testing.T) {
+	for _, menu := range []bool{false, true} {
+		a := historyApp(t, t.TempDir())
+		a.h, a.w = 600, 900
+		a.loadHistory("note.txt")
+		waitHistory(t, a)
+		click := func(b box) { a.mouse(event{kind: evDown, button: 1, clicks: 1, x: b.x + b.w/2, y: b.y + b.h/2}) }
+		if menu {
+			click(a.timelineFilterButton())
+			if a.treeMenu == nil {
+				t.Fatal("filter menu missing")
+			}
+		} else {
+			a.revision = &revisionPreview{working: true}
+		}
+		click(a.timelineCloseButton())
+		if a.history != nil || a.treeMenu != nil {
+			t.Fatalf("Timeline still open (menu=%v)", menu)
+		}
+	}
+}

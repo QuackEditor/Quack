@@ -667,6 +667,10 @@ func (a *app) mouse(e event) {
 	}
 	if a.treeMenu != nil {
 		a.treeMenuMouse(e)
+		// An outside press can dismiss the menu and close Timeline in one click.
+		if a.treeMenu == nil && e.kind == evDown && e.button == 1 && a.timelineCloseButton().has(e.x, e.y) {
+			a.exitHistoryList()
+		}
 		return
 	}
 	if a.naming != nil {
@@ -738,7 +742,7 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if e.kind == evDown && e.button == 1 && a.timelineCloseButton().has(x, y) {
-		a.exitHistory()
+		a.exitHistoryList()
 		return
 	}
 	if e.kind == evDown && a.timelineFilterButton().has(x, y) {

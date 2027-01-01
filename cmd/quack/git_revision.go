@@ -98,6 +98,11 @@ func (a *app) exitHistory() {
 		a.focus = "tree"
 		return
 	}
+	a.exitHistoryList()
+}
+
+// Closing the sidebar list is independent of which editor preview has focus.
+func (a *app) exitHistoryList() {
 	p := a.revision
 	a.closeHistory()
 	a.focus = "code"

@@ -769,13 +769,16 @@ func openSession(root string) (*session, error) {
 // document as a fallback. The world remembers WebViews separately so
 // opening a session never has to wait for an extension.
 func (s *session) checkpointTabs() ([]*tab, int) {
-	first := slices.IndexFunc(s.Tabs, func(t *tab) bool { return t.page != nil || t.diff.external() })
+	temporary := func(t *tab) bool {
+		return t.page != nil || t.diff.external() || t.diff != nil && t.diff.repoKey != ""
+	}
+	first := slices.IndexFunc(s.Tabs, temporary)
 	if first < 0 {
 		return s.Tabs, s.Active
 	}
 	tabs := slices.Clone(s.Tabs[:first])
 	for _, t := range s.Tabs[first:] {
-		if t.page == nil && !t.diff.external() {
+		if !temporary(t) {
 			tabs = append(tabs, t)
 		}
 	}

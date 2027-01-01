@@ -78,6 +78,9 @@ func (a *app) pollRepoPanel(now time.Time) {
 	g := &a.git
 	p := &g.panel
 	if a.restricted() {
+		if a.changesRepo() != nil {
+			a.closeGitView()
+		}
 		p.stop()
 		if p.byKey != nil {
 			p.version++
@@ -160,6 +163,7 @@ func (a *app) pollRepoPanel(now time.Time) {
 }
 
 func (a *app) applyRepositories(repos []folderRepo) {
+	defer a.refreshFolderChanges()
 	p := &a.git.panel
 	prev := p.repo
 	p.workspaceGraph = workspaceGraph{repos: repos, follow: a.GitFolder == ""}
@@ -278,7 +282,8 @@ func (a *app) pollRepoGraph() {
 		}
 		return
 	}
-	if p.followFile(a) {
+	if p.followFile(a) || a.changesRepo() != nil && a.changesRepo().key != p.repo.key {
+		a.refreshFolderChanges()
 		a.paint = true
 	}
 	if !full && (!a.graphPanelOpen() || a.LeftSidebarHidden) {
@@ -393,6 +398,13 @@ func (a *app) reviewRepoTransfer(r folderRepo, op string) {
 func (a *app) showRepoChanges(r folderRepo) {
 	if !a.repoAvailable(r) {
 		a.message("Repository unavailable")
+		return
+	}
+	if a.workspace != nil {
+		a.ensureFolderChanges(r)
+		unstaged := entry{dir: true}
+		a.revealGit(unstaged)
+		a.openReview(unstaged)
 		return
 	}
 	title := choice(iconGitDiff, r.label()+" · "+r.status.branch, nil)

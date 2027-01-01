@@ -355,7 +355,7 @@ func (a *app) stageBox(s scrollList, row int) box {
 }
 
 func (a *app) canStageRow(e entry) bool {
-	return a.gitView != nil && !e.dir && e.name != "" && (e.staged || a.git.paths[e.name].kind != gitConflict)
+	return a.gitView != nil && a.changesRepo() == nil && !e.dir && e.name != "" && (e.staged || a.git.paths[e.name].kind != gitConflict)
 }
 
 // A plain sign marks what each file offers. The row in use gets a button.

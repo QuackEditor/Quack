@@ -15,9 +15,10 @@ type keptDiff struct {
 	commit      string        // empty when the two sides can still move
 	details     commitDetails // to open the commit beside it again
 	ref         commitRef
-	row         position        // where to start once it loads
-	merge       bool            // instead of a comparison, a conflict by its path in the repository
-	asked       bool            // the conflict is loading, or failed to
+	row         position // where to start once it loads
+	merge       bool     // instead of a comparison, a conflict by its path in the repository
+	asked       bool     // the conflict is loading, or failed to
+	repoKey     string
 	changes     *entry          // live Staged or Unstaged section
 	page        *commitOverview // instead of a file, every change of the commit
 }
@@ -145,7 +146,7 @@ func (a *app) restoreKept() {
 		return
 	}
 	if t.diff.changes != nil {
-		if a.git.branch != "" && a.syncUI.editor == nil {
+		if (a.git.branch != "" || t.diff.repoKey != "") && a.syncUI.editor == nil {
 			a.openChangesOverview(t.diff)
 		}
 	} else if t.diff.revisionPreview != nil {
@@ -167,7 +168,23 @@ func (a *app) openKept(t *tab) {
 	}
 	d := t.diff
 	if d.changes != nil {
-		if a.git.branch != "" {
+		if d.repoKey != "" {
+			r := a.git.panel.byKey[d.repoKey]
+			if r == nil || !a.repoAvailable(*r) {
+				a.message("Repository unavailable")
+				return
+			}
+			if a.git.panel.repo.key != r.key {
+				if a.git.panel.follow {
+					a.git.panel.repo = *r
+				} else {
+					a.selectRepo(r.key)
+				}
+			}
+			a.ensureFolderChanges(*r)
+			a.revealGit(*d.changes)
+			a.openChangesOverview(d)
+		} else if a.git.branch != "" {
 			if a.gitView == nil {
 				a.toggleGitView()
 			}

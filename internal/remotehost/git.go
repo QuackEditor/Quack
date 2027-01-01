@@ -180,17 +180,21 @@ func gitContext(ctx context.Context, root string, q GitRequest, tips string, str
 		_, err = git("", "log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--max-count=500", "--follow", "--raw", "--numstat", "--no-abbrev", "--no-relative", "--format=%H%x00%ct%x00%aN%x00%aE%x00%s", "HEAD", "--", ":(top,literal)"+filepath.ToSlash(name))
 		return reply, err
 	case "StagedPatch", "WorkingPatch":
-		name, e := nativeName(q.Name)
-		if e != nil {
-			return reply, e
-		}
 		args := []string{"diff", "--no-abbrev", "--no-ext-diff", "--no-relative", "--ignore-submodules=dirty"}
 		if q.Operation == "StagedPatch" {
 			args = append(args, "--cached")
 		}
 		args = append(args, patchOptions()...)
 		history = true
-		_, err = git("", append(args, "--", ":(top,literal)"+filepath.ToSlash(name))...)
+		args = append(args, "--")
+		if q.Name != "" {
+			name, e := nativeName(q.Name)
+			if e != nil {
+				return reply, e
+			}
+			args = append(args, ":(top,literal)"+filepath.ToSlash(name))
+		}
+		_, err = git("", args...)
 		return reply, err
 	case "CommitPatch", "Blob":
 		if len(q.Name) != 40 && len(q.Name) != 64 {

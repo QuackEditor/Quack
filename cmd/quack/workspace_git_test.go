@@ -142,6 +142,8 @@ func TestWorkspacePatches(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("stage\nmore\n"), 0600))
 	check("StagedPatch", "a", 1, 1)
 	check("WorkingPatch", "a", 1, 0)
+	check("WorkingPatch", "", 1, 0)
+	check("StagedPatch", "", 1, 1)
 	run("commit", "-qm", "staged only")
 	check("CommitPatch", snapshotFor(t, dir).Head, 1, 1)
 	if _, e := repo.patch(ctx, "CommitPatch", strings.Repeat("-", 40)); e == nil {

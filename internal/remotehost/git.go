@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/gitguard"
 )
 
@@ -20,6 +21,7 @@ import (
 // cannot supply Git flags, environment, commands or credentials.
 type GitRequest struct {
 	Operation, Expected, Name, Message string
+	Remote, Ref, Tip                   string `json:",omitempty"`
 }
 
 // GraphArgs keeps the local and SSH graph wire format identical.
@@ -28,15 +30,20 @@ func GraphArgs() []string {
 }
 
 type GitReply struct {
-	Data                     []byte `json:",omitempty"`
+	Extension                *extbridge.GitStatus `json:",omitempty"`
+	Data                     []byte               `json:",omitempty"`
 	Status                   []byte
 	Revision, Remote, Branch string
 	Uncertain                bool
 }
 
 func Git(root string, q GitRequest) (GitReply, error) {
+	return GitContext(context.Background(), root, q)
+}
+
+func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error) {
 	var reply GitReply
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	// Read-only history requests have a separate, bounded reply. Never run
 	// them through the mutation lock or let an oversized blob fill memory.
@@ -88,6 +95,13 @@ func Git(root string, q GitRequest) (GitReply, error) {
 		return reply, errors.New("Open the top-level Git folder")
 	}
 	switch q.Operation {
+	case "ExtensionStatus":
+		reply.Extension, err = extensionStatus(git)
+		return reply, err
+	case "Branches":
+		history = true
+		_, err = git("", "for-each-ref", "--sort=-committerdate", "--format=%(objectname)%00%(refname:strip=2)", "refs/heads")
+		return reply, err
 	case "Graph":
 		history = true
 		_, err = git("", GraphArgs()...)
@@ -169,6 +183,8 @@ func Git(root string, q GitRequest) (GitReply, error) {
 		return reply, errors.New("Repository changed · review again")
 	}
 	switch q.Operation {
+	case "Switch", "Checkout":
+		err = switchBranch(git, q, status)
 	case "Stage", "Unstage":
 		name, e := nativeName(q.Name)
 		if e != nil {
@@ -189,17 +205,9 @@ func Git(root string, q GitRequest) (GitReply, error) {
 		if r == "" || strings.HasPrefix(r, "-") || r == "." {
 			return reply, errors.New("Configure an upstream remote first")
 		}
-		args := []string{"remote", "get-url", "--all", "--", r}
-		if q.Operation == "Push" || q.Operation == "CheckPush" {
-			args = []string{"remote", "get-url", "--push", "--all", "--", r}
-		}
-		address, e := git("", args...)
-		dest := strings.TrimSpace(address)
-		if e != nil || dest == "" || strings.HasPrefix(dest, "-") || strings.ContainsAny(dest, "\n\r") || strings.Contains(dest, "::") {
-			return reply, errors.New("Review the remote URL")
-		}
-		if scheme, _, ok := strings.Cut(dest, "://"); ok && scheme != "ssh" && scheme != "https" && scheme != "git" && scheme != "file" {
-			return reply, errors.New("Unsupported remote URL")
+		dest, e := checkedRemote(git, r, q.Operation == "Push" || q.Operation == "CheckPush")
+		if e != nil {
+			return reply, e
 		}
 		ref := "refs/heads/" + reply.Branch
 		if _, e = git("", "check-ref-format", ref); e != nil {

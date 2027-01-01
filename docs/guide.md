@@ -194,7 +194,9 @@ Press `Ctrl+Shift+G` for **Workspace Git Changes**. Review each repository’s b
 
 Operations finish independently. **Retry Failed** skips successful and uncertain operations. When an SSH push loses its reply, Quack checks the reviewed destination for the commit. If Quack cannot confirm the outcome, check the repository or destination before starting a new operation.
 
-Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Open a local repository on its own for interactive branch and merge tools.
+Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Choose **Switch Branch…** from the graph or **Workspace Git Changes** to switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching. Open a local repository on its own for merge tools.
+
+Extensions read Git status and request push or checkout reviews for the active file’s folder. Without an active file, Quack uses the first workspace folder. Check the folder, remote and ref before confirming a checkout. An existing branch can only be updated by fast-forward.
 
 **Timeline** follows the file’s repository, including renames. With remote tools enabled, it can read the last 500 commits for a file in a top-level SSH repository. Saving local Timeline snapshots of SSH files remains a separate opt-in setting.
 

@@ -1,8 +1,10 @@
 package main
 
 import (
+	"github.com/QuackEditor/Quack/internal/remotehost"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -71,5 +73,49 @@ func TestWorkspaceTimelineAndGraph(t *testing.T) {
 	a.updateHistoryQuery()
 	if a.history.total != 2 {
 		t.Fatal("clearing search lost graph")
+	}
+}
+
+func TestWorkspaceBranches(t *testing.T) {
+	dir, run := syncFixture(t)
+	testRepoSwitch(t, folderRepo{root: dir, key: "repo"}, dir, run)
+}
+
+func testRepoSwitch(t *testing.T, repo folderRepo, dir string, run func(...string)) {
+	t.Helper()
+	run("branch", "topic/a")
+	ctx := t.Context()
+	must(t, repo.branchSnapshot(ctx))
+	list, e := repo.gitRequest(ctx, remotehost.GitRequest{Operation: "Branches"})
+	must(t, e)
+	tip := repo.status.head
+	if !strings.Contains(string(list.Data), tip+"\x00topic/a\n") {
+		t.Fatal(string(list.Data))
+	}
+	op := repositoryAction{op: "Switch", repo: repo, branch: remotehost.GitRequest{Name: "topic/a", Tip: "stale"}}
+	if op.run(ctx) == nil {
+		t.Fatal("accepted stale branch")
+	}
+	op.branch.Tip = tip
+	must(t, os.WriteFile(filepath.Join(dir, "untracked"), []byte("edits"), 0600))
+	if op.run(ctx) == nil {
+		t.Fatal("accepted changed checkout")
+	}
+	must(t, repo.branchSnapshot(ctx))
+	op.repo = repo
+	if op.run(ctx) == nil {
+		t.Fatal("switched with untracked files")
+	}
+	must(t, os.Remove(filepath.Join(dir, "untracked")))
+	must(t, repo.branchSnapshot(ctx))
+	op.repo = repo
+	must(t, op.run(ctx))
+	must(t, repo.branchSnapshot(ctx))
+	if repo.status.branch != "topic/a" {
+		t.Fatal(repo.status.branch)
+	}
+	op = repositoryAction{op: "Checkout", repo: repo, branch: remotehost.GitRequest{Remote: "origin", Ref: "refs/heads/*", Name: "unsafe"}}
+	if op.run(ctx) == nil {
+		t.Fatal("accepted wildcard ref")
 	}
 }

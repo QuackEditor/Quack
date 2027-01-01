@@ -79,7 +79,7 @@ func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
 		title = choice(iconBranch, c.subject, nil).noted(c.author)
 		rows = []menuAction{a.copyID(c.id), choice(iconClipboard, "Copy Subject", func() { a.copyWithNotice(c.subject, "Copied commit subject", "commit subject") })}
 	}
-	rows = append(rows, section("Repository", choice(iconBranch, "Workspace Git Changes", a.workspaceChanges), choice(iconBranch, "Refresh Graph", func() {
+	rows = append(rows, section("Repository", choice(iconBranch, "Workspace Git Changes", a.workspaceChanges), a.workspaceBranchMenu(g.repo), choice(iconBranch, "Refresh Graph", func() {
 		a.workspaceRepos(func(repos []folderRepo) {
 			for _, repo := range repos {
 				if repo.root == g.repo.root {

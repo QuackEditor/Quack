@@ -196,6 +196,14 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 	if msg != "remote commit" {
 		t.Fatal(msg)
 	}
+	run("remote", "add", "hub", "https://ada:secret@example.com/org/tool.git?key=hidden")
+	info, e := repo.gitRequest(t.Context(), remotehost.GitRequest{Operation: "ExtensionStatus"})
+	must(t, e)
+	s := info.Extension
+	if s == nil || s.Subject != "remote commit" || s.Pushed == nil || !s.Pushed.UpToDate || len(s.Remotes) != 1 || s.Remotes[0].Server != "example.com" || s.Remotes[0].Path != "org/tool" {
+		t.Fatalf("wrong remote Git details: %+v", s)
+	}
+	testRepoSwitch(t, repo, dir, run)
 }
 
 func TestRemoteExtensionTools(t *testing.T) {

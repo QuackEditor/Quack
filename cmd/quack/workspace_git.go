@@ -24,6 +24,8 @@ type repositoryAction struct {
 	repo        folderRepo
 	op, message string
 	override    bool
+	branch      remotehost.GitRequest
+	complete    func(error)
 	stage       *entry
 	err         error
 	uncertain   bool
@@ -42,15 +44,13 @@ func (a *app) workspaceRepos(show func([]folderRepo)) {
 		return
 	}
 	if a.workspace == nil {
-		if a.remote != nil && a.remote.server != nil {
-			folders = append(folders, folderRepo{root: a.root, server: a.remote.server})
+		if repo, ok := a.repoFor(nil); ok && repo.server != nil {
+			folders = append(folders, repo)
 		}
 	} else {
 		for _, f := range a.workspace.folders {
-			if f.ssh == nil && !f.restricted {
-				folders = append(folders, folderRepo{key: f.key, root: f.Path, display: f.shortName()})
-			} else if f.ssh != nil && f.ssh.server != nil {
-				folders = append(folders, folderRepo{key: f.key, root: f.Path, display: f.shortName() + " · " + strings.TrimPrefix(f.ssh.authority(), "ssh://"), server: f.ssh.server})
+			if repo, ok := a.repoFor(f); ok {
+				folders = append(folders, repo)
 			}
 		}
 	}
@@ -143,7 +143,8 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 			}
 			rows = append(rows, choice(iconFile, name, func() { a.workspaceGitFile(repo, name, m) }).noted(m.label()))
 		}
-		if len(rows) == 1 {
+		rows = append(rows, a.workspaceBranchMenu(repo))
+		if len(rows) == 2 {
 			rows = append(rows, choice(iconCheck, "Clean", nil))
 		}
 		items = append(items, section(label, rows...)...)
@@ -233,6 +234,15 @@ func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) 
 
 func (v *repositoryAction) run(ctx context.Context) error {
 	repo := v.repo
+	if v.op == "Switch" || v.op == "Checkout" {
+		q := v.branch
+		q.Operation, q.Expected = v.op, repo.revision
+		_, err := repo.gitRequest(ctx, q)
+		// Fetch may already have advanced the branch if the connection
+		// failed. Any further attempt must start from a fresh review.
+		v.uncertain = err != nil
+		return err
+	}
 	if repo.server != nil {
 		q := remotehost.GitRequest{Operation: v.op, Message: v.message, Expected: repo.revision}
 		if v.stage != nil {
@@ -378,19 +388,14 @@ func (a *app) runRepositories(actions []repositoryAction) {
 		return
 	}
 	for i, v := range actions {
-		valid := a.workspace == nil && a.remote != nil && a.remote.server == v.repo.server
-		if a.workspace != nil {
-			f := a.workspace.byKey[v.repo.key]
-			valid = f != nil && f.Path == v.repo.root && a.canRunIn(f)
-		}
-		if !valid {
+		if !a.repoAvailable(v.repo) {
 			actions[i].err = errors.New("Folder unavailable or restricted")
 			continue
 		}
-		if v.op == "Pull" {
+		if v.op == "Pull" || v.op == "Switch" || v.op == "Checkout" {
 			for _, t := range a.Tabs {
 				if t.dirty() && (v.repo.key == "" || withinEntry(t.Name, v.repo.key)) {
-					actions[i].err = errors.New("Save local drafts before pulling")
+					actions[i].err = errors.New("Save drafts in this folder first")
 					break
 				}
 			}
@@ -417,13 +422,16 @@ func (a *app) pollRepoJob() {
 		var rows []menuAction
 		var retry []repositoryAction
 		for _, v := range list {
+			if v.complete != nil {
+				v.complete(v.err)
+			}
 			label := v.repo.label() + " · " + v.op
 			if v.err == nil {
 				rows = append(rows, choice(iconCheck, label, nil).noted("Done"))
 				continue
 			}
 			rows = append(rows, choice(iconWarning, label, nil).noted(v.err.Error()))
-			if !v.uncertain {
+			if !v.uncertain && v.complete == nil {
 				v.err = nil
 				retry = append(retry, v)
 			}
@@ -453,11 +461,13 @@ func (f *folderRepo) readRemote(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	g := reply.Git
+	return f.setGitSnapshot(reply.Git)
+}
+func (f *folderRepo) setGitSnapshot(g remotehost.GitReply) error {
 	f.revision = g.Revision
 	f.status = parseGitStatus(string(g.Status), "")
 	if f.status.branch == "" {
-		return errors.New("No remote Git status")
+		return errors.New("No Git status")
 	}
 	target := syncTarget{Remote: g.Remote, Branch: g.Branch}
 	f.snapshot = syncSnapshot{Root: f.root, Branch: f.status.branch, Head: f.status.head, Pull: target, Push: target}

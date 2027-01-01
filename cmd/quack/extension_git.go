@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/gitguard"
+	"github.com/QuackEditor/Quack/internal/remotehost"
 )
 
 // Git, links and the questions that the host asks before it signs in or sends
@@ -34,11 +36,22 @@ func (c *extensionClient) handleService(m extbridge.Message) func(*app) {
 	switch m.Method {
 	case "git.status":
 		return func(a *app) {
-			root := a.root
+			repo, ok := a.extensionRepo()
+			if !ok {
+				refuse(extbridge.Errorf(extbridge.NotFound, "Git is unavailable in this folder"))
+				return
+			}
 			c.background(m.ID, func() (any, error) {
 				ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
 				defer cancel()
-				return extensionGitStatus(ctx, root)
+				if repo.server == nil {
+					return extensionGitStatus(ctx, repo.root)
+				}
+				out, err := repo.gitRequest(ctx, remotehost.GitRequest{Operation: "ExtensionStatus"})
+				if err != nil || out.Extension == nil {
+					return nil, extbridge.Errorf(extbridge.NotFound, "Remote Git status is unavailable")
+				}
+				return out.Extension, nil
 			})
 		}
 	case "ui.openExternal":
@@ -64,6 +77,10 @@ func (c *extensionClient) handleService(m extbridge.Message) func(*app) {
 		}
 		return func(a *app) {
 			if r := c.running(a, m, q.Run); r != nil {
+				if a.workspace != nil || a.remote != nil {
+					c.workspaceReview(a, r, m.ID, &extbridge.GitCheckout{Remote: q.Remote, Ref: q.Ref, Branch: q.Branch})
+					return
+				}
 				c.snapshotFor(a, r, m.ID, func(a *app, s syncSnapshot) { c.checkoutFor(a, r, m.ID, s, q.Remote, q.Ref, q.Branch) })
 			}
 		}
@@ -71,6 +88,10 @@ func (c *extensionClient) handleService(m extbridge.Message) func(*app) {
 		return func(a *app) {
 			r := c.running(a, m, q.Run)
 			if r == nil {
+				return
+			}
+			if a.workspace != nil || a.remote != nil {
+				c.workspaceReview(a, r, m.ID, nil)
 				return
 			}
 			c.snapshotFor(a, r, m.ID, func(a *app, s syncSnapshot) {
@@ -136,7 +157,7 @@ func (a *app) secretFor(c *extensionClient, r *extensionRun, ask uint64, title s
 
 func (a *app) gitBusy() bool {
 	u := &a.syncUI
-	return u.busy != nil || u.peer != nil || u.recovery || a.gitJob != nil || a.saving != nil || a.moving != nil || a.copying != nil || a.trashing()
+	return a.repoJob != nil || u.busy != nil || u.peer != nil || u.recovery || a.gitJob != nil || a.saving != nil || a.moving != nil || a.copying != nil || a.trashing()
 }
 
 // The window's own snapshot is only up to date while it shows Git controls.
@@ -243,19 +264,75 @@ func extensionGitStatus(ctx context.Context, root string) (*extbridge.GitStatus,
 	return out, nil
 }
 
-// The server and path of a remote, without a user or password.
-func remoteAddress(address string) (server, path string) {
-	if u, err := url.Parse(address); err == nil && u.Host != "" {
-		server, path = u.Hostname(), u.Path
-		if u.Scheme == "https" && u.Port() != "" && u.Port() != "443" {
-			server += ":" + u.Port()
+func remoteAddress(address string) (string, string) { return gitguard.RemoteAddress(address) }
+
+func (a *app) extensionRepo() (folderRepo, bool) {
+	if a.workspace == nil {
+		return a.repoFor(nil)
+	}
+	return a.repoFor(a.activeFolder())
+}
+
+// Keep the repository selected by the command, and re-check the editor
+// before showing a confirmation. Extensions never supply Git flags or URLs.
+func (c *extensionClient) workspaceReview(a *app, r *extensionRun, id uint64, checkout *extbridge.GitCheckout) {
+	repo, ok := a.extensionRepo()
+	if !ok {
+		c.reply(id, nil, extbridge.Errorf(extbridge.NotFound, "Git is unavailable in this folder"))
+		return
+	}
+	c.worker(id, func() {
+		ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
+		defer cancel()
+		var err error
+		if checkout != nil || repo.server != nil {
+			err = repo.branchSnapshot(ctx)
+		} else {
+			repo.snapshot, err = syncRead(ctx, repo.root, syncSnapshot{})
+			if err == nil {
+				repo.status = readGitStatus(ctx, repo.root, gitStatus{})
+			}
 		}
-	} else if host, rest, ok := strings.Cut(address, ":"); ok && !strings.ContainsAny(host, `/\`) && len(host) > 1 {
-		server, path = host[strings.LastIndexByte(host, '@')+1:], rest
-	}
-	path = strings.TrimSuffix(strings.Trim(path, "/"), ".git")
-	if path == "" {
-		return "", ""
-	}
-	return strings.ToLower(server), path
+		if err != nil {
+			c.reply(id, nil, extbridge.Errorf(extbridge.NotFound, "Git status is unavailable"))
+			return
+		}
+		c.post(func(a *app) {
+			if !c.inPlace(a, r, id) {
+				return
+			}
+			if a.gitBusy() || !a.repoAvailable(repo) || repo.snapshot.Operation != "" {
+				c.reply(id, nil, extbridge.Errorf(extbridge.Busy, "Finish the current operation first"))
+				return
+			}
+			if checkout == nil {
+				if repo.snapshot.Push.Remote == "" {
+					c.reply(id, nil, extbridge.Errorf(extbridge.NotFound, "Configure an upstream remote first"))
+					return
+				}
+				c.reply(id, nil, nil)
+				a.reviewRepositories([]repositoryAction{{repo: repo, op: "Push"}}, nil)
+				return
+			}
+			q := remotehost.GitRequest{Remote: checkout.Remote, Ref: checkout.Ref, Name: checkout.Branch}
+			dismiss := func() {
+				r.ask, r.picker = 0, nil
+				c.reply(id, nil, extbridge.Errorf(extbridge.Cancelled, "Checkout cancelled"))
+			}
+			confirm := func() {
+				r.ask, r.picker = 0, nil
+				if r.cancelled || a.gitBusy() || !a.repoAvailable(repo) {
+					dismiss()
+					return
+				}
+				op := repositoryAction{op: "Checkout", repo: repo, branch: q, complete: func(err error) { c.reply(id, nil, err) }}
+				a.runRepositories([]repositoryAction{op})
+			}
+			a.askMenu(choice(iconBranch, "Check out in "+repo.label()+"?", nil),
+				choice(iconClose, "Cancel", dismiss),
+				choice(iconBranch, "Fetch "+q.Remote+" · "+q.Ref+" and switch to "+q.Name, confirm))
+			r.ask, r.picker = id, a.picker
+			a.picker.cancel = dismiss
+		})
+	})
 }

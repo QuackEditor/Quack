@@ -586,7 +586,7 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 		name = f.shortName()
 		right := left + room - 9
 		if status == "" {
-			name = a.drawFolderBranch(f, left, mid, right-left, entryH, bg)
+			name = a.drawFolderBranch(f, left, mid, right-left, entryH, bg, over)
 			branchEnd = f.branchBadge.x + f.branchBadge.w
 		}
 		if f.ssh != nil {

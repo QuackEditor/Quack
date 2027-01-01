@@ -101,3 +101,12 @@ func (a *app) revealTreeItem(p sidebarPane, row, margin int) {
 	top := start - min(depth, p.maxHeaders())*p.stride
 	a.revealRange(p.scrollList, top, start+p.stride, margin*p.stride+p.pad)
 }
+
+func (a *app) treeHit(p sidebarPane, y int) (index, level int, pinned bool) {
+	level = (y - p.top()) / p.stride
+	header, headerY, _ := a.stickyFolder(p, level)
+	if header >= 0 && y >= p.top() && y < headerY+p.stride {
+		return header, level, true
+	}
+	return p.index(y) + p.first, level, false
+}

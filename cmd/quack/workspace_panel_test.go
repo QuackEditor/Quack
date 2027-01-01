@@ -264,6 +264,14 @@ func TestWorkspaceBranchBadges(t *testing.T) {
 		if b.x != 36+a.width(&a.files, folders[i].shortName())+7 || b.w != a.width(a.graphFont(), branch)+2*historyBadgePad {
 			t.Fatalf("unexpected %s badge %v", branch, b)
 		}
+		a.win = &window{}
+		for _, hit := range []struct{ x, cursor int }{{b.x - 1, cursorArrow}, {b.x, cursorHand}, {b.x + b.w - 1, cursorHand}, {b.x + b.w, cursorArrow}} {
+			a.mouse(event{kind: evMouse, x: hit.x, y: b.y + b.h/2})
+			if a.win.cursor != hit.cursor {
+				t.Fatalf("branch cursor at %d = %d, want %d", hit.x, a.win.cursor, hit.cursor)
+			}
+		}
+		a.win = nil
 		clickAt(a, b.x+b.w/2, b.y+b.h/2)
 		waitRepoPanel(t, a)
 		if a.GitFolder != folders[i].key || a.graph == nil || a.graph.branch != branch || a.Expanded[folders[i].key] {

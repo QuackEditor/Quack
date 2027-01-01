@@ -470,7 +470,7 @@ func (a *app) pickStatusBranch() {
 }
 
 // Return the folder label that fits beside the branch, leaving room for SSH hosts.
-func (a *app) drawFolderBranch(f *workspaceFolder, left, mid, available, height int, bg ink) string {
+func (a *app) drawFolderBranch(f *workspaceFolder, left, mid, available, height int, bg ink, over bool) string {
 	name := f.shortName()
 	r := a.git.panel.byKey[f.key]
 	if r == nil || r.status.branch == "" || a.restricted() || f.restricted {
@@ -493,7 +493,27 @@ func (a *app) drawFolderBranch(f *workspaceFolder, left, mid, available, height 
 	h := min(height, a.graphPx(18))
 	f.branchBadge = box{x, mid - h/2, w, h}
 	tint := a.laneColor(0)
-	a.historyBadge(x, mid, w, h, bg, tint, true)
+	a.historyBadge(x, mid, w, h, bg, tint, over && f.branchBadge.has(a.mx, a.my))
 	a.graphNote(x+historyBadgePad, mid+a.graphPx(4), branch, tint)
 	return name
+}
+
+func (a *app) folderBranchHit(item entry, x, y int) bool {
+	if a.workspace == nil || !item.dir || item.depth != 0 || a.gitView != nil {
+		return false
+	}
+	f := a.workspace.byKey[item.name]
+	return f != nil && f.branchBadge.has(x, y)
+}
+
+func (a *app) overFolderBranch(x, y int) bool {
+	if a.session == nil || a.workspace == nil || x >= a.Width || !a.rowHover() || a.history != nil || a.gitView != nil || a.sidebarCovered() || a.viewShown() || a.naming != nil {
+		return false
+	}
+	p, _ := a.sidebarPanes()
+	if y < p.top() || y >= p.top()+p.height {
+		return false
+	}
+	i, _, _ := a.treeHit(p, y)
+	return i >= 0 && i < len(a.entries) && a.folderBranchHit(a.entries[i], x, y)
 }

@@ -932,7 +932,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.overMessage(x, y), a.overByline(x, y):
 			icon = cursorText
-		case a.historyAt(x, y) >= 0:
+		case a.historyAt(x, y) >= 0, a.overFolderBranch(x, y):
 			icon = cursorHand
 		case region == editorText && a.inGutter(x) && a.foldHit(x, y) >= 0:
 			icon = cursorHand
@@ -1188,13 +1188,7 @@ func (a *app) mouse(e event) {
 		if p.first < 0 || p.first > 0 && (y < s.origin() || i >= s.count) {
 			return
 		}
-		i += p.first
-		level := (y - s.top()) / s.stride
-		header, headerY, _ := a.stickyFolder(p, level)
-		pinned := header >= 0 && y >= s.top() && y < headerY+s.stride
-		if pinned {
-			i = header
-		}
+		i, level, pinned := a.treeHit(p, y)
 		if e.button == 3 {
 			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
@@ -1221,11 +1215,9 @@ func (a *app) mouse(e event) {
 			return
 		}
 		item := a.entries[i]
-		if e.button == 1 && item.dir && item.depth == 0 && a.workspace != nil && a.gitView == nil {
-			if f := a.workspace.byKey[item.name]; f != nil && f.branchBadge.has(x, y) {
-				a.selectFolderGraph(item.name)
-				return
-			}
+		if e.button == 1 && a.folderBranchHit(item, x, y) {
+			a.selectFolderGraph(item.name)
+			return
 		}
 		if e.button == 1 && a.canStageRow(item) && a.stageBox(s, i-p.first).has(x, y) {
 			// The row moves away at once. Don't stage whatever replaces it.

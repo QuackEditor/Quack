@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 )
@@ -105,4 +106,41 @@ func (t *tab) loadOffline(r *sshProject, rel string) (*document, error) {
 	d.disk = r.file(rel, sshReply{Rev: t.SSHRevision, Size: t.Size, Mtime: t.Stamp})
 	t.offline = ""
 	return d, nil
+}
+
+// A new workspace has its own checkpoint and tab names. Carry over the
+// immutable saved base under the new key before publishing draft offsets.
+// A later prune in the old window must not strand the new window offline.
+func (s *session) copyOfflineTab(next *session, t, target *tab) error {
+	if t.Untitled || t.SSHRevision == "" || s.remoteFor(t.Name) == nil {
+		return nil
+	}
+	dest := next.offlinePath(target.Name, t.SSHRevision)
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+		return err
+	}
+	path := s.offlinePath(t.Name, t.SSHRevision)
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() == t.Size {
+		if os.Link(path, dest) == nil {
+			return nil
+		}
+		return atomicWrite(dest, 0600, func(w io.Writer) error {
+			f, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			_, err = io.CopyN(w, f, t.Size)
+			return err
+		}, nil)
+	}
+	if t.doc != nil {
+		if f, ok := t.doc.disk.(*sshFile); ok && f.rev == t.SSHRevision {
+			return atomicWrite(dest, 0600, t.doc.saved.fileTree(t.doc.savedBOM).stream, nil)
+		}
+	}
+	if t.drafted() {
+		return errors.New("Missing offline copy for " + t.Name)
+	}
+	return nil
 }

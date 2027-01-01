@@ -374,3 +374,45 @@ func TestWorkspaceFolderPicker(t *testing.T) {
 		t.Fatal("expected a separate SSH prompt")
 	}
 }
+
+func TestWorkspaceConvertOffline(t *testing.T) {
+	dir, url := sshFixture(t)
+	for _, file := range []string{"work.txt", "background.txt"} {
+		must(t, os.WriteFile(filepath.Join(dir, file), []byte("original\n"), 0600))
+	}
+	s := sshOpen(t, url)
+	s.Tabs = []*tab{{Name: "work.txt"}, {Name: "background.txt"}}
+	for _, v := range s.Tabs {
+		must(t, s.loadTab(v))
+		v.doc.typeText("my ", false)
+	}
+	must(t, s.persist())
+	s.close()
+	s = sshOpen(t, url)
+	must(t, s.loadTab(s.current()))
+	// Force the foreground file through the in-memory path. The inactive
+	// tab only has the old window's offline file and checkpoint.
+	must(t, os.Remove(s.offlinePath(s.current().Name, s.current().SSHRevision)))
+	c := s.workspaceConfig()
+	c.Folders = append(c.Folders, workspaceLocation{Path: t.TempDir()})
+	t.Setenv("PATH", t.TempDir())
+	filename, err := s.newWorkspace(c)
+	must(t, err)
+	must(t, os.Remove(s.offlinePath(s.Tabs[1].Name, s.Tabs[1].SSHRevision)))
+	project := openWorkspace(t.Context(), filename)
+	must(t, project.err)
+	next := project.session
+	defer next.close()
+	if len(next.Tabs) != 2 {
+		t.Fatal("lost open files")
+	}
+	for _, tab := range next.Tabs {
+		if !tab.cached() {
+			t.Fatal("no saved base", tab.Name)
+		}
+		must(t, next.loadTab(tab))
+		if contents(tab.doc.root) != "my original\n" || contents(tab.doc.saved) != "original\n" {
+			t.Fatal("lost draft", tab.Name)
+		}
+	}
+}

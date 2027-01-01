@@ -130,6 +130,9 @@ func (s *session) newWorkspace(config workspaceFile) (string, error) {
 		copy.Name = t.Name
 		if !copy.Untitled {
 			copy.Name = filepath.Join(prefix, t.Name)
+			if err = s.copyOfflineTab(next, t, copy); err != nil {
+				return "", err
+			}
 		}
 		if t == s.current() {
 			next.Active = len(next.Tabs)

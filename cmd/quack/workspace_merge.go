@@ -191,7 +191,19 @@ func (a *app) reviewWorkspaceMerge(repo folderRepo, label string, q remotehost.G
 		action = "Create merge commit"
 	}
 	rows := []menuAction{cancelChoice(), choice(iconMerge, action, run),
-		choice(iconFile, "Preview Incoming Changes", func() { a.showWorkspacePatch(repo, "MergePatch", q.Tip) }),
+		choice(iconFile, "Preview Incoming Changes", func() {
+			// A kept preview can outlive its branch, helper or workspace. Recheck
+			// the original plan before restoring the user's choices.
+			a.showReviewPatch(repo, "MergePatch", q.Tip, func(a *app) {
+				a.mergeRead(repo, q, false, func(r folderRepo, result remotehost.GitReply) {
+					if result.Plan == nil || *result.Plan != plan {
+						a.message("Merge changed · review again")
+						return
+					}
+					a.reviewWorkspaceMerge(r, label, q, plan)
+				})
+			})
+		}),
 		choice(iconBranch, label+" · "+q.Tip[:7]+" → "+repo.status.branch+" · "+repo.status.head[:7], nil)}
 	if counts := strings.Fields(plan.Counts); len(counts) == 2 {
 		rows = append(rows, choice(iconBranch, counts[0]+" local · "+counts[1]+" incoming", nil))

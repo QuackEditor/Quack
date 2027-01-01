@@ -68,6 +68,7 @@ type overviewResult struct {
 }
 
 type commitOverview struct {
+	reviewMerge    func(*app)
 	external       bool // read-only patch independent of the window’s local Git inspector
 	title          string
 	count          int
@@ -656,14 +657,42 @@ func (a *app) drawOverviewHunk(o *commitOverview, r overviewRow, y int, over boo
 	a.patchLabel(at, &a.small, f.lines[r.line].text, text, mid, mid+4, max(0, right-text), a.dim)
 }
 
+const reviewMergeLabel = "Review Merge…"
+
+func (a *app) overviewMergeButton(o *commitOverview) box {
+	if o.reviewMerge == nil {
+		return box{}
+	}
+	b := a.revisionClose()
+	width := a.width(&a.small, reviewMergeLabel) + 18
+	if b.x-a.Width < width+90 {
+		width = panelHeaderHeight
+	}
+	if b.x-a.Width < width+8 {
+		return box{}
+	}
+	b.x, b.w = b.x-width, width
+	return b
+}
+
 func (a *app) drawOverview(o *commitOverview) {
 	s := a.overviewList()
 	x, w := a.Width, a.w-a.Width
 	heading := a.beginPanelHeader(a.comparisonHeader())
 	mid := heading.mid
-	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.title, w/2)) + 12
+	right := a.revisionClose().x
+	if b := a.overviewMergeButton(o); b.w > 0 {
+		right = b.x
+		if b.w == panelHeaderHeight {
+			a.toolIcon(b, iconMerge, a.overTool(b), false)
+		} else {
+			a.toolButton(b, reviewMergeLabel, false, a.overTool(b))
+		}
+	}
+	room := max(0, min(w/2, right-x-revisionInset-8))
+	at := a.revisionTitle(a.Width+revisionInset, mid+4, a.fitName(&a.small, o.title, room)) + 12
 	label := changedFilesLabel(o.count)
-	if at+a.width(&a.small, label) < a.revisionClose().x-90 {
+	if at+a.width(&a.small, label) < right-90 {
 		at = a.note(at, mid+4, label, a.fg) + 12
 		if o.added > 0 {
 			at = a.note(at, mid+4, "+"+strconv.Itoa(o.added), a.gitNew) + 6
@@ -873,10 +902,11 @@ func (a *app) overviewMouse(e event) bool {
 	}
 	r, ok := a.overviewAt(e.x, e.y)
 	stage := ok && a.overviewStageAt(o, r, e.x, e.y)
+	review := a.overviewMergeButton(o).has(e.x, e.y)
 	if e.kind == evMouse {
 		if a.win != nil {
 			icon := cursorArrow
-			if stage || ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y) {
+			if review || stage || ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y) {
 				icon = cursorHand
 			}
 			a.win.pointer(icon)
@@ -895,6 +925,8 @@ func (a *app) overviewMouse(e event) bool {
 	switch {
 	case a.revisionClose().has(e.x, e.y):
 		a.closePreview()
+	case review:
+		o.reviewMerge(a)
 	case o.busy():
 		return true
 	case e.x >= a.w-scrollW && e.y >= s.top():

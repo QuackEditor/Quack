@@ -197,6 +197,23 @@ func TestWorkspaceMergeAbort(t *testing.T) {
 	a.planWorkspaceMerge(repo, "refs/heads/topic", tip, "topic", false)
 	waitWorkspaceMerge(t, a)
 	selectMergeRow(t, a, "Review before committing merge")
+	selectMergeRow(t, a, "Preview Incoming Changes")
+	o := a.overview()
+	if o == nil || o.reviewMerge == nil || o.added != 1 || o.removed != 1 {
+		t.Fatal("no incoming preview", a.notice)
+	}
+	a.h = 700
+	a.w = a.Width + 740
+	for _, width := range []int{120, 740} {
+		a.w = a.Width + width
+		b := a.overviewMergeButton(o)
+		if b.w <= 0 || b.x <= a.Width || b.x+b.w > a.revisionClose().x {
+			t.Fatal("misplaced merge action", width, b)
+		}
+	}
+	b := a.overviewMergeButton(o)
+	a.overviewMouse(event{kind: evDown, x: b.x + b.w/2, y: b.y + b.h/2, button: 1})
+	waitWorkspaceMerge(t, a)
 	selectMergeRow(t, a, "Merge and review before committing")
 	if a.syncUI.workspaceMerge == nil || a.syncUI.conflicts.left() != 0 {
 		t.Fatal("no review", a.notice)

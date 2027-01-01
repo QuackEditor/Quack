@@ -51,6 +51,10 @@ func (repo folderRepo) patch(ctx context.Context, op, name string) (*commitOverv
 	return o, nil
 }
 func (a *app) showWorkspacePatch(repo folderRepo, op, name string) {
+	a.showReviewPatch(repo, op, name, nil)
+}
+
+func (a *app) showReviewPatch(repo folderRepo, op, name string, review func(*app)) {
 	if !a.repoAvailable(repo) {
 		a.message("Folder unavailable")
 		return
@@ -67,6 +71,7 @@ func (a *app) showWorkspacePatch(repo folderRepo, op, name string) {
 			if !a.repoAvailable(repo) {
 				return
 			}
+			o.reviewMerge = review
 			_ = a.openReadOnlyDiff("\x00workspace-patch:"+sessionID(repo.root)+"\x00"+op+"\x00"+name, o, nil)
 		}
 	})

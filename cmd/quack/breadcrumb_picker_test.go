@@ -128,3 +128,57 @@ func TestBreadcrumbSplit(t *testing.T) {
 		}
 	})
 }
+
+func TestBreadcrumbRootAndHover(t *testing.T) {
+	a := previewApp(t)
+	a.h = 640
+	prepareStatusPainter(a)
+	a.icons[iconRight], a.icons[iconFolder] = a.icons[iconDown], a.icons[iconFile]
+	must(t, os.Mkdir(filepath.Join(a.root, "src"), 0700))
+	name := filepath.Join("src", "sample.go")
+	must(t, os.WriteFile(filepath.Join(a.root, name), []byte("package sample"), 0600))
+	a.open(name)
+	b := box{a.Width, bar, a.w - a.Width, a.breadcrumbHeight(a.doc())}
+	draw := func() {
+		a.scopeHits = nil
+		a.list = nil
+		a.drawBreadcrumbs(a.doc(), b)
+	}
+	draw()
+	if len(a.scopeHits) != 4 || a.scopeHits[1].path != "." || a.scopeHits[1].label != filepath.Base(a.root) {
+		t.Fatal(a.scopeHits)
+	}
+	x := b.x
+	for _, h := range slices.Clone(a.scopeHits[1:]) {
+		if h.x != x || h.y != b.y || h.h != b.h {
+			t.Fatal("gap around breadcrumb", h)
+		}
+		x += h.w
+		a.mx, a.my = x-1, b.y+b.h-1
+		draw()
+		if got := a.scopeAt(a.mx, a.my); got == nil || got.label != h.label {
+			t.Fatal("trailing edge misses", h)
+		}
+		if !slices.ContainsFunc(a.list, func(q quad) bool {
+			return q.color == a.hover && (box{int(q.x), int(q.y), int(q.w), int(q.h)}) == h.box
+		}) {
+			t.Fatal("background did not fill button", h)
+		}
+	}
+	// Keep the root picker available when the intervening folders do not fit.
+	b.w = 145
+	draw()
+	root := a.scopeHits[1]
+	if root.path != "." || root.x != b.x || a.scopeHits[len(a.scopeHits)-1].path != name {
+		t.Fatal(a.scopeHits)
+	}
+	clickAt(a, root.x+root.w/2, root.y+2)
+	if a.picker == nil || a.picker.title.label != a.title() || len(a.picker.menu) != 5 || a.picker.menu[0].label != "src" {
+		t.Fatal("expected project folders and files")
+	}
+	a.typed("b.go")
+	press(a, "Return", 0)
+	if a.activeName() != "b.go" {
+		t.Fatal("root file opened under the wrong path", a.activeName())
+	}
+}

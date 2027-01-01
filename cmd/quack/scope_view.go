@@ -72,7 +72,7 @@ func (a *app) scopeMouse(e event, wasX, wasY int) bool {
 	}
 	a.blurFind()
 	a.dismissHover()
-	if h.label != "" && (!a.symbolHeld || h.path == "" && h.line < 0) {
+	if h.label != "" && (!a.symbolHeld || h.path == "." || h.path == "" && h.line < 0) {
 		a.pickBreadcrumb(*h)
 		return true
 	}
@@ -219,16 +219,21 @@ type crumb struct {
 func (a *app) drawBreadcrumbs(d *document, b box) {
 	a.clip = b
 	a.fillBox(b, a.top)
-	a.bottomLine(b.x, b.y+b.h, b.w, a.border)
 	a.scopeTarget(b, d, -1, "", "")
+	// Include the trailing chevron in each button. Adjacent buttons share
+	// an edge so there is no dead space between their hit or hover areas.
+	const inset, arrow = 8, 18
 	var parts [16]crumb
-	n := 0
+	n, total := 0, 0
 	add := func(label, path string, line int) {
 		if label != "" && n < len(parts) {
-			parts[n] = crumb{label, path, line, a.width(&a.small, label)}
+			w := inset + a.width(&a.small, label) + arrow
+			parts[n] = crumb{label, path, line, w}
+			total += w
 			n++
 		}
 	}
+	add(a.title(), ".", -1)
 	name := a.activeName()
 	if a.current().Untitled {
 		add("Untitled", "", -1)
@@ -263,28 +268,30 @@ func (a *app) drawBreadcrumbs(d *document, b box) {
 			add(label.text, "", label.line)
 		}
 	}
-	const gap = 20
-	room := b.w - 24 - chevronWidth
+	// Keep the project picker reachable even in a narrow split. Collapse
+	// its name first, then drop the oldest path components as necessary.
+	compact := total > b.w
+	if compact {
+		parts[0].width = min(32, b.w)
+	}
+	room := b.w - parts[0].width
 	first := n - 1
-	if first < 0 || room <= 0 {
-		a.full()
-		return
-	}
-	remaining := room - parts[first].width
-	for first > 0 && remaining >= gap+parts[first-1].width {
-		first--
-		remaining -= gap + parts[first].width
-	}
-	x, mid := b.x+12, b.y+b.h/2
-	for i := first; i < n; i++ {
-		p := parts[i]
-		if i > first {
-			a.icon(iconRight, x+gap/2, mid, a.muted)
-			x += gap
+	if first > 0 {
+		room -= parts[first].width
+		for first > 1 && room >= parts[first-1].width {
+			first--
+			room -= parts[first].width
 		}
-		if p.width > room {
-			p.text = a.fitName(&a.small, p.text, room)
-			p.width = a.width(&a.small, p.text)
+	}
+	x, mid := b.x, b.y+b.h/2
+	for i := 0; i < n; i++ {
+		if i > 0 && i < first {
+			continue
+		}
+		p := parts[i]
+		hit := box{x, b.y, min(p.width, b.x+b.w-x), b.h}
+		if hit.w <= 0 {
+			break
 		}
 		fg := a.dim
 		if i == file {
@@ -292,19 +299,25 @@ func (a *app) drawBreadcrumbs(d *document, b box) {
 		} else if i > file {
 			fg = a.teal
 		}
-		hit := box{x - 5, b.y + 2, p.width + 10, b.h - 4}
-		if i == n-1 {
-			hit.w += chevronWidth
-		}
-		if a.scopeTarget(hit, d, p.line, p.path, parts[i].text) {
+		if a.scopeTarget(hit, d, p.line, p.path, p.text) {
 			a.fillBox(hit, a.hover)
 			fg = a.fg
 		}
-		a.note(x, mid+4, p.text, fg)
-		x += p.width
-		if i == n-1 {
-			a.icon(iconDown, x+chevronWidth/2+2, mid, a.muted)
+		x += hit.w
+		if compact && i == 0 {
+			a.icon(iconFolder, hit.x+hit.w/2, mid, fg)
+			continue
 		}
+		if hit.w < p.width {
+			p.text = a.fitName(&a.small, p.text, hit.w-inset-arrow)
+		}
+		a.note(hit.x+inset, mid+4, p.text, fg)
+		id := iconRight
+		if i == n-1 {
+			id = iconDown
+		}
+		a.icon(id, x-arrow/2, mid, a.muted)
 	}
+	a.bottomLine(b.x, b.y+b.h, b.w, a.border)
 	a.full()
 }

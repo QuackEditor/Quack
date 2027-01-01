@@ -133,6 +133,10 @@ func scopeChildren(ctx context.Context, t *tree, line int, kind syntaxKind, size
 }
 
 func (a *app) pickFolder(anchor box, dir string) {
+	title := filepath.Base(dir)
+	if dir == "." {
+		title = a.title()
+	}
 	var items []menuAction
 	add := func(path string, isDir bool) {
 		label := filepath.Base(path)
@@ -163,12 +167,17 @@ func (a *app) pickFolder(anchor box, dir string) {
 			a.message(err.Error())
 			return
 		}
+		// Local entries use bare names at the root, while filepath.Dir
+		// returns "." for those same entries in the SSH listing.
+		if dir == "." {
+			dir = ""
+		}
 		a.visitLocalItems(dir, entries, add)
 	}
 	if len(items) == 0 {
 		a.message("Empty folder")
 		return
 	}
-	a.syncMenu(choice(iconFolder, filepath.Base(dir), nil), items...)
+	a.syncMenu(choice(iconFolder, title, nil), items...)
 	a.picker.anchor = anchor
 }

@@ -369,7 +369,9 @@ Quack remembers the layout when you reopen the project. Click the inward chevron
 
 When you scroll past the start of a function or block, **Sticky scroll** keeps its opening line visible. Click a pinned line to jump back to it. Each split follows its own scroll position. Up to three lines stay pinned, using at most a quarter of the visible rows.
 
-**Breadcrumbs** show the file path and the symbols around the caret. Click a folder to browse its contents, a filename to list symbols in the current draft, or a block to pick a line inside it. The list shows direct children, so you can jump to a method without scrolling through its body. If a declaration has no children, the picker lists the file's symbols.
+**Breadcrumbs** start with the project name. Click it to browse the root folder from any file. In narrow panes, a folder icon takes its place.
+
+Click a folder to browse its contents, a filename to list symbols in the current draft, or a block to pick a line inside it. The list shows direct children, so you can jump to a method without scrolling through its body. If a declaration has no children, the picker lists the file's symbols.
 
 Type to filter the list. Use the arrow keys and Enter to choose an item, or press Esc to cancel. Ctrl-click (⌘-click on macOS) a symbol to jump straight to its declaration or a path to reveal it in the sidebar.
 

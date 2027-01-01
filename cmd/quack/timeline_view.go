@@ -55,6 +55,7 @@ func (h *gitHistory) filterTimeline() {
 		h.selected = slices.IndexFunc(h.rows, func(c historyCommit) bool { return c.id == id })
 	}
 	h.total = len(h.rows)
+	h.layoutTimeline(time.Now())
 }
 
 func (a *app) pollTimeline() {
@@ -181,12 +182,69 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 	}
 	glyph, tint, title := iconSave, a.dim, c.subject
 	if !f.local {
-		glyph, tint, title = iconBranch, a.blue, c.id[:7]+" "+title
+		glyph, tint = iconBranch, a.laneColor(c.lane)
 	}
 	if right > 26 {
 		a.icon(glyph, 16, mid, tint)
 	}
-	if right > 32 {
-		a.note(31, mid+4, a.fitName(&a.small, title, right-31), a.fg)
+	x := 31
+	if !f.local && right-x >= a.width(&a.small, c.id[:7]) {
+		x = a.note(x, mid+4, c.id[:7], tint) + 5
+	}
+	if right > x {
+		a.note(x, mid+4, a.fitName(&a.small, title, right-x), a.fg)
+	}
+}
+
+// Keep section headings out of the selectable history and revision indexes.
+type timelineLayout struct {
+	display   []timelineItem
+	entryRows []int
+	nextDay   time.Time
+}
+type timelineItem struct {
+	entry   int
+	heading string
+}
+
+func (h *gitHistory) layoutTimeline(now time.Time) {
+	h.display = h.display[:0]
+	h.entryRows = h.entryRows[:0]
+	y, m, d := now.Date()
+	h.nextDay = time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())
+	// Use local calendar dates even when the time between midnights isn't 24 hours.
+	day := func(t time.Time) int {
+		y, m, d := t.Date()
+		return int(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / 86400)
+	}
+	today := day(now)
+	last := ""
+	for i, c := range h.rows {
+		label := timelineAge(today - day(time.Unix(c.when, 0).In(now.Location())))
+		if label != last {
+			h.display = append(h.display, timelineItem{entry: -1, heading: label})
+			last = label
+		}
+		h.entryRows = append(h.entryRows, len(h.display))
+		h.display = append(h.display, timelineItem{entry: i})
+	}
+}
+
+func timelineAge(days int) string {
+	switch {
+	case days <= 0:
+		return "Today"
+	case days == 1:
+		return "Yesterday"
+	case days < 7:
+		return strconv.Itoa(days) + " days ago"
+	case days < 14:
+		return "1 week ago"
+	case days < 30:
+		return strconv.Itoa(days/7) + " weeks ago"
+	case days < 60:
+		return "1 month ago"
+	default:
+		return strconv.Itoa(days/30) + " months ago"
 	}
 }

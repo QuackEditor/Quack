@@ -1126,7 +1126,11 @@ func (a *app) mouse(e event) {
 			if again && p.first == graphRows {
 				return
 			}
-			if e.button == 1 && a.historyAt(x, y) >= 0 {
+			i := a.historyAt(x, y)
+			if i < 0 {
+				return
+			}
+			if e.button == 1 {
 				hit := a.historyTarget(i, x)
 				afterHit = func() {
 					h := a.commits()
@@ -1141,7 +1145,7 @@ func (a *app) mouse(e event) {
 					a.chooseHistory(i, hit.ref, hit.hash)
 					a.quickCommit = id
 				}
-			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
+			} else if e.button == 3 {
 				a.historyMenu(e, i, a.historyTarget(i, x))
 			}
 			return

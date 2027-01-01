@@ -267,6 +267,12 @@ func (a *app) commitStride() int { return max(22, a.fieldLine()+1) }
 
 func (a *app) commitRows(h *gitHistory, s scrollList) scrollList {
 	s.pos, s.count = &h.row, len(h.rows)
+	if h.file != "" {
+		if now := time.Now(); !now.Before(h.nextDay) {
+			h.layoutTimeline(now)
+		}
+		s.count = len(h.display)
+	}
 	s.stride, s.inset = a.commitStride(), gitHeaderHeight+a.syncHeight()
 	s.height -= s.inset
 	if a.historyLanes(s) {

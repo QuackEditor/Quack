@@ -138,7 +138,7 @@ func TestFileHistoryArrowPreviews(t *testing.T) {
 
 	// Clicking a commit also leaves the list ready for another arrow.
 	for _, kind := range []int{evDown, evUp} {
-		a.mouse(event{kind: kind, button: 1, x: 55, y: a.sidebarList().origin() + 4})
+		a.mouse(event{kind: kind, button: 1, x: 55, y: a.sidebarList().origin() + a.commitStride() + 4})
 	}
 	check(0)
 	press(a, "Down", 0)

@@ -222,3 +222,31 @@ func TestTimelineHeaderClose(t *testing.T) {
 		t.Fatal("close did not exit Timeline")
 	}
 }
+
+func TestTimelineSections(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	a.h = 600
+	a.loadHistory("note.txt")
+	waitHistory(t, a)
+	h := a.history
+	now := time.Now()
+	for _, days := range []int{0, 0, 1, 2, 3, 7, 9, 30} {
+		h.rows = append(h.rows, historyCommit{when: now.AddDate(0, 0, -days).Unix()})
+	}
+	h.layoutTimeline(now)
+	s := a.commitPane()
+	if s.count != 14 {
+		t.Fatal(h.display)
+	}
+	for i, label := range []string{"Today", "Yesterday", "2 days ago", "3 days ago", "1 week ago", "1 month ago"} {
+		row := []int{0, 3, 5, 7, 9, 12}[i]
+		if h.display[row].heading != label || a.historyAt(40, s.origin()+row*s.stride+4) != -1 {
+			t.Fatal(row, h.display)
+		}
+	}
+	for i, row := range h.entryRows {
+		if a.historyAt(40, s.origin()+row*s.stride+4) != i {
+			t.Fatal(i, row)
+		}
+	}
+}

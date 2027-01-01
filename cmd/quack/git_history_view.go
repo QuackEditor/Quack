@@ -16,7 +16,11 @@ func (a *app) historyAt(x, y int) int {
 	if h == nil || x < 0 || x >= a.Width-splitGrab || a.wantsResults() || a.rebaseShown() {
 		return -1
 	}
-	return a.sidebarRow(a.commitPane(), x, y)
+	i := a.sidebarRow(a.commitPane(), x, y)
+	if h.file != "" && i >= 0 {
+		return h.display[i].entry
+	}
+	return i
 }
 
 func (a *app) historyKey(e event) {
@@ -74,6 +78,15 @@ func (a *app) historyKey(e event) {
 	track := a.graphPx(historyTrackHeight)
 	if s.height >= s.stride+track && h.rows[h.selected].lanes() > a.historyColumns() && !a.historyLanes(s) {
 		s.height -= track
+	}
+	if h.file != "" {
+		row := h.entryRows[h.selected]
+		if row == 1 {
+			a.scrollTo(s, 0)
+		} else {
+			a.revealRow(s, row, 0)
+		}
+		return
 	}
 	a.revealRow(s, h.selected, 0)
 	if x := a.historyScroll(); x.limit() > 0 {
@@ -460,9 +473,21 @@ func (a *app) drawCommits(s scrollList) {
 	a.shiftY.logical += scroll.logical
 	a.shiftY.physical += scroll.physical
 	first := s.index(s.top() - 1)
-	last := min(len(h.rows), s.index(s.top()+s.height)+1)
-	for i := first; i < last; i++ {
-		y := s.origin() + i*s.stride
+	last := min(s.count, s.index(s.top()+s.height)+1)
+	for row := first; row < last; row++ {
+		y := s.origin() + row*s.stride
+		i := row
+		if h.file != "" {
+			item := h.display[row]
+			if item.entry < 0 {
+				end := a.note(10, y+s.stride/2+4, item.heading, a.dim) + 8
+				if end < body.w-8 {
+					a.fill(end, y+s.stride/2, body.w-8-end, 1, a.dim.opacity(60))
+				}
+				continue
+			}
+			i = item.entry
+		}
 		if y >= s.top()+s.height {
 			break
 		}
@@ -485,9 +510,6 @@ func (a *app) drawCommits(s scrollList) {
 		}
 		mid := y + s.stride/2
 		if h.file != "" && c.file != nil {
-			if !c.file.local && bg == a.pane {
-				a.fill(0, y, body.w, s.stride, a.blue.opacity(19))
-			}
 			a.drawTimelineRow(c, mid, body.w)
 			continue
 		}

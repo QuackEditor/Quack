@@ -123,6 +123,8 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	timelineLayout
+
 	timelineRows             []historyCommit
 	localResult              chan historyBatch
 	hideLocal, hideGit       bool

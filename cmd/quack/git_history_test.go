@@ -19,7 +19,7 @@ import (
 func waitHistory(t *testing.T, a *app) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
-	for a.gitJob != nil || a.git.requested || a.git.result != nil || a.history.busy() {
+	for a.gitJob != nil || (a.remote == nil && a.git.requested) || a.git.result != nil || a.history.busy() {
 		a.pollGitJob()
 		a.pollGit(time.Now())
 		a.pollHistory()
@@ -1099,5 +1099,25 @@ func TestGitHistoryMailmap(t *testing.T) {
 	runRebase(t, s, rebaseGoal(t, s, s.Pull.ID, "pick one", "pick two", "pick three", "reword four:4"))
 	if got := git("log", "-1", "--format=%an <%ae>"); got != "Quack <test@example.com>" {
 		t.Fatalf("reword changed author to %q", got)
+	}
+}
+
+func TestHistoryHintRightAlignedPath(t *testing.T) {
+	c := historyCommit{id: strings.Repeat("a", 40), subject: strings.Repeat("message ", 12), author: "Name", file: &fileVersion{path: "cmd/quack/app.go"}}
+	a := historyHintApp(c, 1.75)
+	a.w = 1400
+	a.mouse(event{kind: evMouse, x: 100, y: a.sidebarList().origin() + 10})
+	a.drawButtonHint()
+	h := a.commitHint
+	if h == nil {
+		t.Fatal("missing tooltip")
+	}
+	last := h.lines[len(h.lines)-1]
+	width := 2 * hoverPadX
+	for _, cell := range last.cells {
+		width += cell.width
+	}
+	if width != h.panel.w || !strings.HasSuffix(h.text, c.id+"  "+c.file.path) {
+		t.Fatalf("footer width %d, panel width %d, text %q", width, h.panel.w, h.text)
 	}
 }

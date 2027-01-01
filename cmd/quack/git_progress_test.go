@@ -73,7 +73,7 @@ func TestGitLoadingMessages(t *testing.T) {
 	a.loadHistory("a")
 	check(a.history.labelAt, drawHistory, spinner)
 	waitHistory(t, a)
-	a.chooseHistory(0, -1, false)
+	a.previewRevision(a.history.rows[0], false)
 	check(a.revision.labelAt, a.codeView, spinner)
 	p := waitRevision(t, a)
 	p.draft.typeText("edit", true)

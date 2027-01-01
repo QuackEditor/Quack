@@ -760,7 +760,7 @@ Click the search icon in the branch panel to open **Search history**. The search
 | `file:cmd/quack/scroll.go` | Commits touching this path, relative to the repository root |
 | `author:alex file:"old folder/file.go" scroll` | A combination of filters and text |
 
-Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Git History** on the file itself.
+Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use **Timeline** on the file itself.
 
 ### Right-click in the graph
 
@@ -796,20 +796,35 @@ The branch panel stays open after a switch.
 
 ### Compare and restore a file
 
-Right-click a file in the local file tree and choose **Git History**. The sidebar lists the commits that changed that file on the current branch, following renames Git detects. Use **↑** and **↓** to preview each revision or click anywhere on a commit, including its hash. Press **Enter** to move focus into the preview. Your branch stays checked out.
+Right-click a file in the tree and choose **Timeline**. The sidebar lists local saves and Git commits for that file, newest first. The filter button lets you hide either source or open **Timeline settings**. Git follows renames on the current branch. Local snapshots belong to the project and file path.
 
-Git comparisons open in one of three views. Pick **Unified**, **Split** or **Gutter** in the bar above the text. In file history, the selected revision is read-only and your editable draft sits beside or below it. You can select text, **Find** and **Copy** in either version. The panes scroll together and differences update as you type. Switching revisions keeps you near the same code. Use **F7** and **Shift+F7** to move between changes. Press **Esc** to return to the file tree.
+When the newest local save matches the file on disk, it appears as **Current**. Click it to open the editable file with any unsaved changes intact.
+
+Click an earlier version or use **↑** and **↓** to preview a change. The green and red counts before the time show lines added and removed. A save compares with the previous local snapshot. A commit compares with its Git parent, even if you staged only part of a save. Both sides are read-only. Press **Enter** to move focus into the preview.
+
+Consecutive saves with identical contents share one snapshot. Quack captures **Original version** before the first eligible overwrite. Quack compares it with the most recent preceding Git version of the file, even when commits are hidden. If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the comparison starts from an empty file. Right-click a version and choose **Compare with Current** to see it alongside your editable draft, including unsaved edits.
+
+In **Settings → Git & tools → Timeline**, configure these limits.
+
+- Keep up to 100 local versions per file by default. Git commits are independent. Set a global limit in MiB to remove the oldest snapshots across projects when needed. Zero leaves this limit off.
+- Save snapshots for text files up to 1 MiB by default. Set the limit anywhere from 1 to 32 MiB.
+- Edit the comma-separated exclusion patterns to skip sensitive files. Defaults include `.env`, `.env.*`, `*.key` and `*.pem`. Other Git-ignored files are eligible.
+- SSH history starts off. Enabling it keeps copies of remote files on this machine.
+
+Quack compresses snapshots in the background under its private state directory. A crash can interrupt a pending snapshot. An error writing history leaves the saved file intact.
+
+Pick **Unified**, **Split** or **Gutter** in the bar above the text. You can select text, **Find** and **Copy** in either version. The panes scroll together and differences update as you type. Use **F7** and **Shift+F7** to move between changes. Press **Esc** to return to the file tree.
 
 **Split** shows one version in each pane. **Unified** stacks them in one column. Removed lines are marked **−** and sit above their replacements, marked **+**. The gutter shows the old line number, then the new one. Editing, selecting, staging and restoring work the same way. Until you choose, Quack uses **Split** when each pane fits about 48 characters and **Unified** otherwise.
 
-To compare two historical versions, right-click one revision and choose **Select for Comparison**, then right-click another and choose **Compare with Selected**. Both versions are read-only. Quack shows both paths if the file moved.
+To compare two Git commits, right-click one revision and choose **Select for Comparison**, then right-click another and choose **Compare with Selected**. Both versions are read-only. Quack shows both paths if the file moved.
 
 Quack remembers your choice across Git comparisons and restarts. Picking the view the window would use anyway makes it automatic again. The normal editor keeps its usual change markers. In file history's **Gutter** view, click a marker to see the corresponding lines from your draft.
 
 The minimap on the right marks changes across the file. In **Gutter** it includes expanded changes. In **Split** it shows both versions in aligned columns when each pane has room for 80 characters. Otherwise, colored markers appear beside the scrollbar. Click or drag the minimap to scroll without moving the caret or losing focus in the history list.
 
-- **Restore This Change** replaces one block in the draft. Click it in the expanded change or right-click a gutter marker. Undo works immediately. Save when ready.
-- **Restore File to This Revision** is in the commit's right-click menu. Confirm **Restore and Save** to replace the entire file at its current path and save immediately. **Undo** brings back your previous draft. Save again to put that draft on disk.
+- **Restore This Change** replaces one block in the draft while comparing with current edits. Click it in the expanded change or right-click a gutter marker. Undo works immediately. Save when ready.
+- **Restore and Save** is in the right-click menu for saves and commits. Confirm **Restore and Save** to replace the entire file at its current path and save immediately. **Undo** brings back your previous draft. Save again to put that draft on disk.
 
 Neither action stages changes. Comparisons support text files up to 32 MiB per side and 500,000 line breaks combined. A deletion has no file to restore.
 

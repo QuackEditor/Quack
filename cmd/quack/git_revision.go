@@ -11,6 +11,7 @@ import (
 // The historical document never enters the session. The real tab retains
 // its draft, undo stack, and ordinary editor position while browsing.
 type revisionPreview struct {
+	historical            bool
 	scrollMarks           mapMarks
 	wrap                  *wrapLayout
 	commit                historyCommit
@@ -37,6 +38,7 @@ type revisionPreview struct {
 }
 
 type revisionResult struct {
+	next  *document
 	old   *document
 	hunks []gitHunk
 	err   error
@@ -96,6 +98,11 @@ func (a *app) exitHistory() {
 		a.focus = "tree"
 		return
 	}
+	a.exitHistoryList()
+}
+
+// Closing the sidebar list is independent of which editor preview has focus.
+func (a *app) exitHistoryList() {
 	p := a.revision
 	a.closeHistory()
 	a.focus = "code"
@@ -107,8 +114,11 @@ func (a *app) exitHistory() {
 }
 
 func (a *app) previewRevision(c historyCommit, restore bool) {
+	a.openRevision(c, restore, false)
+}
+func (a *app) openRevision(c historyCommit, restore, historical bool) {
 	name := a.history.file
-	if c.file == nil || c.file.blob == "" {
+	if c.file == nil || c.file.blob == "" && (!historical || c.file.before == "") {
 		a.closeRevision()
 		a.message("No regular file at this revision")
 		return
@@ -126,7 +136,7 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 	if d == nil || a.activeName() != name {
 		return
 	}
-	if d.binary() || d.root.len() > maxDiffBytes {
+	if !historical && (d.binary() || d.root.len() > maxDiffBytes) {
 		a.message("Choose a text file up to 32 MiB")
 		return
 	}
@@ -138,10 +148,25 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 	a.endComparison()
 	a.changes.stop()
 	a.changes = diffTracker{}
-	p := &revisionPreview{commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
+	p := &revisionPreview{historical: historical, commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
 		split: !a.prefs.GitGutter, leftPath: c.file.path, rightPath: name, leftTitle: c.id[:7] + " · Read-only", rightTitle: "Current draft"}
 	if d.src.ready == nil {
 		p.caret = d.root.prefix(d.main().Head).lines
+	}
+	if c.file.local {
+		p.leftTitle = time.Unix(c.when, 0).Format("02 Jan 15:04:05") + " · Read-only"
+	}
+	if historical {
+		p.rightTitle, p.rightPath = p.leftTitle, c.file.path
+		p.leftTitle = "Previous version"
+		if c.file.beforeCommit != "" {
+			p.leftTitle = c.file.beforeCommit[:7] + " · Read-only"
+		} else if c.file.before == "" {
+			p.leftTitle = "Empty file"
+		}
+		if c.file.from != "" {
+			p.leftPath = c.file.from
+		}
 	}
 	if prev := a.revision; prev != nil {
 		p.split = prev.split
@@ -199,12 +224,38 @@ func (p *revisionPreview) start(root string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan revisionResult, 1)
 	p.cancel, p.result, p.due = cancel, ch, time.Time{}
-	current, old, blob := p.draft.root, p.old, p.commit.file.blob
+	current, old, file := p.draft.root, p.old, p.commit.file
+	historical := p.historical
 	p.snapshot = current
 	go func() {
 		r := revisionResult{old: old}
 		if r.old == nil {
-			r.old, r.err = readRevision(ctx, root, blob)
+			load := func(blob string) (*document, error) {
+				if blob == "" {
+					return revisionDocument(nil)
+				}
+				if !file.local || file.beforeCommit != "" && blob == file.before {
+					return readRevision(ctx, root, blob)
+				}
+				data, err := readSnapshot(blob)
+				if err != nil {
+					return nil, err
+				}
+				return revisionDocument(data)
+			}
+			if historical {
+				r.old, r.err = load(file.before)
+				if r.err == nil {
+					r.next, r.err = load(file.blob)
+				}
+				if r.err == nil {
+					current = r.next.root
+				} else {
+					r.old = nil
+				}
+			} else {
+				r.old, r.err = load(file.blob)
+			}
 		}
 		if r.err == nil {
 			var diff gitDiff
@@ -265,6 +316,16 @@ func (a *app) pollRevision(now time.Time) {
 			a.notify(iconWarning, r.err.Error())
 			return
 		}
+		if r.next != nil {
+			p.draft, p.snapshot = r.next, r.next.root
+			p.caret, p.row = 0, 0
+			if len(r.hunks) > 0 {
+				p.caret = r.hunks[0].line
+				p.row = position(max(0, p.caret-3))
+			}
+			p.right = p.split
+			p.draft.set(point(p.draft.root.start(p.caret)))
+		}
 		p.install(r)
 		a.bindEditor()
 		if r.err != nil {
@@ -286,6 +347,9 @@ func (a *app) revisionCurrent(p *revisionPreview) bool {
 	if p != a.revision || p.busy() || p.old == nil || p.problem != "" || p.snapshot != p.draft.root ||
 		a.session.doc() != p.draft || a.history == nil || a.history.file != a.activeName() || a.history.head != a.git.head {
 		return false
+	}
+	if a.remote != nil {
+		return a.prefs.TimelineSSH && p.commit.file.local
 	}
 	info, err := os.Lstat(p.draft.path)
 	return err == nil && info.Mode().IsRegular() && sameFile(p.draft.disk, info)
@@ -309,8 +373,9 @@ func (a *app) confirmRevision(accept bool) {
 		return
 	}
 	a.closeRevision()
-	if len(p.hunks) > 0 {
+	if len(p.hunks) > 0 || p.old.bom != d.bom {
 		d.apply([]change{{0, d.root.len(), string(p.old.src.memory)}}, false)
+		d.bom = p.old.bom
 		d.set(point(0))
 		a.editDone()
 	}

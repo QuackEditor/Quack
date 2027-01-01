@@ -413,3 +413,22 @@ func TestFindTypingSelectsFirstMatch(t *testing.T) {
 		t.Fatal(d.main())
 	}
 }
+
+func TestRestoreDialogFilename(t *testing.T) {
+	a := scrollApp()
+	a.dialogTitle = a.strong
+	a.dialogTitle.glyphs['“'] = glyph{advance: 6}
+	a.dialogTitle.glyphs['”'] = glyph{advance: 6}
+	a.dialog = "restoreRevision"
+	a.revision = &revisionPreview{commit: historyCommit{id: "save-123456", file: &fileVersion{local: true}}}
+	a.current().Name = "cmd/quack/a-long-file-name-that-should-fit-in-the-available-space.go"
+	prefix, name, suffix := a.restoreTitle()
+	for _, w := range []int{1200, 520} {
+		a.w = w
+		l := a.dialogLayout()
+		room := l.panel.w - confirmationTitleInset - a.width(&a.dialogTitle, prefix+suffix)
+		if l.panel.w > w-32 || (a.fitName(&a.dialogTitle, name, room) == name) != (w == 1200) {
+			t.Fatal(w, l.panel, room)
+		}
+	}
+}

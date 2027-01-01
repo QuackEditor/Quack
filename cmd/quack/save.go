@@ -12,6 +12,7 @@ import (
 // The worker reads an immutable tree snapshot. The editor keeps its own
 // cursor, undo stack and live root while the kernel writes and syncs files.
 type saveItem struct {
+	capture  timelineCapture
 	tab      *tab
 	snapshot document
 	err      error
@@ -94,6 +95,7 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 				}
 			}
 			item.snapshot = *t.doc
+			item.capture = a.captureTimeline(t.Name, t.doc)
 			if format && a.remote == nil && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]
 				switch value := rules.get("format_on_save"); value {
@@ -169,7 +171,7 @@ func (batch *saveBatch) start() {
 		for i := range batch.items {
 			item := &batch.items[i]
 			if item.err == nil {
-				item.err = item.snapshot.save()
+				item.err = item.capture.save(&item.snapshot, item.snapshot.save, true)
 			}
 		}
 	}()
@@ -213,6 +215,7 @@ func (a *app) finishSave(wait bool) bool {
 				} else if job.current(a, t) && len(job.ops) > 0 {
 					job.apply(a, t.doc)
 					item.snapshot = *t.doc
+					item.capture = a.captureTimeline(t.Name, t.doc)
 				}
 			}
 			batch.start()

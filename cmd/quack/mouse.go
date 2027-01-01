@@ -667,6 +667,10 @@ func (a *app) mouse(e event) {
 	}
 	if a.treeMenu != nil {
 		a.treeMenuMouse(e)
+		// An outside press can dismiss the menu and close Timeline in one click.
+		if a.treeMenu == nil && e.kind == evDown && e.button == 1 && a.timelineCloseButton().has(e.x, e.y) {
+			a.exitHistoryList()
+		}
 		return
 	}
 	if a.naming != nil {
@@ -735,6 +739,14 @@ func (a *app) mouse(e event) {
 			a.terminalScrollbarAt(wasX, wasY) != a.terminalScrollbarAt(e.x, e.y)) {
 			a.paint = true
 		}
+		return
+	}
+	if e.kind == evDown && e.button == 1 && a.timelineCloseButton().has(x, y) {
+		a.exitHistoryList()
+		return
+	}
+	if e.kind == evDown && a.timelineFilterButton().has(x, y) {
+		a.timelineMenu(e)
 		return
 	}
 	if a.cornerMouse(e) || (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
@@ -854,7 +866,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
+		case a.timelineCloseButton().has(x, y), a.timelineFilterButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
 			s := a.problemsList()
@@ -1118,7 +1130,11 @@ func (a *app) mouse(e event) {
 			if again && p.first == graphRows {
 				return
 			}
-			if e.button == 1 && a.historyAt(x, y) >= 0 {
+			i := a.historyAt(x, y)
+			if i < 0 {
+				return
+			}
+			if e.button == 1 {
 				hit := a.historyTarget(i, x)
 				afterHit = func() {
 					h := a.commits()
@@ -1133,7 +1149,7 @@ func (a *app) mouse(e event) {
 					a.chooseHistory(i, hit.ref, hit.hash)
 					a.quickCommit = id
 				}
-			} else if e.button == 3 && a.historyAt(x, y) >= 0 {
+			} else if e.button == 3 {
 				a.historyMenu(e, i, a.historyTarget(i, x))
 			}
 			return
@@ -1152,7 +1168,7 @@ func (a *app) mouse(e event) {
 			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
-				m.fileHistory = m.fileTree && a.git.branch != "" && !m.remote && !m.item.dir && m.item.name != ""
+
 				if a.gitView != nil {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return
@@ -1164,11 +1180,8 @@ func (a *app) mouse(e event) {
 				}
 			}
 			if m.fileTree && m.item.name != "" {
-				kind := "file"
-				if m.item.dir {
-					kind = "folder"
-				}
-				a.addExtensionMenu(m, kind, m.item.name, false)
+				a.showFileMenu(e, m.item)
+				return
 			}
 			a.treeMenu = m
 			return

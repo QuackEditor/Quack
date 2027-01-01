@@ -67,6 +67,7 @@ const (
 	openedFilesSetting setting = firstAvatar + setting(len(avatarModes)) + iota
 	wholeProjectSetting
 	hintProviderSetting
+	timelineSetting
 	toolSetting
 	restrictProjectSetting
 	terminalClipboardSetting
@@ -414,6 +415,9 @@ func (a *app) changeSetting(id setting) {
 			a.checkpointSoon()
 			a.paint = true
 		}
+		return
+	case id == timelineSetting:
+		a.timelineSettings()
 		return
 	case id == toolSetting:
 		a.toolMenu()

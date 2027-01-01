@@ -42,6 +42,10 @@ func (m *wrapMode) UnmarshalJSON(data []byte) error {
 }
 
 type preferences struct {
+	TimelineVersions, TimelineSize, TimelineBudget int
+	TimelineSSH                                    bool
+	TimelineExclude                                string
+
 	ToolPaths                                     *toolpath.Settings `json:",omitempty"`
 	WordWrap                                      wrapMode
 	AutoFetch                                     bool
@@ -76,6 +80,7 @@ type preferences struct {
 
 func defaults() preferences {
 	return preferences{
+		TimelineVersions: 100, TimelineSize: 1, TimelineExclude: ".env,.env.*,*.pem,*.key,*.p12,*.pfx,id_rsa,id_ed25519",
 		WordWrap: wrapAuto, FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
 		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, InterfaceSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true,
 		InlineHints: true, FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,

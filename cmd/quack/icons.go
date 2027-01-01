@@ -48,6 +48,7 @@ const (
 	iconInfo
 	iconWarning
 	iconClock
+	iconTimeline
 	iconDuckShadow // the shadows follow the order of logoKind
 	iconMacShadow
 	iconProjectShadow
@@ -691,6 +692,14 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconWarning:
 		stroke(0, -5, 0, 1)
 		cover(func(x, y float64) float64 { return math.Hypot(x-center, y-coord(4)) - s })
+	case iconTimeline:
+		// A clock with a counterclockwise return arrow.
+		cover(func(x, y float64) float64 {
+			x, y = x-center, y-center
+			return max(math.Abs(math.Hypot(x, y)-6.6*s)-pen/2, min(y+s, -x-y))
+		})
+		stroke(-8, -4, -6.5, -1, -3.5, -2.5)
+		stroke(0, -3.5, 0, 0, 3, 2)
 	case iconClock:
 		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-center, y-center)-6*s) - pen/2 })
 		stroke(0, -3, 0, 0, 3, 2)

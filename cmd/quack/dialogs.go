@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type dialogPart int
@@ -165,6 +166,12 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	if a.confirming() {
 		w, h := min(440, a.w-32), 160
+		if a.dialog == "restoreRevision" && a.revision != nil && (a.systemFonts.sans != nil || a.dialogTitle.glyphs != nil) {
+			a.ensureDialogTitle()
+			prefix, name, suffix := a.restoreTitle()
+			needed := confirmationTitleInset + a.width(&a.dialogTitle, prefix+suffix) + a.width(&a.dialogTitle, name)
+			w = min(a.w-32, max(w, needed))
+		}
 		if a.dialog == "keepBranch" {
 			w = min(514, a.w-24)
 		}
@@ -617,7 +624,23 @@ func (a *app) drawModal(l dialogLayout) {
 	b := l.panel
 	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
 	a.panel(b, 13)
-	if a.dialogTitle.Face == nil {
+	a.ensureDialogTitle()
+}
+
+const confirmationTitleInset = 84 // 61 before the title and 23 after it
+
+func (a *app) restoreTitle() (string, string, string) {
+	c := a.revision.commit
+	version := c.id[:7]
+	if c.file != nil && c.file.local {
+		version = time.Unix(c.when, 0).Format("02 Jan 15:04:05")
+	}
+	name := strings.ReplaceAll(filepath.Base(a.activeName()), "\n", " ")
+	return "Restore “", name, "” to " + version + "?"
+}
+
+func (a *app) ensureDialogTitle() {
+	if a.dialogTitle.Face == nil && a.systemFonts.sans != nil {
 		a.dialogTitle = a.systemFonts.strongFace(a.px(18))
 	}
 }
@@ -630,7 +653,7 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	hint := "Closing without saving will discard your changes."
 	id, accent := iconSave, a.blue
 	if a.dialog == "restoreRevision" {
-		prefix, suffix = "Restore “", "” to "+a.revision.commit.id[:7]+"?"
+		prefix, name, suffix = a.restoreTitle()
 		hint = "Replace local edits and save this file. Undo is available."
 		id, accent = iconRestore, a.gold
 	}
@@ -680,7 +703,7 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	}
 	name = strings.ReplaceAll(name, "\n", " ")
 	a.badge(b.x+36, b.y+33, 15, id, accent)
-	name = a.fitName(&a.dialogTitle, name, b.w-84-a.width(&a.dialogTitle, prefix+suffix))
+	name = a.fitName(&a.dialogTitle, name, b.w-confirmationTitleInset-a.width(&a.dialogTitle, prefix+suffix))
 	a.label(&a.dialogTitle, b.x+61, b.y+39, prefix+name+suffix, a.fg)
 	a.text(b.x+22, b.y+68, hint, a.dim)
 	a.divider(b.x+20, b.y+85, b.w-40)

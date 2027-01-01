@@ -357,8 +357,8 @@ func (a *app) pollWorld() {
 		r.previewed = true
 		if h != nil && h.file != "" && r.History != nil {
 			h.selected = slices.IndexFunc(h.rows, func(c historyCommit) bool { return c.id == r.History.Selected })
-			if h.selected >= 0 && r.History.Preview {
-				a.previewRevision(h.rows[h.selected], false)
+			if h.selected >= 0 && r.History.Preview && !h.rows[h.selected].file.current {
+				a.openRevision(h.rows[h.selected], false, true)
 				if a.revision != nil {
 					a.revision.row = r.History.PreviewRow
 				}

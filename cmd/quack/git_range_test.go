@@ -86,9 +86,9 @@ func TestGitCompareFileAcrossRename(t *testing.T) {
 		t.Fatal("rename fixture", a.history.rows)
 	}
 	a.revisionMenu(event{}, 1)
-	a.chooseTreeAction(2)
-	a.revisionMenu(event{}, 0)
 	a.chooseTreeAction(3)
+	a.revisionMenu(event{}, 0)
+	a.chooseTreeAction(4)
 	waitHistory(t, a)
 	p := a.revision
 	if p == nil || p.leftPath != "old.go" || p.rightPath != "new.go" || !p.draft.readOnly || len(p.hunks) != 1 || len(a.Tabs) != 0 {

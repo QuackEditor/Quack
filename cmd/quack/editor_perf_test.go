@@ -11,7 +11,7 @@ import (
 )
 
 // Run against either build. Set QUACK_EDITOR_BENCH to plain, wrapped,
-// toggled or folding. Avoid the user's clipboard, preferences, sessions and repositories.
+// toggled, folding, timeline or timeline-large. Avoid the user's clipboard, preferences, sessions and repositories.
 func TestEditorPerformance(t *testing.T) {
 	mode := os.Getenv("QUACK_EDITOR_BENCH")
 	if mode == "" {
@@ -27,9 +27,14 @@ func TestEditorPerformance(t *testing.T) {
 		line = "func example() {\n" + line + "}\n"
 	}
 	name := func(i int) string { return fmt.Sprintf("sample%02d.ts", i) }
-	for i := 0; i < 50; i++ {
-		must(t, os.WriteFile(filepath.Join(root, name(i)), []byte(strings.Repeat(line, 240)), 0600))
+	lines := 240
+	if mode == "timeline-large" {
+		lines = ((1 << 20) - 256) / len(line)
 	}
+	for i := 0; i < 50; i++ {
+		must(t, os.WriteFile(filepath.Join(root, name(i)), []byte(strings.Repeat(line, lines)), 0600))
+	}
+	startApp := time.Now()
 	s, err := openSession(root)
 	must(t, err)
 	defer s.close()
@@ -41,6 +46,9 @@ func TestEditorPerformance(t *testing.T) {
 	defer a.changes.stop()
 	defer a.git.stop()
 	a.render()
+	if mode == "timeline" || mode == "timeline-large" {
+		t.Logf("startup %v", time.Since(startApp))
+	}
 	a.keepPreview()
 	pump := func() {
 		for {
@@ -59,6 +67,34 @@ func TestEditorPerformance(t *testing.T) {
 			v = append(v, time.Since(start))
 		}
 		t.Logf("case=%s n=%d median=%.3f p95=%.3f max=%.3f slow=%d fps=%.2f", label, n, v.percentile(50), v.percentile(95), v.percentile(100), v.slow(), v.fps())
+	}
+	if mode == "timeline" || mode == "timeline-large" {
+		measure("open", 48, func(i int) { a.openMode(name(i+1), false) })
+		a.switchTab(0)
+		a.focus = "code"
+		a.doc().set(point(52))
+		for _, prefix := range []string{"", "sidebar-"} {
+			if prefix != "" {
+				if os.Getenv("QUACK_BENCH_SIDEBAR") == "" {
+					break
+				}
+				a.loadHistory(name(0))
+				waitHistory(t, a)
+				a.focus = "code"
+				a.editorList().moveTo(0)
+			}
+			measure(prefix+"typing", 100, func(i int) { a.typed("x"); a.tick() })
+			measure(prefix+"scroll", 120, func(i int) { a.editorList().moveTo(i * a.lh) })
+			measure(prefix+"save", 30, func(i int) {
+				a.typed("x")
+				a.saveFiles(false)
+				a.finishSave(true)
+				if prefix != "" {
+					a.pollHistory()
+				}
+			})
+		}
+		return
 	}
 	if mode == "folding" {
 		measure("open", 48, func(i int) { a.openMode(name(i+1), false) })

@@ -52,10 +52,10 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 	head := a.git.head
 	a.mouse(event{kind: evDown, button: 3, x: 48, y: a.sidebarList().origin() + 4})
 	m := a.treeMenu
-	if m == nil || m.action(2).label != "Git History" || m.action(3).mode != "rename" {
+	if m == nil || m.action(4).label != "Timeline" || m.action(4).icon != iconTimeline || m.action(3).mode != "duplicate" || m.action(2).mode != "rename" {
 		t.Fatal(m)
 	}
-	a.chooseTreeAction(2)
+	a.chooseTreeAction(4)
 	waitHistory(t, a)
 	h := a.history
 	if h.file != name || h.total != 2 || h.rows[0].email != "test@example.com" || h.rows[1].file.path != "old.go" || h.rows[0].file.path != "nested/second.go" {
@@ -68,8 +68,8 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 	if p.commit.subject != "first" || contents(a.doc().root) != before || a.gitJob != nil || a.git.head != head || a.activeName() != name {
 		t.Fatal(p, a.notice)
 	}
-	if a.doc() == a.session.doc() || !a.doc().readOnly || len(p.hunks) != 0 {
-		t.Fatal("not a read-only identical preview")
+	if a.doc() == a.session.doc() || !a.doc().readOnly || len(p.hunks) != 1 || p.old.root.len() != 0 || !p.draft.readOnly {
+		t.Fatal("expected first revision against an empty file")
 	}
 	press(a, "Return", 0)
 	if a.focus != "code" || a.revision != p {
@@ -98,7 +98,7 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 		t.Fatal(copied)
 	}
 	press(a, "Escape", 0)
-	if a.history != nil || a.revision != nil || a.doc() != p.draft || a.doc().dirty() {
+	if a.history != nil || a.revision != nil || a.doc() != a.session.doc() || a.doc().dirty() {
 		t.Fatal("did not return to editor")
 	}
 }
@@ -113,13 +113,13 @@ func TestFileHistoryArrowPreviews(t *testing.T) {
 	a := historyApp(t, root)
 	a.h = 600
 	a.mouse(event{kind: evDown, button: 3, x: 48, y: a.sidebarList().origin() + 4})
-	a.chooseTreeAction(2)
+	a.chooseTreeAction(4)
 	waitHistory(t, a)
 	check := func(i int) *revisionPreview {
 		t.Helper()
 		p := waitRevision(t, a)
 		if a.focus != "tree" || a.history.selected != i || p.commit.id != a.history.rows[i].id ||
-			contents(p.old.root) != p.commit.subject+"\n" || a.gitJob != nil || len(a.Tabs) != 1 {
+			contents(p.draft.root) != p.commit.subject+"\n" || a.gitJob != nil || len(a.Tabs) != 1 {
 			t.Fatalf("row %d, preview %q, focus %q", a.history.selected, p.commit.subject, a.focus)
 		}
 		return p
@@ -138,7 +138,7 @@ func TestFileHistoryArrowPreviews(t *testing.T) {
 
 	// Clicking a commit also leaves the list ready for another arrow.
 	for _, kind := range []int{evDown, evUp} {
-		a.mouse(event{kind: kind, button: 1, x: 55, y: a.sidebarList().origin() + 4})
+		a.mouse(event{kind: kind, button: 1, x: 55, y: a.sidebarList().origin() + a.commitStride() + 4})
 	}
 	check(0)
 	press(a, "Down", 0)
@@ -196,7 +196,8 @@ func TestRevisionLiveComparisonAndRestore(t *testing.T) {
 	a.loadHistory("renamed.txt")
 	waitHistory(t, a)
 	i := historyIndex(t, a, "old")
-	a.chooseHistory(i, -1, false)
+	a.revisionMenu(event{}, i)
+	a.chooseTreeAction(1)
 	p := waitRevision(t, a)
 	if len(p.hunks) != 3 || contents(p.old.root) != old {
 		t.Fatal(p.hunks)
@@ -258,7 +259,7 @@ func TestRevisionLiveComparisonAndRestore(t *testing.T) {
 	restore := func() {
 		t.Helper()
 		a.revisionMenu(event{}, i)
-		if a.treeMenu.action(0).label != "Restore File to This Revision" {
+		if a.treeMenu.action(0).label != "Restore and Save" {
 			t.Fatal("missing restore")
 		}
 		a.chooseTreeAction(0)
@@ -362,17 +363,17 @@ func TestRevisionSwitchAndExit(t *testing.T) {
 	start := original.main()
 	a.loadHistory(name)
 	waitHistory(t, a)
-	a.chooseHistory(0, -1, false)
+	a.previewRevision(a.history.rows[0], false)
 	p := waitRevision(t, a)
 	p.row = 70
 	p.old.set(point(p.old.root.start(78)))
-	a.chooseHistory(1, -1, false)
+	a.previewRevision(a.history.rows[1], false)
 	p = waitRevision(t, a)
 	if p.row != 50 || p.old.main().Head != p.old.root.start(58) {
 		t.Fatal("lost location in earlier revision", p.row, p.old.main())
 	}
 	p.toggleSplit()
-	a.chooseHistory(0, -1, false)
+	a.previewRevision(a.history.rows[0], false)
 	p = waitRevision(t, a)
 	if !p.split || p.row != 70 || p.old.main().Head != p.old.root.start(78) || len(a.Tabs) != 2 {
 		t.Fatal("lost location returning to latest", p.row, p.old.main())
@@ -397,7 +398,7 @@ func TestRevisionWaitsForIndex(t *testing.T) {
 	a := historyApp(t, root)
 	a.loadHistory(name)
 	waitHistory(t, a)
-	a.chooseHistory(0, -1, false)
+	a.previewRevision(a.history.rows[0], false)
 	if a.revision == nil || !a.revision.busy() {
 		t.Fatal("lost preview request during indexing", a.notice)
 	}
@@ -435,8 +436,8 @@ func TestFileHistoryPagesAndMissingFiles(t *testing.T) {
 		t.Fatal(a.history.total)
 	}
 	a.chooseHistory(1, -1, false)
-	if a.revision != nil || !strings.Contains(a.notice, "No regular file") {
-		t.Fatal("deletion treated as empty")
+	if p := waitRevision(t, a); p.draft.root.len() != 0 || p.old.root.len() == 0 {
+		t.Fatal("expected deleted content against empty")
 	}
 	a.chooseHistory(0, -1, false)
 	p := waitRevision(t, a)

@@ -229,7 +229,7 @@ func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
 		}
 		r.data = buf.Bytes()
 	}
-	cmd := gitCommand(ctx, repo, "-c", "core.quotePath=false", "blame", "--incremental", "--contents", "-", "-L", fmt.Sprintf("%d,%d", r.first+1, r.end), "--", filepath.ToSlash(k.path))
+	cmd := gitCommand(ctx, repo, "-c", "core.quotePath=false", "blame", "--no-textconv", "--incremental", "--contents", "-", "-L", fmt.Sprintf("%d,%d", r.first+1, r.end), "--", filepath.ToSlash(k.path))
 	cmd.Stdin = bytes.NewReader(r.data)
 	var buf bytes.Buffer
 	cmd.Stdout = limitedBuffer{&buf}

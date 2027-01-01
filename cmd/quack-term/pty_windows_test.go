@@ -2,12 +2,29 @@ package main
 
 import (
 	"context"
+	"errors"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
+
+func TestTerminalRejectsRelativeExecutable(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("PATH", dir)
+	if err := os.WriteFile("fixture.exe", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// An explicit relative path can pass LookPath. It still must not
+	// reach CreateProcess, even if the system allows current-dir lookup.
+	if _, err := startPTY(dir, []string{".\\fixture.exe"}, 80, 24); !errors.Is(err, exec.ErrDot) {
+		t.Fatalf("expected ErrDot, got %v", err)
+	}
+}
 
 func TestTerminalConPTY(t *testing.T) {
 	t.Setenv("SHELL", "cmd.exe")

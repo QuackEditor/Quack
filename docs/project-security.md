@@ -14,7 +14,7 @@ Confirming the switch stops terminal tabs and extension work, closes WebViews an
 
 Editing, recovery, local search, Git and manual actions such as browsing the extension directory remain available. Quack can still invoke system tools such as Git and ripgrep. Use operating system isolation for a hard limit on file or network access.
 
-Quack checks local and worktree Git settings before each Git command. It stops Git operations if it finds repository-defined filters, hooks, credential helpers, configuration includes or other program settings. It skips the default repository hooks and accepts an absolute hooks directory from user or system configuration. It also skips checking for uncommitted changes inside submodules. Open a submodule separately to review its working tree. Use an external Git client for repositories that require local hooks or filters, after reviewing their configuration.
+Quack checks local and worktree Git settings before each Git command. It stops Git operations if it finds repository-defined filters, hooks, credential helpers, HTTP proxy or TLS overrides, configuration includes or other program settings. Quack also disables automatic discovery of bare repositories and external text conversion for blame. It skips the default repository hooks and accepts an absolute hooks directory from user or system configuration. It also skips checking for uncommitted changes inside submodules. Open a submodule separately to review its working tree. Use an external Git client for repositories that require local hooks or filters, after reviewing their configuration.
 
 The same section offers two independent switches.
 

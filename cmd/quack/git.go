@@ -248,13 +248,13 @@ func parseGitStatus(data, prefix string) gitStatus {
 	return g
 }
 
-var errGitProgram = errors.New("Git rejected repository program settings · review local Git configuration")
+var errGitProgram = errors.New("Git rejected unsafe repository settings · review local Git configuration")
 
 // Parse the same local and worktree configuration as Git, without
 // following repository includes. Reject command settings even on reads.
 // Silently stripping required filters could corrupt a checkout.
 func gitHooks(ctx context.Context, root string) (string, error) {
-	probe := backgroundCommand(ctx, "git", "--no-pager", "config", "--no-includes", "--show-scope", "--null", "--list")
+	probe := backgroundCommand(ctx, "git", "--no-pager", "-c", "safe.bareRepository=explicit", "config", "--no-includes", "--show-scope", "--null", "--list")
 	probe.Dir = root
 	probe.WaitDelay = time.Second
 	data, err := probe.Output()
@@ -298,6 +298,15 @@ func gitProgramSetting(key string) bool {
 	switch section {
 	case "filter", "gpg", "credential", "difftool", "mergetool", "include", "includeif", "protocol", "interactive":
 		return true
+	case "http":
+		// Match both [http] and URL-specific [http "..."] settings.
+		if strings.HasPrefix(option, "ssl") || strings.HasPrefix(option, "proxy") {
+			return true
+		}
+		switch option {
+		case "pinnedpubkey", "extraheader", "cookiefile", "savecookies", "followredirects":
+			return true
+		}
 	case "remote":
 		switch option {
 		case "uploadpack", "receivepack", "vcs", "proxy", "proxyauthmethod", "proxycommand":
@@ -318,7 +327,7 @@ func gitProgramSetting(key string) bool {
 
 func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
 	hooks, err := gitHooks(ctx, root)
-	options := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + hooks,
+	options := []string{"--no-optional-locks", "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + hooks,
 		"-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=dirty", "-c", "protocol.ext.allow=never"}
 	cmd := backgroundCommand(ctx, "git", append(options, args...)...)
 	cmd.Dir = root

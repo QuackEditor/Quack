@@ -337,6 +337,9 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 	if f.ssh != nil && a.WorkspaceSSH[f.Path] {
 		items = append(items, choice(iconTerminal, "Set Up Remote Tools…", func() { a.initRemote(f.ssh, true) }))
 	}
+	if f.ssh == nil || a.WorkspaceSSH[f.Path] && a.prefs.TimelineSSH {
+		items = append(items, choice(iconTimeline, "Recover Deleted File…", func() { a.recoverDeletedFiles(f.key) }))
+	}
 	index := slices.Index(a.workspace.folders, f)
 	if index > 0 {
 		items = append(items, choice(iconUp, "Move Folder Up", func() { a.moveWorkspaceFolder(f, -1) }))

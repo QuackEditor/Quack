@@ -62,6 +62,9 @@ func remoteSession(in io.Reader, out io.Writer) error {
 	switch req.Op {
 	case "exec":
 		return runRemoteCommand(root, req, reader, out)
+	case "trash-backup":
+		reply.Metadata, err = remotehost.TrashBackup(root, req)
+		return send(err)
 	case "duplicate", "trash-review", "trash":
 		reply.Revision, err = remotehost.Entry(root, req)
 		return send(err)

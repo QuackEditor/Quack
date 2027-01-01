@@ -7,9 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -44,39 +42,19 @@ func Entry(root string, q Request) (string, error) {
 		}
 		return "", duplicateEntry(dir, name, to)
 	case "trash-review", "trash":
-		// Use the system Trash only. A headless host may not have one.
-		var program string
-		if runtime.GOOS == "darwin" {
-			program = "/usr/bin/trash"
-		} else if runtime.GOOS != "windows" {
-			for _, bin := range []string{"/usr/bin/gio", "/usr/local/bin/gio"} {
-				if f, e := os.Stat(bin); e == nil && f.Mode().IsRegular() {
-					program = bin
-					break
-				}
-			}
-		}
-		if program == "" {
-			return "", errors.New("No supported system Trash on this host")
-		}
-		if _, e := os.Stat(program); e != nil {
+		path := filepath.Join(root, name)
+		identity, move, e := reviewTrash(path, info)
+		if e != nil {
 			return "", e
 		}
-		rev := fmt.Sprintf("%s:%s:%v", program, metadataFor(info).Rev, info.Sys())
+		rev := identity + ":" + metadataFor(info).Rev
 		if q.Op == "trash-review" {
 			return rev, nil
 		}
 		if q.Revision == "" || q.Revision != rev {
 			return "", errors.New("Remote item changed · review it again")
 		}
-		args := []string{filepath.Join(root, name)}
-		if strings.HasSuffix(program, "gio") {
-			args = append([]string{"trash", "--"}, args...)
-		}
-		if err := exec.Command(program, args...).Run(); err != nil {
-			return "", errors.New("Could not move the item to the remote Trash")
-		}
-		return "", nil
+		return "", move()
 	}
 	return "", os.ErrInvalid
 }

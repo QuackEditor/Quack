@@ -264,3 +264,67 @@ func TestRemoteExtensionTools(t *testing.T) {
 		t.Fatal("accepted changed executable")
 	}
 }
+
+func TestRemoteTrashRecovery(t *testing.T) {
+	path := os.Getenv("QUACK_TEST_SERVER")
+	if runtime.GOOS != "linux" || path == "" {
+		t.Skip("Linux SSH shim needs a matching helper")
+	}
+	if _, err := os.Stat("/usr/bin/gio"); err != nil {
+		t.Skip("needs a system Trash")
+	}
+	dir, url := sshFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_DATA_HOME", t.TempDir())
+	r, err := parseSSH(url)
+	must(t, err)
+	defer r.close()
+	p, err := r.platform(t.Context())
+	must(t, err)
+	data, err := os.ReadFile(path)
+	must(t, err)
+	server, err := r.installRemote(t.Context(), p, data)
+	must(t, err)
+	r.server = server
+	a := &app{session: &session{root: r.url, remote: r, state: filepath.Join(t.TempDir(), "state", "session")}}
+	writer := a.timelineWriter()
+	defer func() { close(writer.queue); <-writer.done }()
+	a.prefs.TimelineExclude = ".env"
+	target := "folder"
+	must(t, os.Mkdir(filepath.Join(dir, target), 0700))
+	for name, content := range map[string]string{"code ü.go": "text\n", ".env": "secret", "binary": "\x00\x00\x00\x00"} {
+		must(t, os.WriteFile(filepath.Join(dir, target, name), []byte(content), 0600))
+	}
+	request := remotehost.Request{Op: "trash-review", Target: target, Directory: true}
+	reply, err := server.request(t.Context(), request)
+	must(t, err)
+	request.Op, request.Revision = "trash", reply.Revision
+	tr := &trashRequest{remote: server, request: request, name: target}
+	must(t, tr.backupSSH(t.Context(), a.state, a.prefs, writer))
+	history := filepath.Dir(a.timelineDir(""))
+	if _, e := os.Stat(history); !os.IsNotExist(e) {
+		t.Fatal("captured without opt-in")
+	}
+	a.prefs.TimelineSSH = true
+	must(t, tr.move(a.session, a.prefs, writer))
+	files, _, err := deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
+	must(t, err)
+	if len(files) != 1 || files[0].name != "folder/code ü.go" {
+		t.Fatalf("wrong captures: %+v", files)
+	}
+	f := files[0]
+	must(t, r.restoreDeleted(f.name, f.versions[0].path))
+	got, err := os.ReadFile(filepath.Join(dir, f.name))
+	must(t, err)
+	if string(got) != "text\n" {
+		t.Fatal("wrong recovery contents")
+	}
+	if err = r.restoreDeleted(f.name, f.versions[0].path); err == nil {
+		t.Fatal("overwrote an existing file")
+	}
+	files, _, err = deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
+	must(t, err)
+	if len(files) != 0 {
+		t.Fatal("found file already restored")
+	}
+}

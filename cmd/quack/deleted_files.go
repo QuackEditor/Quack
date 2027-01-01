@@ -96,6 +96,9 @@ func missingHistory(root, dir, name, folder string, p preferences) deletedFile {
 	if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 		return deletedFile{}
 	}
+	return historyVersions(dir, name)
+}
+func historyVersions(dir, name string) deletedFile {
 	versions, err := snapshots(filepath.Join(dir, sessionID(name)))
 	if err != nil || len(versions) == 0 {
 		return deletedFile{}
@@ -105,6 +108,11 @@ func missingHistory(root, dir, name, folder string, p preferences) deletedFile {
 }
 
 func deletedFiles(ctx context.Context, root, dir, folder string, p preferences) ([]deletedFile, bool, error) {
+	return deletedHistory(ctx, root, dir, folder, p, nil)
+}
+
+func deletedHistory(ctx context.Context, root, dir, folder string, p preferences, r *sshProject) ([]deletedFile, bool, error) {
+	var candidates []string
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
 		return nil, false, nil
@@ -127,10 +135,37 @@ func deletedFiles(ctx context.Context, root, dir, folder string, p preferences) 
 			legacy = true
 		}
 		if err == nil && sessionID(string(raw)) == entry.Name() {
-			if f := missingHistory(root, dir, string(raw), folder, p); f.name != "" {
+			if r != nil {
+				name := string(raw)
+				if recoveryPath(name) && p.timelineEligible(name, true) && (folder == "" || withinEntry(name, folder)) {
+					candidates = append(candidates, name)
+				}
+			} else if f := missingHistory(root, dir, string(raw), folder, p); f.name != "" {
 				files = append(files, f)
 			}
 		}
+	}
+	if r != nil {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		for batch := range slices.Chunk(candidates, 128) {
+			names := make([]string, len(batch))
+			for i, name := range batch {
+				names[i] = filepath.ToSlash(name)
+			}
+			result, err := r.exchange(ctx, &r.checks, sshRequest{Op: "stats", Files: names}, nil, nil)
+			if err != nil {
+				return nil, false, err
+			}
+			for i, name := range names {
+				if result.Files[name].Missing {
+					if v := historyVersions(dir, batch[i]); v.name != "" {
+						files = append(files, v)
+					}
+				}
+			}
+		}
+		legacy = false
 	}
 	slices.SortStableFunc(files, func(a, b deletedFile) int { return cmp.Compare(b.versions[0].when, a.versions[0].when) })
 	return files, legacy, nil
@@ -145,20 +180,20 @@ func (a *app) recoverDeletedFiles(folder string) {
 	if a.workspace != nil && folder == "" {
 		var choices []menuAction
 		for _, f := range a.workspace.folders {
-			if f.ssh == nil {
+			if f.ssh == nil || a.WorkspaceSSH[f.Path] && a.prefs.TimelineSSH {
 				choices = append(choices, choice(iconFolder, f.label(), func() { a.recoverDeletedFiles(f.key) }))
 			}
 		}
 		if len(choices) == 0 {
-			a.message("No local folders")
+			a.message("No folders with Timeline enabled")
 			return
 		}
 		a.syncMenu(choice(iconTimeline, "Recover Deleted File", nil), choices...)
 		return
 	}
 	root, rel, r, err := a.fileTarget(folder)
-	if err != nil || r != nil {
-		a.message("Choose a local folder")
+	if err != nil || r != nil && !a.prefs.TimelineSSH {
+		a.message("Choose a connected folder with Timeline enabled")
 		return
 	}
 	prefix := ""
@@ -171,7 +206,7 @@ func (a *app) recoverDeletedFiles(folder string) {
 	folder = rel
 	dir, p := filepath.Dir(a.timelineDir(prefix)), a.prefs
 	a.asyncScan(func(ctx context.Context) func() {
-		files, legacy, err := deletedFiles(ctx, root, dir, folder, p)
+		files, legacy, err := deletedHistory(ctx, root, dir, folder, p, r)
 		return func() {
 			if err != nil {
 				a.notify(iconWarning, err.Error())
@@ -217,12 +252,18 @@ func (a *app) recoverVersion(file deletedFile) {
 			}
 			j := &copyJob{source: file.name, target: file.name, recovery: true, done: make(chan error, 1)}
 			root, rel, r, err := a.fileTarget(file.name)
-			if err != nil || r != nil {
+			if err != nil || r != nil && !a.prefs.timelineEligible(rel, true) {
 				a.message("Folder unavailable")
 				return
 			}
 			a.copying = j
-			go func() { j.done <- restoreDeleted(root, rel, v.path) }()
+			go func() {
+				if r != nil {
+					j.done <- r.restoreDeleted(rel, v.path)
+				} else {
+					j.done <- restoreDeleted(root, rel, v.path)
+				}
+			}()
 		})
 		if i == 0 {
 			item = item.noted("Latest")
@@ -277,5 +318,22 @@ func restoreDeleted(root, name, path string) error {
 			project.Remove(name)
 		}
 	}
+	return err
+}
+
+// The existing Save As protocol creates parent directories and installs
+// the file exclusively, even if a different window recreated it meanwhile.
+func (r *sshProject) restoreDeleted(name, snapshot string) error {
+	if !recoveryPath(name) {
+		return os.ErrInvalid
+	}
+	data, err := readSnapshot(snapshot)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	content := (*tree)(nil).replace(0, 0, string(data))
+	_, err = r.exchange(ctx, &r.saves, sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: len(data), Parents: true}, nil, content)
 	return err
 }

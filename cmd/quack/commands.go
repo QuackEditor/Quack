@@ -433,7 +433,7 @@ func (a *app) commandAvailable(c command) bool {
 		return true
 	}
 	if c.id == recoverDeleted {
-		return a.session != nil && a.state != "" && a.remote == nil
+		return a.session != nil && a.state != "" && (a.remote == nil || a.prefs.TimelineSSH)
 	}
 	if c.id >= foldBlock && c.id <= unfoldAll {
 		return a.canFold()

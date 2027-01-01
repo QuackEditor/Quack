@@ -235,7 +235,7 @@ func (s *remoteServer) request(ctx context.Context, q remotehost.Request) (remot
 		return reply, err
 	}
 	limit := int64(65536)
-	if q.Op == "git" {
+	if q.Op == "git" || q.Op == "trash-backup" {
 		limit = 46 << 20 // include base64 encoding for a 32 MiB revision
 	}
 	if q.Op == "metadata" {

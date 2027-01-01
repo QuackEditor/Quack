@@ -162,3 +162,53 @@ func TestFoldLevel(t *testing.T) {
 		t.Fatal(a.doc().folds)
 	}
 }
+
+func TestFoldCommandsSwitchLevelInCurrentFile(t *testing.T) {
+	a := foldApp()
+	d := a.doc()
+	d.root = tiny("a {\n b {\n  c {\n   d {\n    e {\n     f {\n      body\n     }\n    }\n   }\n  }\n }\n}\nother {\n nested {\n  end\n }\n}")
+	d.saved = d.root
+	other := foldApp().doc()
+	other.folds = makeFoldSet([]foldRange{{StartLine: 0, EndLine: 4}}, 6)
+	a.Tabs = append(a.Tabs, &tab{Name: "other.go", doc: other})
+	prior := other.folds
+	run := func(name string) {
+		t.Helper()
+		c := shortcutCommands[commandNamed(t, name)]
+		if !a.commandAvailable(c) || !a.offers(c) {
+			t.Fatal("missing palette command", name)
+		}
+		a.runCommand(c)
+		if a.picker != nil || a.doc() != d || other.folds != prior {
+			t.Fatal(name, "changed focus or another file")
+		}
+	}
+	for _, server := range []bool{false, true} {
+		run("Fold All")
+		if d.folds == nil || len(d.folds.Ranges) != 8 {
+			t.Fatal("Fold All", d.folds)
+		}
+		all := d.folds
+		for _, level := range []int{2, 5, 1, 6, 3, 4, 2} {
+			run("Fold " + string(rune('0'+level)))
+			want := 1
+			if level <= 2 {
+				want = 2
+			}
+			if d.folds == nil || len(d.folds.Ranges) != want || d.folds.Ranges[0].StartLine != level-1 || want == 2 && d.folds.Ranges[1].StartLine != 12+level {
+				t.Fatal(server, level, d.folds)
+			}
+		}
+		run("Unfold All")
+		if d.folds != nil {
+			t.Fatal("still folded")
+		}
+		// Repeat with the same ranges supplied by the language server.
+		d.foldHints, d.foldVersion = all, d.version
+	}
+	a.Active = 1
+	a.runCommand(shortcutCommands[commandNamed(t, "Fold 6")])
+	if other.folds != nil {
+		t.Fatal("missing level must clear earlier folds")
+	}
+}

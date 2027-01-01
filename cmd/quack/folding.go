@@ -171,6 +171,7 @@ func (a *app) foldCommand(id commandID, line int) {
 	if !a.canFold() {
 		return
 	}
+	a.cancelScan()
 	d := a.doc()
 	if id == unfoldAll {
 		a.setFolds(nil)
@@ -199,7 +200,11 @@ func (a *app) foldCommand(id commandID, line int) {
 			return
 		}
 		if id == foldLevel {
+			// Replace the current file's folds in one step, even if this
+			// level is deeper than any block in the file.
 			ranges = foldsAtLevel(ranges, t.lines(), level)
+			a.setFolds(makeFoldSet(ranges, t.lines()))
+			return
 		}
 		if len(ranges) == 0 {
 			a.message("No foldable block")

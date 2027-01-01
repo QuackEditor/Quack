@@ -133,6 +133,12 @@ const (
 	foldBlock
 	unfoldBlock
 	foldLevel
+	foldLevel1
+	foldLevel2
+	foldLevel3
+	foldLevel4
+	foldLevel5
+	foldLevel6
 	foldAll
 	unfoldAll
 	toggleWordWrap
@@ -276,8 +282,14 @@ var commands = []command{
 	{"Fold", "[", ctrl | shift, foldBlock},
 	{"Unfold", "]", ctrl | shift, unfoldBlock},
 	{"Fold All", "", 0, foldAll},
-	{"Fold by Level", "", 0, foldLevel},
 	{"Unfold All", "", 0, unfoldAll},
+	{"Fold 1", "", 0, foldLevel1},
+	{"Fold 2", "", 0, foldLevel2},
+	{"Fold 3", "", 0, foldLevel3},
+	{"Fold 4", "", 0, foldLevel4},
+	{"Fold 5", "", 0, foldLevel5},
+	{"Fold 6", "", 0, foldLevel6},
+	{"Fold by Level", "", 0, foldLevel},
 	{"Toggle Word Wrap", "Z", alt, toggleWordWrap},
 	{"Use Default Word Wrap", "", 0, defaultWordWrap},
 	{"Toggle Line Comment", "/", ctrl, existingKey},
@@ -582,6 +594,8 @@ func (a *app) runCommand(c command) {
 		a.showOutputPanel(c.id == showOutputPanel || !a.logs.visible)
 	case toggleProblems:
 		a.toggleProblems()
+	case foldLevel1, foldLevel2, foldLevel3, foldLevel4, foldLevel5, foldLevel6:
+		a.foldCommand(foldLevel, 1+int(c.id-foldLevel1))
 	case foldLevel:
 		a.askText("Fold by level · 1 is outermost", "1", func(text string) {
 			level, err := strconv.Atoi(strings.TrimSpace(text))

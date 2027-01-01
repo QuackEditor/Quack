@@ -84,28 +84,32 @@ type extensionCard struct {
 	Detail bool
 }
 
-func generateSite(idx *registry.Index, root, source, docs string) error {
+func siteTemplate(prefix string, assets map[string][]byte) (*template.Template, error) {
 	// Keep the HTML and assets in sync when a browser has the previous release cached.
-	assets := make(map[string][]byte)
 	for _, name := range []string{"directory.css", "directory.js", "pond.js", "docs.css", "docs.js", "book.svg"} {
 		b, err := site.ReadFile("site/" + name)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		assets[name] = b
 	}
-	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
+	return template.New("directory.html").Funcs(template.FuncMap{
 		"readmeLines": func(e registry.Entry) markup.Document { return e.BindReadmeImages(markdown.Readme(e)) },
 		"card":        func(e registry.Entry, detail bool) extensionCard { return extensionCard{e, detail} },
 		"inc":         func(i int) int { return i + 1 },
 		"asset": func(name string) string {
-			return fmt.Sprintf("/extensions/%s?v=%.8x", name, sha256.Sum256(assets[name]))
+			return fmt.Sprintf("%s%s?v=%.8x", prefix, name, sha256.Sum256(assets[name]))
 		},
 		"install": func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},
 	}).ParseFS(site, "site/directory.html", "site/docs.html", "site/metadata.html", "themes/index.html")
+}
+
+func generateSite(idx *registry.Index, root, source, docs string) error {
+	assets := make(map[string][]byte)
+	tmpl, err := siteTemplate("/extensions/", assets)
 	if err != nil {
 		return err
 	}
@@ -159,7 +163,7 @@ func generateSite(idx *registry.Index, root, source, docs string) error {
 	if err != nil {
 		return err
 	}
-	navigation, support, err := updateNavigation(root, home, tmpl)
+	navigation, support, err := siteNavigation(root, home, tmpl, true)
 	if err != nil {
 		return err
 	}
@@ -271,7 +275,7 @@ func writeGallery(dir string, tmpl *template.Template, navigation, support templ
 // Keep the surrounding hand-written homepage markup intact.
 // Reuse the trusted homepage controls and current support campaign. No registry
 // or extension content is ever converted to template.HTML.
-func updateNavigation(root string, home []byte, tmpl *template.Template) (template.HTML, template.HTML, error) {
+func siteNavigation(root string, home []byte, tmpl *template.Template, update bool) (template.HTML, template.HTML, error) {
 	const nav = `<nav aria-label="Project and appearance">`
 	before, rest, ok := strings.Cut(string(home), nav)
 	menu, after, end := strings.Cut(rest, "</nav>")
@@ -293,7 +297,7 @@ func updateNavigation(root string, home []byte, tmpl *template.Template) (templa
 	if err := tmpl.ExecuteTemplate(&links, "navigation", nil); err != nil {
 		return "", "", err
 	}
-	updated := before + nav + menu[:start] + source + "</a>" + links.String() + next + "</nav>" + after
+	withLinks := menu[:start] + source + "</a>" + links.String() + next
 	const dialog = `<dialog id="support"`
 	_, rest, ok = strings.Cut(after, dialog)
 	support, _, end := strings.Cut(rest, "</dialog>")
@@ -301,8 +305,13 @@ func updateNavigation(root string, home []byte, tmpl *template.Template) (templa
 		return "", "", fmt.Errorf("homepage support dialog not found")
 	}
 	var err error
-	if updated != string(home) {
-		err = os.WriteFile(filepath.Join(root, "index.html"), []byte(updated), 0644)
+	if update {
+		updated := before + nav + withLinks + "</nav>" + after
+		if updated != string(home) {
+			err = os.WriteFile(filepath.Join(root, "index.html"), []byte(updated), 0644)
+		}
+	} else {
+		menu = withLinks
 	}
 	return template.HTML(nav + menu + "</nav>"), template.HTML(dialog + support + "</dialog>"), err
 }

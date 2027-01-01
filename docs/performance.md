@@ -57,4 +57,4 @@ memory once a second for a minute. RAM figures are medians. CPU is the average
 over that minute, including child processes. Results vary with the graphics driver
 and system load.
 
-See the [benchmark commands](guide.md#verification) for multi-cursor editing and large files.
+See the [benchmark commands](contributing.md#verification) for multi-cursor editing and large files.

@@ -283,14 +283,18 @@ jobs:
         with:
           ref: gh-pages
           path: site
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
       - name: Point the website at the release
         run: |
           packaging/update_site.py "$VERSION" site
           cd site
-          if git diff --quiet; then exit; fi
+          git add -- docs index.html style.css sitemap.xml
+          if git diff --cached --quiet; then exit; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -am "chore: point website downloads to Quack $VERSION"
+          git commit -m "docs: publish guides and downloads for Quack $VERSION"
           git push origin HEAD:gh-pages
       # A push with the workflow token doesn't build GitHub Pages.
       - name: Publish the website

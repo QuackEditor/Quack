@@ -1,15 +1,28 @@
 # Install Quack
 
-[orz and mise](../README.md#downloads) · [Linux](#linux) · [macOS](#macos) · [Windows](#windows) · [FreeBSD](#freebsd) · [NetBSD](#netbsd) · [OpenBSD](#openbsd)
+Get the app and add the `quack` command to your terminal.
+
+[Linux](#linux) · [macOS](#macos) · [Windows](#windows) · [FreeBSD](#freebsd) · [NetBSD](#netbsd) · [OpenBSD](#openbsd)
+
+If you already use a package manager, choose one of these commands. Then run `quack .` in your project folder. For a direct download, choose your operating system above.
+
+| Package manager | Command |
+| --- | --- |
+| [orz](https://superarch.org/orz) on Linux, macOS or BSD | `orz install quack` |
+| [mise](https://mise.jdx.dev/) on Linux, macOS or Windows | `mise use -g github:QuackEditor/Quack` |
+| mise on BSD | [Choose your BSD](#mise-on-bsd) |
+| Scoop on Windows | [Add the Quack bucket](#windows) |
+
+By default, mise waits 24 hours before offering a new release.
 
 The downloads below point to the [latest release](https://github.com/QuackEditor/Quack/releases/latest).
-You can [check the download](https://github.com/QuackEditor/Quack/releases/latest/download/SHA256SUMS) or [build from source](guide.md#build-and-run).
+You can [check the download](https://github.com/QuackEditor/Quack/releases/latest/download/SHA256SUMS) or [build from source](https://github.com/QuackEditor/Quack/blob/main/docs/contributing.md#build-and-run).
 
-**Upgrading from an earlier version?** Quack asks you to [approve each language server executable](guide.md#language-servers) in each project, including previously trusted folders.
+**Upgrading from an earlier version?** Quack asks you to [approve each language server executable](servers.md) in each project, including previously trusted folders.
 
-Quack needs OpenGL 3.3 and a [system monospace font](guide.md#scaling-and-fonts). Install Git for change markers, diffs, history and remote sync.
+Quack needs OpenGL 3.3 and a [system monospace font](fonts.md). Install Git for change markers, diffs, history and remote sync.
 
-On Linux and BSD, **Open folder** uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. For **Open remote**, set up [OpenSSH key access](guide.md#remote-folders-over-ssh) on your machine. The remote Unix host needs Python 3.8 or newer.
+On Linux and BSD, **Open folder** uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. For **Open remote**, set up [OpenSSH key access](remote.md) on your machine. The remote Unix host needs Python 3.8 or newer.
 
 ## macOS
 
@@ -17,7 +30,9 @@ On Linux and BSD, **Open folder** uses the system picker through the XDG desktop
 
 Unzip the download, drag **Quack.app** to **Applications** and open it once. Look for the yellow duck on a graphite background in Finder and the Dock.
 
-The app includes its libraries and ripgrep. Both Mac builds are ad-hoc signed but not yet notarized by Apple. Gatekeeper may require [manual approval on first launch](../README.md#macos). If macOS can’t verify the developer and you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway**, then confirm with **Open**. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) explains the different warnings.
+The app includes its libraries and ripgrep. Both Mac builds are ad-hoc signed but not yet notarized by Apple. Gatekeeper may require [manual approval on first launch](https://github.com/QuackEditor/Quack/blob/main/README.md#macos).
+
+If macOS can’t verify the developer and you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway**, then confirm with **Open**. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) explains the different warnings.
 
 To use `quack` from any folder in Terminal, add this line to `~/.zshrc` (or `~/.bash_profile` for Bash).
 
@@ -46,13 +61,17 @@ To use the ZIP instead:
 
 To open **Install in Quack** links from the [extension directory](extensions.md#from-the-website), run `quack -install-protocol` once for your Windows account.
 
-Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScreen says “Windows protected your PC”, follow the [first-launch steps](../README.md#windows) for official releases. The ARM64 package must pass [native keyboard, mouse and screen capture tests](gui-testing.md#test-environments) before release.
+Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScreen says “Windows protected your PC”, follow the [first-launch steps](https://github.com/QuackEditor/Quack/blob/main/README.md#windows) for official releases.
+
+The ARM64 package must pass [native keyboard, mouse and screen capture tests](https://github.com/QuackEditor/Quack/blob/main/docs/gui-testing.md#test-environments) before release.
 
 ## Linux
 
 **Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.tar.gz)
 
-Releases after 0.15.0 also have `.deb` and `.rpm` packages on the [release page](https://github.com/QuackEditor/Quack/releases/latest) for Intel / AMD (`amd64`) and ARM64. They install everything Quack needs, including the `quack` command and menu entry. Run the command for your system in your downloads folder. To upgrade, install the newer package the same way.
+Releases after 0.15.0 also have `.deb` and `.rpm` packages on the [release page](https://github.com/QuackEditor/Quack/releases/latest) for Intel / AMD (`amd64`) and ARM64. They install everything Quack needs, including the `quack` command and menu entry.
+
+Run the command for your system in your downloads folder. To upgrade, install the newer package the same way.
 
 - **Ubuntu 24.04 or Debian 13, and newer** — `sudo apt install ./quack-linux-amd64.deb`
 - **Fedora** — `sudo dnf install ./quack-linux-amd64.rpm`
@@ -66,7 +85,7 @@ sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 
   libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
 ```
 
-Keep `quack-ext` beside `quack` for [extension WebViews](guide.md#extension-webviews).
+Keep `quack-ext` beside `quack` for [extension WebViews](views.md#webviews).
 
 ## FreeBSD
 
@@ -82,7 +101,7 @@ pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu f
 
 **Download** · [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-arm64.tar.gz)
 
-NetBSD releases include an SDL3 build with OpenGL support. On NetBSD 11.1, install the [X11 sets](guide.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
+NetBSD releases include an SDL3 build with OpenGL support. On NetBSD 11.1, install the [X11 sets](https://github.com/QuackEditor/Quack/blob/main/docs/contributing.md#netbsd-and-openbsd) and configure the pkgsrc binary repository for your CPU. Run this as root, then [install the archive](#unix-install) as your regular user.
 
 ```sh
 pkg_add harfbuzz ripgrep dejavu-ttf xdg-utils glib2
@@ -100,7 +119,7 @@ On OpenBSD 8.0, include the X11 sets during installation. Run this as root, then
 pkg_add sdl3 harfbuzz ripgrep xdg-utils glib2
 ```
 
-On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway through, follow the [recovery instructions](guide.md#renames-and-recovery).
+On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway through, follow the [recovery instructions](recovery.md#renames-and-recovery).
 
 ## mise on BSD
 
@@ -112,9 +131,7 @@ If you already have mise, install the system packages listed above, then run the
 
 Run `quack .` in your project folder.
 
-<a name="unix-install"></a>
-
-## Install `quack` on Linux and BSD
+## Unix install
 
 In your downloads folder, replace the example filename with the archive you downloaded.
 
@@ -124,9 +141,9 @@ mkdir -p "$HOME/.local/bin"
 install -m 755 quack/quack quack/quack-lsp quack/quack-term quack/quack-ext "$HOME/.local/bin/"
 ```
 
-Keep `quack-term` beside `quack` for [terminal sessions](guide.md#terminal). Quack launches it only when you open a terminal.
+Keep `quack-term` beside `quack` for [terminal sessions](terminal.md). Quack launches it only when you open a terminal.
 
-Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and extension WebViews. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](guide.md#language-servers).
+Keep the matching `quack-ext` beside `quack` for [extensions](extensions.md), remote Git avatars, registry and Markdown images, and extension WebViews. Local editing and initials work without it. You can omit `quack-lsp` if you don’t use [language servers](servers.md).
 
 **On NetBSD**, install the bundled SDL3 library for OpenGL support. **On Linux**, do this only if you don’t have system SDL3. Skip this step for older archives without a `quack-libs` folder.
 

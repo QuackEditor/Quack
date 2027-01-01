@@ -145,7 +145,12 @@ func (a *app) dialogLayout() dialogLayout {
 	extra := max(0, a.fieldLine()+8-36)
 	fieldH := 36 + extra
 	if a.dialog == "ssh" {
-		w, h := min(510, a.w-32), 194+extra
+		w, h := 510, 194+extra
+		if a.welcome != nil && a.files.glyphs != nil {
+			hint, _, _ := a.remotePrompt()
+			w = max(w, 46+a.width(&a.small, hint), 68+a.width(&a.files, a.field.text))
+		}
+		w = min(w, a.w-32)
 		x, y := (a.w-w)/2, (a.h-h)/2
 		l.panel = box{x, y, w, h}
 		l.parts[queryField] = box{x + 22, y + 60, w - 44, fieldH}
@@ -165,16 +170,7 @@ func (a *app) dialogLayout() dialogLayout {
 		return l
 	}
 	if a.confirming() {
-		w, h := min(440, a.w-32), 160
-		if a.dialog == "restoreRevision" && a.revision != nil && (a.systemFonts.sans != nil || a.dialogTitle.glyphs != nil) {
-			a.ensureDialogTitle()
-			prefix, name, suffix := a.restoreTitle()
-			needed := confirmationTitleInset + a.width(&a.dialogTitle, prefix+suffix) + a.width(&a.dialogTitle, name)
-			w = min(a.w-32, max(w, needed))
-		}
-		if a.dialog == "keepBranch" {
-			w = min(514, a.w-24)
-		}
+		w, h := a.confirmationWidth(), 160
 		x, y := (a.w-w)/2, (a.h-h)/2
 		l.panel = box{x, y, w, h}
 		if a.dialog == "keepBranch" {
@@ -324,7 +320,11 @@ func (a *app) dialogAction(id dialogPart) {
 		case moveToTrash:
 			t := a.trash
 			t.done = make(chan error, 1)
-			go func(root string) { t.done <- t.move(root) }(a.root)
+			var writer *timelineWriter
+			if a.state != "" {
+				writer = a.timelineWriter()
+			}
+			go func(s *session, p preferences) { t.done <- t.move(s, p, writer) }(a.session, a.prefs)
 		}
 		return
 	}
@@ -629,6 +629,10 @@ func (a *app) drawModal(l dialogLayout) {
 
 const confirmationTitleInset = 84 // 61 before the title and 23 after it
 
+func (t *trashRequest) title() (string, string, string) {
+	return "Move “", filepath.Base(t.name), "” to Trash?"
+}
+
 func (a *app) restoreTitle() (string, string, string) {
 	c := a.revision.commit
 	version := c.id[:7]
@@ -645,13 +649,25 @@ func (a *app) ensureDialogTitle() {
 	}
 }
 
-func (a *app) drawConfirmation(l dialogLayout) {
-	a.drawModal(l)
-	b := l.panel
-	prefix, suffix := "Save changes to “", "”?"
-	name := filepath.Base(a.activeName())
-	hint := "Closing without saving will discard your changes."
-	id, accent := iconSave, a.blue
+func (a *app) confirmationWidth() int {
+	// Leave enough space for the button row, then grow to fit either line.
+	w := 440
+	if a.dialog == "keepBranch" {
+		w = 514
+	}
+	a.ensureDialogTitle()
+	if a.dialogTitle.glyphs != nil || a.dialogTitle.Face != nil {
+		prefix, name, suffix, hint, _, _ := a.confirmationText()
+		w = max(w, confirmationTitleInset+a.width(&a.dialogTitle, prefix+suffix)+a.width(&a.dialogTitle, name), 44+a.width(&a.ui, hint))
+	}
+	return min(a.w-32, w)
+}
+
+func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, accent ink) {
+	prefix, suffix = "Save changes to “", "”?"
+	name = filepath.Base(a.activeName())
+	hint = "Closing without saving will discard your changes."
+	id, accent = iconSave, a.blue
 	if a.dialog == "restoreRevision" {
 		prefix, name, suffix = a.restoreTitle()
 		hint = "Replace local edits and save this file. Undo is available."
@@ -684,8 +700,7 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	}
 	if a.dialog == "trash" {
 		id, accent = iconTrash, a.red
-		prefix, suffix = "Move “", "” to Trash?"
-		name = a.trash.name
+		prefix, name, suffix = a.trash.title()
 		hint = "You can restore this file from the system Trash."
 		if a.trash.info.IsDir() {
 			hint = "The folder and all its contents will move to Trash."
@@ -702,10 +717,17 @@ func (a *app) drawConfirmation(l dialogLayout) {
 		}
 	}
 	name = strings.ReplaceAll(name, "\n", " ")
+	return
+}
+
+func (a *app) drawConfirmation(l dialogLayout) {
+	a.drawModal(l)
+	b := l.panel
+	prefix, name, suffix, hint, id, accent := a.confirmationText()
 	a.badge(b.x+36, b.y+33, 15, id, accent)
 	name = a.fitName(&a.dialogTitle, name, b.w-confirmationTitleInset-a.width(&a.dialogTitle, prefix+suffix))
 	a.label(&a.dialogTitle, b.x+61, b.y+39, prefix+name+suffix, a.fg)
-	a.text(b.x+22, b.y+68, hint, a.dim)
+	a.text(b.x+22, b.y+68, a.fitLabel(&a.ui, hint, b.w-44, ellipsisEnd), a.dim)
 	a.divider(b.x+20, b.y+85, b.w-40)
 	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
 	if a.dialog == "restoreRevision" {

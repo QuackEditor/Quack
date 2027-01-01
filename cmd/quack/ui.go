@@ -620,12 +620,12 @@ func (a *app) conflictPanel() {
 	if d == nil || len(d.conflict) == 0 {
 		return
 	}
-	w := min(a.w-16, 625)
-	r := box{a.w - w - 8, a.barHeight() + 7, w, 82}
+	title := fmt.Sprintf("Unresolved edit at byte %d   %.64q", d.conflict[0].At, d.conflict[0].Add)
+	w := min(a.w-16, max(625, 60+a.width(&a.ui, title)))
+	r := box{(a.w - w) / 2, a.barHeight() + 7, w, 82}
 	a.panel(r, 10)
 	a.clip = r
 	a.badge(r.x+24, r.y+23, 12, iconWarning, a.gold)
-	title := fmt.Sprintf("Unresolved edit at byte %d   %.64q", d.conflict[0].At, d.conflict[0].Add)
 	a.text(r.x+46, r.y+28, a.fitName(&a.ui, title, r.w-60), a.fg)
 	a.divider(r.x+14, r.y+42, r.w-28)
 	action := "Insert"

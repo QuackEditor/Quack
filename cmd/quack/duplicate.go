@@ -10,6 +10,7 @@ import (
 type copyJob struct {
 	source, target, stage string
 	done                  chan error
+	recovery              bool
 }
 
 func (a *app) startCopy() error {
@@ -30,7 +31,7 @@ func (a *app) startCopy() error {
 	if err != nil {
 		return err
 	}
-	job := &copyJob{source, target, filepath.Join(parent, filepath.Base(dir)), make(chan error, 1)}
+	job := &copyJob{source: source, target: target, stage: filepath.Join(parent, filepath.Base(dir)), done: make(chan error, 1)}
 	a.copying = job
 	a.endNaming(false)
 	a.selectEntry(source)
@@ -65,6 +66,16 @@ func (a *app) finishCopy() {
 	a.rebuild()
 	if a.searchMode() {
 		a.scheduleSearch()
+	}
+	if j.recovery {
+		if err != nil {
+			a.notify(iconWarning, "Could not recover "+j.target+" · "+err.Error())
+			return
+		}
+		a.checkTabs(a.stat, func(t *tab) bool { return t.Name == j.target }, true)
+		a.openRequestedFile(j.target)
+		a.notify(iconCheck, "Recovered "+j.target)
+		return
 	}
 	if err != nil {
 		a.notify(iconWarning, "Could not duplicate "+filepath.Base(j.source)+" · "+err.Error())

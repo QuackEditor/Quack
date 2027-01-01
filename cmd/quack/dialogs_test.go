@@ -414,21 +414,84 @@ func TestFindTypingSelectsFirstMatch(t *testing.T) {
 	}
 }
 
-func TestRestoreDialogFilename(t *testing.T) {
+func confirmationApp(t *testing.T) *app {
 	a := scrollApp()
+	a.palette = &themes[0]
 	a.dialogTitle = a.strong
 	a.dialogTitle.glyphs['“'] = glyph{advance: 6}
 	a.dialogTitle.glyphs['”'] = glyph{advance: 6}
-	a.dialog = "restoreRevision"
+	info, err := os.Stat(".")
+	must(t, err)
+	a.trash = &trashRequest{name: "folder", info: info}
+	a.checkout = &checkoutRequest{head: "1234567", id: "7654321"}
+	a.pendingStage = &stageRequest{item: entry{name: "test.go"}}
+	a.download = &downloadRequest{name: "file.go", size: 2048}
 	a.revision = &revisionPreview{commit: historyCommit{id: "save-123456", file: &fileVersion{local: true}}}
+	return a
+}
+
+func TestRestoreDialogFilename(t *testing.T) {
+	a := confirmationApp(t)
+	a.dialog = "restoreRevision"
 	a.current().Name = "cmd/quack/a-long-file-name-that-should-fit-in-the-available-space.go"
 	prefix, name, suffix := a.restoreTitle()
 	for _, w := range []int{1200, 520} {
 		a.w = w
 		l := a.dialogLayout()
 		room := l.panel.w - confirmationTitleInset - a.width(&a.dialogTitle, prefix+suffix)
-		if l.panel.w > w-32 || (a.fitName(&a.dialogTitle, name, room) == name) != (w == 1200) {
+		want := min(w-32, max(440, confirmationTitleInset+a.width(&a.dialogTitle, prefix+name+suffix)))
+		if l.panel.x != (w-l.panel.w)/2 || l.panel.w != want || (a.fitName(&a.dialogTitle, name, room) == name) != (w == 1200) {
 			t.Fatal(w, l.panel, room)
+		}
+	}
+}
+
+func TestConfirmationEditorWidth(t *testing.T) {
+	a := confirmationApp(t)
+	a.w, a.Width = 1600, 320
+	for _, mode := range []string{"trash", "close", "closeGroup", "restoreRevision", "switch", "keepBranch", "stage", "download"} {
+		a.dialog = mode
+		panel := a.dialogLayout().panel
+		if panel.x != (a.w-panel.w)/2 || panel.w > 514 {
+			t.Fatal(mode, panel)
+		}
+	}
+	for _, base := range []string{"quack", "file_history_test.go"} {
+		request := trashRequest{name: filepath.Join("cmd", "nested", base)}
+		prefix, name, suffix := request.title()
+		if got := prefix + name + suffix; got != "Move “"+base+"” to Trash?" {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestTrashConfirmationFitsContent(t *testing.T) {
+	a := confirmationApp(t)
+	a.dialog = "trash"
+	for _, base := range []string{"activation_test.go", strings.Repeat("x", 90) + ".go", strings.Repeat("x", 180) + ".go"} {
+		a.trash.name = filepath.Join(strings.Repeat("dir/", 30), base)
+		b := a.dialogLayout().panel
+		want := min(a.w-32, max(440, confirmationTitleInset+a.width(&a.dialogTitle, "Move “"+base+"” to Trash?")))
+		if b.x != (a.w-want)/2 || b.w != want {
+			t.Fatal(b, want)
+		}
+	}
+}
+
+func TestDialogInputWidth(t *testing.T) {
+	a := scrollApp()
+	a.palette = &themes[0]
+	a.files = a.ui
+	a.welcome = &welcomeScreen{}
+	a.w = 1400
+	for _, mode := range []string{"saveAs", "ssh"} {
+		a.dialog = mode
+		a.field.set("short")
+		small := a.dialogLayout().panel
+		a.field.set(strings.Repeat("x", 130))
+		l := a.dialogLayout()
+		if l.panel.w <= small.w || l.panel.w >= a.w-32 || l.textBox(queryField).w < a.width(&a.files, a.field.text) {
+			t.Fatal(mode, l.panel)
 		}
 	}
 }

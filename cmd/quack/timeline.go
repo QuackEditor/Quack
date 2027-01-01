@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,7 +24,8 @@ type timelineWriter struct {
 	failed, changed atomic.Bool
 }
 type timelineWrite struct {
-	dir                     string
+	dir, name               string
+	done                    chan struct{}
 	before, after           []byte
 	original                bool
 	when                    int64
@@ -62,6 +64,14 @@ func (a *app) captureTimeline(name string, d *document) timelineCapture {
 	if a.state == "" || d.binary() || d.root.fileTree(d.hasBOM()).len() > clamp(p.TimelineSize, 1, 32)<<20 || !p.timelineEligible(name, a.remote != nil) {
 		return timelineCapture{}
 	}
+	return timelineCapture{a.timelineWriter(), p.timelineJob(a.timelineDir(name), name)}
+}
+
+func (p preferences) timelineJob(dir, name string) timelineWrite {
+	return timelineWrite{dir: dir, name: name, versions: max(1, p.TimelineVersions), budget: p.TimelineBudget, limit: clamp(p.TimelineSize, 1, 32) << 20}
+}
+
+func (a *app) timelineWriter() *timelineWriter {
 	if a.timeline == nil {
 		w := &timelineWriter{queue: make(chan timelineWrite, 1), done: make(chan struct{})}
 		a.timeline = w
@@ -71,12 +81,15 @@ func (a *app) captureTimeline(name string, d *document) timelineCapture {
 				if err := job.store(); err != nil {
 					w.failed.Store(true)
 				}
+				if job.done != nil {
+					close(job.done)
+				}
 				w.changed.Store(true)
 				postWake()
 			}
 		}()
 	}
-	return timelineCapture{a.timeline, timelineWrite{dir: a.timelineDir(name), versions: max(1, p.TimelineVersions), budget: p.TimelineBudget, limit: clamp(p.TimelineSize, 1, 32) << 20}}
+	return a.timeline
 }
 
 func (c timelineCapture) save(d *document, write func() error, existing bool) error {
@@ -158,6 +171,16 @@ func readSnapshot(path string) ([]byte, error) {
 func (j timelineWrite) store() error {
 	if err := os.MkdirAll(j.dir, 0700); err != nil {
 		return err
+	}
+	// Snapshot directories are hashed. Keep the relative path alongside the
+	// versions so missing files can be discovered without scanning the project.
+	if j.name != "" {
+		path := filepath.Join(j.dir, "path")
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			if err := atomicWrite(path, 0600, func(w io.Writer) error { _, err := io.WriteString(w, j.name); return err }, nil); err != nil {
+				return err
+			}
+		}
 	}
 	list, err := snapshots(j.dir)
 	if err != nil {

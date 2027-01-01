@@ -84,6 +84,9 @@ func (m *treeMenu) treeItems() []treeAction {
 		items = append(items, treeAction{"terminal", "Open in Terminal", iconTerminal})
 	}
 	if m.fileTree {
+		if !m.remote && (m.item.dir || m.item.name == "") {
+			items = append(items, treeAction{"recoverDeleted", "Recover Deleted File...", iconTimeline})
+		}
 		items = append(items, treeAction{"collapseAll", "Collapse All", iconCollapseAll})
 	}
 	if m.hasDelete() {
@@ -480,6 +483,8 @@ func (a *app) chooseTreeAction(i int) {
 			// In Git Changes an unstaged file would reopen as a comparison.
 			a.closeGitView()
 		}
+	case "recoverDeleted":
+		a.recoverDeletedFiles(m.item.name)
 	case "fileHistory":
 		a.clearSearch()
 		a.closeGitView()

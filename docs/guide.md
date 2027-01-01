@@ -819,6 +819,10 @@ Click an earlier version or use **↑** and **↓** to preview a change. The gre
 
 Consecutive saves with identical contents share one snapshot. Quack captures **Original version** before the first eligible overwrite. Quack compares it with the most recent preceding Git version of the file, even when commits are hidden. If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the comparison starts from an empty file. Right-click a version and choose **Compare with Current** to see it alongside your editable draft, including unsaved edits.
 
+**Recover a deleted file.** Open the command palette and run **Recover Deleted File...**, or right-click empty space in the file tree. Right-click a folder to limit the list to that folder. Search by path, select a file and choose a dated version to restore. Quack creates missing folders and opens the recovered file. It leaves existing files untouched.
+
+Recovery uses local Timeline snapshots. For snapshots from earlier Quack versions, choose **Find older history by path...** and enter the original project-relative path. A file deleted outside Quack can be recovered if Quack recorded its path and contents before deletion. When moving a file or folder to Trash, Quack also snapshots eligible text files, including files you haven’t edited. This extra capture covers up to 1,000 files and 32 MiB per operation. It skips symbolic links, Git metadata and binary files. Use the system Trash to recover an entire folder or preserve file permissions. Recovery is unavailable over SSH.
+
 In **Settings → Git & tools → Timeline**, configure these limits.
 
 - Keep up to 100 local versions per file by default. Git commits are independent. Set a global limit in MiB to remove the oldest snapshots across projects when needed. Zero leaves this limit off.

@@ -290,7 +290,14 @@ func createFile(path string, data *tree) (os.FileInfo, error) {
 }
 
 func (a *app) saveAsLayout(field int) dialogLayout {
-	w, h := min(460, a.w-20), field+58
+	w, h := 460, field+58
+	if a.files.glyphs != nil {
+		w = max(w, 132+a.width(&a.files, a.field.text))
+	}
+	if a.saveAs.failed(a.field.text) {
+		w = max(w, 77+a.width(&a.ui, "Save as")+a.width(&a.small, a.saveAs.problem))
+	}
+	w = min(w, a.w-20)
 	x := clamp(a.Width+(a.w-a.Width-w)/2, 10, a.w-w-10)
 	y := a.barHeight() + 12
 	var l dialogLayout

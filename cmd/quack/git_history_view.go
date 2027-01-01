@@ -397,7 +397,8 @@ func (a *app) drawCommits(s scrollList) {
 	}
 	if h.file != "" {
 		label = "Timeline"
-		b := a.timelineButton()
+		a.gitHeaderIcon(a.timelineCloseButton(), iconClose, false)
+		b := a.timelineFilterButton()
 		right = b.x - 5
 		a.gitHeaderIcon(b, iconFilter, h.hideGit || h.hideLocal)
 	}

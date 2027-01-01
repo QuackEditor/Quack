@@ -207,3 +207,18 @@ func TestTimelineFailedSaveAndSize(t *testing.T) {
 		t.Fatal("recorded a failed save")
 	}
 }
+
+func TestTimelineHeaderClose(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	a.loadHistory("note.txt")
+	waitHistory(t, a)
+	b := a.timelineCloseButton()
+	filter := a.timelineFilterButton()
+	if b.w == 0 || b != a.gitHeaderButton(a.commitPane().header) || filter.x+filter.w != b.x {
+		t.Fatal(filter, b)
+	}
+	a.mouse(event{kind: evDown, button: 1, clicks: 1, x: b.x + b.w/2, y: b.y + b.h/2})
+	if a.history != nil || a.treeMenu != nil {
+		t.Fatal("close did not exit Timeline")
+	}
+}

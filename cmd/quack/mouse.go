@@ -737,7 +737,11 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
-	if e.kind == evDown && a.timelineButton().has(x, y) {
+	if e.kind == evDown && e.button == 1 && a.timelineCloseButton().has(x, y) {
+		a.exitHistory()
+		return
+	}
+	if e.kind == evDown && a.timelineFilterButton().has(x, y) {
 		a.timelineMenu(e)
 		return
 	}
@@ -858,7 +862,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
-		case a.timelineButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
+		case a.timelineCloseButton().has(x, y), a.timelineFilterButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
 			s := a.problemsList()

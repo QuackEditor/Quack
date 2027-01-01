@@ -97,7 +97,13 @@ func (a *app) pollTimeline() {
 	}
 }
 
-func (a *app) timelineButton() box {
+func (a *app) timelineFilterButton() box {
+	b := a.timelineCloseButton()
+	b.x -= b.w
+	return b
+}
+
+func (a *app) timelineCloseButton() box {
 	if a.history == nil || a.history.file == "" || a.history.inspect != nil || a.wantsResults() {
 		return box{}
 	}

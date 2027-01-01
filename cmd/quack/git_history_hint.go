@@ -96,7 +96,6 @@ func (a *app) showCommitHint(index int) {
 	path := hoverLine{face: &a.files}
 	if row.file != nil {
 		footerW += add(&path, "  "+row.file.path, a.dim)
-		path.cells[0].width += hoverCopyWidth
 	}
 	c.text = text.String()
 
@@ -136,6 +135,10 @@ func (a *app) showCommitHint(index int) {
 	author.clockX = left + width - hoverPadX - stampW - hintClockWidth
 	author.clockAt = stamp.start
 	author.field.buttonX = left + hoverPadX + authorW + 4
+	if len(path.cells) > 0 {
+		// Stretch the existing gap so selection and copied text stay unchanged.
+		path.cells[0].width += hoverCopyWidth + max(0, width-footerW)
+	}
 	hash.cells = append(hash.cells, path.cells...)
 	hash.field.buttonX = left + hoverPadX + hashW + 4
 

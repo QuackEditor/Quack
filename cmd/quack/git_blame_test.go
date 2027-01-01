@@ -199,17 +199,27 @@ func TestGitBlameHover(t *testing.T) {
 	if len(a.blame.hits) != 2 {
 		t.Fatal(a.blame.hits)
 	}
-	for _, hit := range a.blame.hits {
+	for i, hit := range a.blame.hits {
 		a.mouse(event{kind: evMouse, x: hit.x + 2, y: y + 1})
 		draw()
+		background := false
 		bright := 0
 		for _, q := range a.list {
+			if q.color == a.hover {
+				background = true
+				if int(q.x) != a.Width || int(q.y) != y || int(q.w) != a.blameWidth(a.doc()) || int(q.h) != a.lh {
+					t.Fatal("hover must cover exactly the blame gutter row", q)
+				}
+			}
 			if q.color == a.fg {
 				bright++
 				if !hit.has(int(q.x), y) {
 					t.Fatal("other annotation highlighted")
 				}
 			}
+		}
+		if background != (i == 0) {
+			t.Fatal("only the gutter should have a hover background", hit)
 		}
 		if bright != len(entry.author) {
 			t.Fatalf("bright glyphs: %d", bright)
@@ -247,8 +257,8 @@ func TestGitBlameHover(t *testing.T) {
 			t.Fatal("hint remained after leaving")
 		}
 		for _, q := range a.list {
-			if q.color == a.fg {
-				t.Fatal("author stayed highlighted after leaving")
+			if q.color == a.fg || q.color == a.hover {
+				t.Fatal("blame stayed highlighted after leaving")
 			}
 		}
 	}

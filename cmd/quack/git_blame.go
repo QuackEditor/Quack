@@ -271,14 +271,13 @@ func (a *app) inlineBlameColumns(d *document, space int) int {
 	return end + min((width+a.cw-1)/a.cw, space/a.cw-1)
 }
 
-func (a *app) blameInk(bounds box, entry attribution) ink {
-	if entry.id != "" {
-		a.blame.hits = append(a.blame.hits, blameHit{bounds, entry})
-		if a.focused && a.drag == "" && bounds.has(a.mx, a.my) && a.my >= a.editorList().top() && a.my < a.editorBottom() {
-			return a.fg
-		}
+func (a *app) registerBlameHit(bounds box, entry attribution) bool {
+	if entry.id == "" {
+		return false
 	}
-	return a.dim
+	a.blame.hits = append(a.blame.hits, blameHit{bounds, entry})
+	return a.focused && a.drag == "" && bounds.has(a.mx, a.my) &&
+		a.my >= a.editorList().top() && a.my < a.editorBottom()
 }
 
 func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool) {
@@ -293,6 +292,11 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if width := a.blameWidth(d); width > 0 {
 		label, age := entry.authorAge()
 		x := edge + 7
+		color := a.dim
+		if a.registerBlameHit(box{x, y, width - 14, a.lh}, entry) {
+			a.fill(edge, y, width, a.lh, a.hover)
+			color = a.fg
+		}
 		a.rightLine(edge+width, y, a.lh, a.border)
 		size := width - 14
 		if age != "" {
@@ -301,7 +305,6 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 			a.note(x+size+6, y+a.lh/2+4, age, a.dim)
 		}
 		textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
-		color := a.blameInk(box{x, y, width - 14, a.lh}, entry)
 		if size > textX-x {
 			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), color)
 		}
@@ -318,9 +321,8 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if label == "" {
 		return
 	}
-	color := a.blameInk(box{x, y, textX + a.width(&a.small, label) - x, a.lh}, entry)
-	if color == a.dim {
-		a.note(textX, y+a.lh/2+4, label, color)
+	if !a.registerBlameHit(box{x, y, textX + a.width(&a.small, label) - x, a.lh}, entry) {
+		a.note(textX, y+a.lh/2+4, label, a.dim)
 		return
 	}
 	// Middle truncation can cut the name before the age and subject.
@@ -329,7 +331,7 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 		name, _, _ = strings.Cut(label, "…")
 	}
 	baseline := a.drawY(y + a.lh/2 + 4)
-	pen := a.labelFrom(&a.small, textX, 0, baseline, name, color)
+	pen := a.labelFrom(&a.small, textX, 0, baseline, name, a.fg)
 	a.labelFrom(&a.small, textX, pen, baseline, label[len(name):], a.dim)
 }
 

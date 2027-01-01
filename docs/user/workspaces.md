@@ -4,15 +4,23 @@ Keep a website and its API in one window, even if the API lives on a server.
 
 1. Open your first folder. Press `Ctrl+Shift+P` and choose **Add Folder to Workspace**.
 2. Select another folder. For a server, use **Add SSH Folder to Workspace** and enter its [SSH address](remote.md).
-3. Next time, pick the workspace under **Recent** to reopen the same collection.
+3. Quack remembers the workspace automatically. Next time, pick it under **Recent**. If someone sent you a `.quack-workspace` file, choose **Open workspace** on the welcome screen and select it.
 
 ## Organize and search
+
+With no tabs open, click the workspace name below the duck to edit it. Press **Enter** to save or **Esc** to cancel. Each folder has its own row below the name. Click a row to copy the full path or SSH address, even when the displayed text is shortened. Scroll the list to see more folders.
 
 Right-click a top-level folder in the tree to rename the workspace, change a label or reorder folders. Close that folder’s tabs before removing it. Its files stay on disk.
 
 Use **Quick Open**, project search or **Go to Project Symbol** to search connected folders. The folder prefix tells you which result you’re opening. To narrow a text search, right-click a folder and choose **Search in Folder**.
 
 Symbol results combine file outlines, open drafts and the active language server. Opening the list won’t start a server for every folder. If a folder loses its connection, see [offline drafts](offline.md).
+
+## Work in one folder or across several
+
+- To browse one repository, click the folder name in the status bar. [Workspace Git](workspace-git.md) explains how to pin a repository, switch branches and review changes across folders.
+- To use a local tool such as Quackie across folders, open a file in the folder where you want the tool to start. Choose [which folders to approve](views.md) when the program launches.
+- For Git, tasks and language servers on an SSH host, [set up remote tools](offline.md) for that host.
 
 ## Share the folder list
 
@@ -30,7 +38,7 @@ Choose **Save Workspace As** to write a new `.quack-workspace` file. Quack uses 
 
 Check the paths, SSH usernames and hostnames before sharing. Your layout, drafts and permissions stay on your computer. Export a fresh copy to share later changes.
 
-Use **Open Workspace** or run `quack team.quack-workspace`. To connect an imported server folder, right-click it and choose **Connect via SSH**.
+Use **Open Workspace** in the command palette or run `quack team.quack-workspace`. To connect an imported server folder, right-click it and choose **Connect via SSH**.
 
 ## Edit in two windows
 

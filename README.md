@@ -23,6 +23,7 @@ https://github.com/user-attachments/assets/ccc65e4e-9354-43bc-af47-f23044415f88
 - 💡 **[Language servers](docs/user/servers.md)** — Jump to definitions, find references, rename symbols and see diagnostics as you type. Add support for more languages through extensions.
 - 🛠️ **[Formatting and tests](docs/user/tools.md#formatters)** — Use extensions to format a selection or a whole file, automatically format files on save, and [run individual tests](docs/user/tools.md#test-targets-and-drafts).
 - 🌿 **[Built-in Git](docs/user/history.md)** — Explore the commit graph, stage individual lines, rebase interactively and resolve conflicts in a three-way merge editor.
+- 📂 **[Workspaces](docs/user/workspaces.md)** — Open local and SSH folders together, search across them and [switch Git repositories](docs/user/workspace-git.md) from the status bar.
 - 🌐 **[Remote editing](docs/user/remote.md)** — Open a folder over SSH, edit files on the server and keep unsaved drafts on your machine.
 - ⌨️ **[Vim and Emacs modes](docs/user/keys.md)** — Use familiar bindings throughout Quack, even in search boxes. [Customize shortcuts](docs/user/bindings.md) in any mode.
 - ✍️ **[Multiple cursors and macros](docs/user/snippets.md)** — Edit many places at once or record a sequence of edits and replay it.

@@ -6,6 +6,7 @@ Open a project, start a restricted session or restart the editor.
 | --- | --- |
 | `quack` | Choose a project. |
 | `quack .` | Open the current folder. |
+| `quack team.quack-workspace` | Open the local and SSH folders in a [saved workspace](workspaces.md). |
 | `quack -restricted ./folder` | Open a closed local folder with tools restricted. |
 | `quack -maximized .` | Open a maximized window. |
 | `quack -fullscreen .` | Start in full screen. |

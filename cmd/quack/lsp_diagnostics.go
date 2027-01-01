@@ -93,6 +93,11 @@ func (a *app) syncDiagnostics(now time.Time, delay time.Duration) {
 		a.paint = true
 	}
 	d := &c.diagnostics
+	if r := c.folds.Swap(nil); r != nil && r.Revision == d.revision {
+		doc.foldHints = makeFoldSet(r.Ranges, doc.root.lines())
+		doc.foldVersion = doc.version
+		a.paint = true
+	}
 	select {
 	case r := <-c.reports:
 		if r.Revision == d.revision {
@@ -133,6 +138,7 @@ func (a *app) syncDiagnostics(now time.Time, delay time.Duration) {
 		return
 	}
 	s.query.Revision, s.query.Saved = d.revision, d.saved
+	s.query.Folding = doc.root.len() <= 1<<20
 	s.query.Highlight = a.prefs.SemanticHighlighting
 	s.query.Project = true
 	d.saved = false

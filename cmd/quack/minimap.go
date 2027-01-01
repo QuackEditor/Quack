@@ -22,6 +22,7 @@ const (
 // widths, but never on the viewport or which lines have been visited.
 type mapKey struct {
 	root, before *tree
+	folds        *foldSet
 	hunk         gitHunk
 	split        *revisionAlignment
 	beforeSize   int
@@ -56,6 +57,9 @@ func (a *app) mapKey(d *document) mapKey {
 		k.hunk, k.before = *h, a.changes.before
 		k.beforeSize = k.size
 		k.count += h.removed + 1
+	} else if d.folds != nil {
+		k.folds = d.folds
+		k.count = d.folds.view(k.count)
 	}
 	if a.handlers == &wrappedEditor {
 		k.wrap = a.wrapGrid()
@@ -119,7 +123,7 @@ func (k mapKey) dirtyRows(previous mapKey, edits *mapEdits) (int, int) {
 	if full {
 		return 0, n
 	}
-	lo, hi := edits.first, edits.end
+	lo, hi := k.folds.view(edits.first), k.folds.view(edits.end)
 	if k.split != nil {
 		lo, hi = k.split.rightRows.view(lo), k.split.rightRows.view(hi)
 	}
@@ -189,6 +193,7 @@ func (k mapKey) raster(ctx context.Context, first, end int, pixels []byte) []byt
 			}
 			continue
 		}
+		line = k.folds.source(line)
 		t, size := k.root, k.size
 		h := k.hunk
 		if h != (gitHunk{}) && line >= h.line {
@@ -334,7 +339,7 @@ func (a *app) mapGroups() []*editorGroup {
 		if g.area.w == 0 || t.doc == nil || t.doc.binary() {
 			return
 		}
-		if !a.wrapFor(t.Name, t.doc) && (t != a.current() || a.changes.open == nil) {
+		if t.doc.folds == nil && !t.hasParkedFolds() && !a.wrapFor(t.Name, t.doc) && (t != a.current() || a.changes.open == nil) {
 			for i, other := range gs.maps {
 				if other.selected == t {
 					g.mapSlot = i

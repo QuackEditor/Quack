@@ -55,6 +55,7 @@ type Request struct {
 	Open               []string          `json:",omitempty"` // tabs without edits, read from disk
 	Revision           uint64            `json:",omitempty"`
 	Saved              bool              `json:",omitempty"`
+	Folding            bool              `json:",omitempty"`
 	Highlight          bool              `json:",omitempty"`
 	WatchServer        bool              `json:",omitempty"`
 	Project            bool              `json:",omitempty"` // send ProjectReports
@@ -86,7 +87,17 @@ type Symbol struct {
 	Location Location
 }
 
+const MaxFolds = 16384
+
+// Zero-based, inclusive source lines.
+type FoldRange struct{ StartLine, EndLine int }
+type FoldReport struct {
+	Revision uint64
+	Ranges   []FoldRange
+}
+
 type Reply struct {
+	Folds        *FoldReport      `json:",omitempty"`
 	Completions  []CompletionItem `json:",omitempty"`
 	Signature    *SignatureHelp   `json:",omitempty"`
 	Actions      []Action         `json:",omitempty"`

@@ -6,6 +6,7 @@ type wrapKey struct {
 	roots           [2]*tree
 	rules           [2]wrapRules
 	alignment       *revisionAlignment
+	folds           *foldSet
 	open            *gitHunk
 	revision, split bool
 }
@@ -36,6 +37,9 @@ func (a *app) wrapGrid() *wrapLayout {
 	d := a.doc()
 	ref := &d.wrap
 	k := wrapKey{open: a.changes.open}
+	if a.revision == nil && k.open == nil {
+		k.folds = d.folds
+	}
 	if k.open != nil {
 		k.roots[1] = a.changes.before
 	}
@@ -71,7 +75,7 @@ func (a *app) wrapGrid() *wrapLayout {
 		old := *ref
 		w := &wrapLayout{wrapKey: k, saved: -1}
 		*ref = w
-		if old != nil && old.roots != k.roots && !k.revision && old.open == nil && k.open == nil && old.saved == d.row {
+		if old != nil && old.folds == k.folds && old.roots != k.roots && !k.revision && old.open == nil && k.open == nil && old.saved == d.row {
 			// The persisted source position omits the continuation number.
 			// Keep it across undo/redo when the restored line is still tall.
 			base, sub := old.index.source(int(old.pos))
@@ -81,7 +85,7 @@ func (a *app) wrapGrid() *wrapLayout {
 				w.pos = d.row + position(min(sub, w.index.view(base+1)-base-1))
 			}
 		}
-		if old != nil && old.roots == k.roots && old.alignment == k.alignment && old.open == k.open && old.split == k.split {
+		if old != nil && old.folds == k.folds && old.roots == k.roots && old.alignment == k.alignment && old.open == k.open && old.split == k.split {
 			// Pin the first visible byte during a resize, including the fractional
 			// row offset. Invalidated layouts in other tabs stay untouched.
 			side := a.wrapSide()
@@ -113,7 +117,7 @@ type wrapSource struct {
 }
 
 func (k *wrapKey) source(base, side int) wrapSource {
-	line := base
+	line := k.folds.source(base)
 	if k.revision && k.split {
 		gaps := k.alignment.leftRows
 		if side == 1 {
@@ -361,7 +365,7 @@ func (a *app) wrapPosition(w *wrapLayout, at int) (int, bool) {
 // A normal keystroke changes one band. Preserve measured lines on both
 // sides of it, and keep the unchanged prefix of an unusually long line.
 func (w *wrapLayout) edited(old, next *tree, ops []change) {
-	if w.roots[0] != old || w.open != nil || len(ops) != 1 || old.lines() != next.lines() {
+	if w.folds != nil || w.roots[0] != old || w.open != nil || len(ops) != 1 || old.lines() != next.lines() {
 		return
 	}
 	op := ops[0]

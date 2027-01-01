@@ -293,14 +293,15 @@ type tab struct {
 	parked           map[*editorGroup]*editorView
 	Pinned           bool `json:",omitempty"`
 	Name             string
-	RawName          []byte `json:",omitempty"` // when JSON cannot hold the name
-	Preview          bool   `json:",omitempty"`
-	Untitled         bool   `json:",omitempty"` // never saved, Name is only a label
-	Title            string `json:",omitempty"` // first line of an unnamed tab
-	BOM              bool   `json:",omitempty"`
-	NewBOM           *bool  `json:",omitempty"` // unsaved encoding choice
-	Binary           bool   `json:",omitempty"`
-	ASCII            bool   `json:",omitempty"`
+	RawName          []byte   `json:",omitempty"` // when JSON cannot hold the name
+	Preview          bool     `json:",omitempty"`
+	Untitled         bool     `json:",omitempty"` // never saved, Name is only a label
+	Title            string   `json:",omitempty"` // first line of an unnamed tab
+	BOM              bool     `json:",omitempty"`
+	NewBOM           *bool    `json:",omitempty"` // unsaved encoding choice
+	Binary           bool     `json:",omitempty"`
+	ASCII            bool     `json:",omitempty"`
+	Folds            *foldSet `json:",omitempty"`
 	Row, Col         position
 	Carets           []cursor
 	CursorDeltas     []byte  `json:",omitempty"`
@@ -371,6 +372,7 @@ func (t *tab) capture() {
 	t.label() // keep the title for a restart, before the text loads
 	t.Conflicts = d.conflict
 	t.Row = d.row
+	t.Folds = d.folds
 	t.BOM = d.savedBOM
 	t.NewBOM = nil
 	if d.bom != d.savedBOM {
@@ -565,6 +567,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		d.carets[i] = cursor{restored(c.Anchor), restored(c.Head)}
 	}
 	d.row = max(0, t.Row)
+	d.folds = t.Folds.restore(d, same)
 	d.col = max(0, t.Col)
 	if d.binary() {
 		d.col = 0
@@ -572,6 +575,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		d.set(d.main())
 	}
 	for _, v := range t.parked {
+		v.Folds = v.Folds.restore(d, same)
 		for i, c := range v.Carets {
 			v.Carets[i] = cursor{restored(c.Anchor), restored(c.Head)}
 		}

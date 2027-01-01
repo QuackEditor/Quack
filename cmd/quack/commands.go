@@ -130,6 +130,17 @@ const (
 	pickKeyboardMode
 	toggleFullscreen
 	toggleZen
+	foldBlock
+	unfoldBlock
+	foldLevel
+	foldLevel1
+	foldLevel2
+	foldLevel3
+	foldLevel4
+	foldLevel5
+	foldLevel6
+	foldAll
+	unfoldAll
 	toggleWordWrap
 	defaultWordWrap
 	switchProject
@@ -268,6 +279,17 @@ var commands = []command{
 	{"Select All", "A", ctrl, existingKey},
 	{"Toggle Full Screen", "F11", 0, toggleFullscreen},
 	{"Toggle Zen Mode", "F11", shift, toggleZen},
+	{"Fold", "[", ctrl | shift, foldBlock},
+	{"Unfold", "]", ctrl | shift, unfoldBlock},
+	{"Fold All", "", 0, foldAll},
+	{"Unfold All", "", 0, unfoldAll},
+	{"Fold 1", "", 0, foldLevel1},
+	{"Fold 2", "", 0, foldLevel2},
+	{"Fold 3", "", 0, foldLevel3},
+	{"Fold 4", "", 0, foldLevel4},
+	{"Fold 5", "", 0, foldLevel5},
+	{"Fold 6", "", 0, foldLevel6},
+	{"Fold by Level", "", 0, foldLevel},
 	{"Toggle Word Wrap", "Z", alt, toggleWordWrap},
 	{"Use Default Word Wrap", "", 0, defaultWordWrap},
 	{"Toggle Line Comment", "/", ctrl, existingKey},
@@ -376,6 +398,9 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id >= foldBlock && c.id <= unfoldAll {
+		return a.canFold()
+	}
 	if c.id == splitRight || c.id == splitDown {
 		return !a.zen && !a.gitPreviewOpen() && !a.workBar() && a.doc() != nil
 	}
@@ -569,6 +594,21 @@ func (a *app) runCommand(c command) {
 		a.showOutputPanel(c.id == showOutputPanel || !a.logs.visible)
 	case toggleProblems:
 		a.toggleProblems()
+	case foldLevel1, foldLevel2, foldLevel3, foldLevel4, foldLevel5, foldLevel6:
+		a.foldCommand(foldLevel, 1+int(c.id-foldLevel1))
+	case foldLevel:
+		a.askText("Fold by level · 1 is outermost", "1", func(text string) {
+			level, err := strconv.Atoi(strings.TrimSpace(text))
+			if err != nil || level < 1 || level > 128 {
+				a.message("Enter a level from 1 to 128")
+				return
+			}
+			if a.doc() == d {
+				a.foldCommand(foldLevel, level)
+			}
+		})
+	case foldBlock, unfoldBlock, foldAll, unfoldAll:
+		a.foldCommand(c.id, d.root.prefix(d.main().Head).lines)
 	case toggleWordWrap, defaultWordWrap:
 		a.setWrap(a.wrapPath(), c.id == defaultWordWrap)
 	case pickKeyboardMode:

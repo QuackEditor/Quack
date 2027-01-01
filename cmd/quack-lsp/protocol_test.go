@@ -124,7 +124,7 @@ func TestServerProcess(t *testing.T) {
 	}
 	r := bufio.NewReader(os.Stdin)
 	s := server{in: os.Stdout}
-	for _, method := range []string{"initialize", "initialized", "textDocument/didOpen", "textDocument/hover", "textDocument/didChange", "textDocument/definition", "textDocument/diagnostic", "shutdown", "exit"} {
+	for _, method := range []string{"initialize", "initialized", "textDocument/didOpen", "textDocument/hover", "textDocument/foldingRange", "textDocument/didChange", "textDocument/definition", "textDocument/diagnostic", "shutdown", "exit"} {
 		m, err := readMessage(r)
 		if err != nil || m.Method != method {
 			os.Exit(2)
@@ -140,12 +140,18 @@ func TestServerProcess(t *testing.T) {
 				os.Exit(5)
 			}
 			s.send(map[string]any{"id": m.ID, "result": map[string]any{"capabilities": map[string]any{
-				"textDocumentSync":   map[string]any{"change": 2, "save": map[string]bool{"includeText": true}},
-				"diagnosticProvider": map[string]string{"identifier": "test"},
+				"textDocumentSync":     map[string]any{"change": 2, "save": map[string]bool{"includeText": true}},
+				"diagnosticProvider":   map[string]string{"identifier": "test"},
+				"foldingRangeProvider": true,
 			}}})
 		case "textDocument/hover":
 			s.notify("textDocument/publishDiagnostics", json.RawMessage(`{"uri":"file:///demo.go","version":1,"diagnostics":[{"message":"warning","severity":2,"code":"lint"},{"message":"hint","severity":4}]}`))
 			s.send(map[string]any{"id": m.ID, "result": map[string]string{"contents": "first"}})
+		case "textDocument/foldingRange":
+			if !strings.Contains(string(m.Params), "file:///demo.go") {
+				os.Exit(9)
+			}
+			s.send(map[string]any{"id": m.ID, "result": []map[string]int{{"startLine": 0, "endLine": 1}}})
 		case "textDocument/didChange":
 			if !strings.Contains(string(m.Params), `"end":{"line":1,"character":4}`) {
 				os.Exit(4)
@@ -201,6 +207,20 @@ func TestServerSession(t *testing.T) {
 				t.Fatal(string(body), err)
 			}
 			// A publish can arrive before quack has subscribed to this draft.
+			if !s.folding {
+				t.Fatal("missing fold capability")
+			}
+			s.diagnosticURI = "file:///demo.go"
+			results, stop := s.requestFolds(ctx, 11)
+			defer stop()
+			select {
+			case report := <-results:
+				if report.Revision != 11 || len(report.Ranges) != 1 || report.Ranges[0].EndLine != 1 {
+					t.Fatal(report)
+				}
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
 			s.diagnostics.focus("file:///demo.go", 11)
 			r := s.diagnostics.report()
 			if len(s.diagnostics.changed) != 1 || r == nil || r.Revision != 11 || len(r.Items) != 1 || r.Items[0].Severity != lspbridge.Warning || r.Items[0].Code != "lint" {

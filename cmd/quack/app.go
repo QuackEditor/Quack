@@ -830,6 +830,9 @@ func (a *app) editorRight() int {
 func (a *app) columns() int { return max(1, (a.codeRight()-a.codeX())/a.cw) }
 
 func (a *app) revealJump(row int) {
+	if d := a.doc(); d != nil && d.folds != nil {
+		a.exposeFold(d, row)
+	}
 	s := a.editorList()
 	visual := a.viewRow(row)
 	if a.handlers == &wrappedEditor {

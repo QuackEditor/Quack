@@ -893,6 +893,8 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
+		case region == editorText && a.inGutter(x) && a.foldHit(x, y) >= 0:
+			icon = cursorHand
 		case !a.linkedSymbol.empty() || region.starts() || overBlame || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
 			icon = cursorHand
 		case virtual:
@@ -930,7 +932,7 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
-				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) ||
+				a.paint = a.paint || region == editorText && a.foldHoverChanged(x, y, wasX, wasY) || a.onSplit(x) != a.onSplit(wasX) ||
 					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
 				if len(a.blame.hits) > 0 && (x != wasX || y != wasY) {
 					a.paint = a.paint || overBlame || a.blameAt(wasX, wasY).id != ""
@@ -1291,6 +1293,20 @@ func (a *app) mouse(e event) {
 		return
 	case outsideEditor, editorHexHeader:
 		return
+	}
+	if (e.button == 1 || e.button == 3) && a.inGutter(x) {
+		if line := a.foldHit(x, y); line >= 0 {
+			id := foldBlock
+			if _, ok := d.folds.at(line); ok {
+				id = unfoldBlock
+			}
+			if e.button == 3 {
+				a.openFoldMenu(e, line, id)
+			} else {
+				afterHit = func() { a.foldCommand(id, line) }
+			}
+			return
+		}
 	}
 	if h, handled := a.gutterPress(e); handled {
 		if e.button == 1 && h != nil {

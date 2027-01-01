@@ -70,6 +70,7 @@ func (s *server) initialize(ctx context.Context) error {
 				"signatureHelp":      map[string]any{"signatureInformation": map[string]any{"parameterInformation": map[string]bool{"labelOffsetSupport": true}, "activeParameterSupport": true}},
 				"codeAction":         map[string]any{"isPreferredSupport": true, "codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"}}}},
 				"semanticTokens":     tokenCapabilities(),
+				"foldingRange":       map[string]any{"lineFoldingOnly": true, "rangeLimit": lspbridge.MaxFolds},
 				"diagnostic":         struct{}{},
 				"publishDiagnostics": map[string]bool{"versionSupport": true},
 				"hover":              map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
@@ -100,6 +101,7 @@ func (s *server) initialize(ctx context.Context) error {
 			TextDocumentSync       json.RawMessage
 			DiagnosticProvider     *diagnosticProvider
 			SemanticTokensProvider json.RawMessage
+			FoldingRangeProvider   json.RawMessage
 			PositionEncoding       string
 		}
 	}
@@ -129,6 +131,8 @@ func (s *server) initialize(ctx context.Context) error {
 		s.save = string(sync.Save) == "true"
 	}
 	s.provider = init.Capabilities.DiagnosticProvider
+	folding := init.Capabilities.FoldingRangeProvider
+	s.folding = string(folding) == "true" || len(folding) > 0 && folding[0] == '{'
 	s.tokens.provider = parseTokenProvider(init.Capabilities.SemanticTokensProvider, init.ServerInfo.Name)
 	if err := s.notify("initialized", struct{}{}); err != nil || s.config == nil || s.config.Settings == nil {
 		return err

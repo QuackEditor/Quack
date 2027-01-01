@@ -14,6 +14,7 @@ type menuAction struct {
 	refs  []menuRef
 
 	section  string    // heading of a group in the palette, a divider in a context menu
+	shortcut string    // resolved key binding in a context menu
 	note     string    // in the palette, at the right, like the time of the last fetch
 	noteRefs []menuRef // inside the note
 	opens    bool      // another menu or a question

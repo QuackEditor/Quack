@@ -259,6 +259,8 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			}
 		}
 	}()
+	var folds <-chan lspbridge.FoldReport
+	var cancelFolds context.CancelFunc
 	enc := json.NewEncoder(out)
 	timer := time.NewTimer(idle)
 	defer func() { timer.Stop() }()
@@ -283,6 +285,11 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			return
 		case <-disconnected:
 			p.failed(errors.New("Language server disconnected unexpectedly"))
+		case report := <-folds:
+			folds = nil
+			if enc.Encode(lspbridge.Reply{Folds: &report}) != nil {
+				return
+			}
 		case result := <-colors:
 			t := &p.active.tokens
 			t.stop()
@@ -342,6 +349,10 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 			p.reports = p.reports || q.Project
 			if p.active != nil && q.Action == lspbridge.Diagnostics {
 				p.active.cancelPull()
+				if cancelFolds != nil {
+					cancelFolds()
+					folds = nil
+				}
 			}
 			r, err := p.query(ctx, q)
 			if err != nil {
@@ -351,6 +362,9 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 				return
 			}
 			if err == nil && q.Action == lspbridge.Diagnostics {
+				if q.Folding && p.active.folding {
+					folds, cancelFolds = p.active.requestFolds(ctx, q.Revision)
+				}
 				p.active.pullBackground(ctx, p.root, p.status.Group)
 			}
 			timer = time.NewTimer(idle)

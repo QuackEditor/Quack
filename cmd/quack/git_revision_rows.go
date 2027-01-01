@@ -282,11 +282,21 @@ func (a *app) plainSourceLine(row int) int {
 	if p := a.revision; p != nil {
 		return p.gaps(p.right).source(row)
 	}
+	if a.changes.open == nil {
+		if d := a.doc(); d != nil && d.folds != nil {
+			return d.folds.source(row)
+		}
+	}
 	return a.changes.open.sourceLine(row)
 }
 func (a *app) plainViewRow(line int) int {
 	if p := a.revision; p != nil {
 		return p.gaps(p.right).view(line)
+	}
+	if a.changes.open == nil {
+		if d := a.doc(); d != nil && d.folds != nil {
+			return d.folds.view(line)
+		}
 	}
 	return a.changes.open.viewRow(line)
 }

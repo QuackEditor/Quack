@@ -152,6 +152,8 @@ func (a *app) plainEditorList() scrollList {
 	if h := a.changes.open; h != nil {
 		s.pos = &a.changes.row
 		s.count += h.removed + 1
+	} else if d.folds != nil {
+		s.count = d.folds.view(s.count)
 	}
 	return s
 }

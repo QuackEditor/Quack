@@ -209,6 +209,8 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	sourceLine := h.sourceLine
 	if p != nil {
 		sourceLine = gaps.source
+	} else if d.folds != nil {
+		sourceLine = d.folds.source
 	}
 	firstRow := s.index(topBar - 1)
 	var problems map[int]*diagnosticRow
@@ -230,6 +232,10 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		}
 		baseline := y + a.codeBaseline(a.Font)
 		line := sourceLine(row)
+		if d.folds != nil && row > firstRow && line != sourceLine(row-1)+1 {
+			state = a.codeSyntax(d, kind, line)
+			guides = guideRun{}
+		}
 		if s.hint.replaces(line) {
 			state = a.codeSyntax(d, kind, line+1)
 			continue
@@ -241,7 +247,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 			a.drawRevisionGap(p, row, y, baseline, pane, x0, horizontal)
 			continue
 		}
-		if p == nil && row != h.viewRow(line) {
+		if p == nil && h != nil && row != h.viewRow(line) {
 			a.hunkRow(row, y, baseline, horizontal)
 			continue
 		}
@@ -405,6 +411,11 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		extra := preview.draw(a, rowStart, y, baseline, size)
 		a.shiftX = scrollShift{}
 		a.clip = pane
+		if d.folds != nil && p == nil && issues == nil && label == nil && !ending && len(preview.spans) == 0 {
+			if r, ok := d.folds.at(line); ok {
+				a.foldLabel(r, x0-scrollX+(t.prefix(end).cells(size)-startCol)*a.cw, y, x0, right)
+			}
+		}
 		if a.passive == nil && !a.zen && !d.readOnly && (a.prefs.FileBlame || a.prefs.LineBlame && active && line == act) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil
 			endX := 0
@@ -417,6 +428,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if p == nil {
 		s.hint.draw(a, s, pane, x0, horizontal)
 		a.drawMarkers(s)
+		a.drawFolds(s, d)
 	}
 	a.shiftY = scrollShift{}
 	if horizontal.physical > 0 {
@@ -495,6 +507,9 @@ func (a *app) lineNumberAt(x0, line, baseline int, color ink, indexing bool) {
 		str = "…"
 	}
 	x := x0 - 18 - len(str)*a.cw
+	if a.revision == nil {
+		x -= 4
+	}
 	shift := a.shiftX
 	a.shiftX = a.codeShift(x0, scrollShift{})
 	for _, c := range str {

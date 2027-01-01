@@ -29,41 +29,43 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
-	parked      map[*editorGroup]*editorView
-	wrap        *wrapLayout
-	readOnly    bool // temporary Git revision, never a session tab
-	capture     *macroState
-	snippet     *snippetSession
-	symbols     *symbolCache
-	movements   cursorHistory
-	autoPair    int
-	cursorView  cursorIndex
-	path        string
-	src         *source
-	disk        os.FileInfo
-	root, saved *tree
-	bom         bool // write a UTF-8 signature on the next save
-	savedBOM    bool // the file on disk starts with one
-	syntax      *syntaxCache
-	brackets    bracketCache
-	language    detectedLanguage
-	mapEdits    *mapEdits
-	carets      []cursor
-	undo, redo  []revision
-	rules       fileRules
-	eol         string
-	indent      indentation
-	row, col    position
-	hexCols     int // bytes per row, zero for text
-	asciiColumn bool
-	lastType    time.Time
-	typedRun    cursor // contiguous insertion within the current undo group
-	joinUndo    bool
-	conflict    []delta
-	version     uint64
-	serial      uint64 // names the document in revisions for extensions
-	annotations []*annotationLayer
-	pending     int
+	parked           map[*editorGroup]*editorView
+	wrap             *wrapLayout
+	folds, foldHints *foldSet
+	foldVersion      uint64
+	readOnly         bool // temporary Git revision, never a session tab
+	capture          *macroState
+	snippet          *snippetSession
+	symbols          *symbolCache
+	movements        cursorHistory
+	autoPair         int
+	cursorView       cursorIndex
+	path             string
+	src              *source
+	disk             os.FileInfo
+	root, saved      *tree
+	bom              bool // write a UTF-8 signature on the next save
+	savedBOM         bool // the file on disk starts with one
+	syntax           *syntaxCache
+	brackets         bracketCache
+	language         detectedLanguage
+	mapEdits         *mapEdits
+	carets           []cursor
+	undo, redo       []revision
+	rules            fileRules
+	eol              string
+	indent           indentation
+	row, col         position
+	hexCols          int // bytes per row, zero for text
+	asciiColumn      bool
+	lastType         time.Time
+	typedRun         cursor // contiguous insertion within the current undo group
+	joinUndo         bool
+	conflict         []delta
+	version          uint64
+	serial           uint64 // names the document in revisions for extensions
+	annotations      []*annotationLayer
+	pending          int
 
 	associations     *fileAssociations
 	languageOverride *syntaxKind // nil means auto-detect, including after a rename
@@ -225,7 +227,7 @@ func (d *document) history(redo bool) {
 	// A new edit can discard redo while this backing array stays live.
 	(*from)[len(*from)-1] = revision{}
 	*from = (*from)[:len(*from)-1]
-	if len(d.parked) > 0 {
+	if len(d.parked) > 0 || d.folds != nil {
 		var edits []viewEdit
 		compare(d.root, prev.root, func(a, x, b, y int, _ []byte) bool {
 			edits = append(edits, viewEdit{a, x, y})
@@ -249,6 +251,7 @@ func (d *document) changed() {
 	d.autoPair = 0
 	d.movements = cursorHistory{}
 	d.symbols = nil
+	d.foldHints = nil
 	d.annotations = nil
 	d.version++
 }
@@ -334,7 +337,7 @@ func (d *document) apply(ops []change, typing bool) {
 		d.typedRun = cursor{}
 		d.root = old.replaceMany(valid)
 	}
-	if len(d.parked) > 0 {
+	if len(d.parked) > 0 || d.folds != nil {
 		edits := make([]viewEdit, len(valid))
 		for i, o := range valid {
 			edits[i] = viewEdit{o.a, o.b, next[i].Head}

@@ -68,7 +68,7 @@ func (w wrapIndex) source(row int) (int, int) {
 // access. Ordinary offscreen lines only contribute their height.
 func (w *wrapLayout) mapRows(ctx context.Context, count int) bool {
 	var rows visualRows
-	if w.split || w.open != nil {
+	if w.split || w.open != nil || w.folds != nil {
 		for base := 0; base < count; base++ {
 			if ctx.Err() != nil {
 				return false

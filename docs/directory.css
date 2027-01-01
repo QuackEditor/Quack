@@ -1,0 +1,140 @@
+body { max-width: 1000px; margin: auto; padding: 0 var(--edge) 3rem; overflow-wrap: anywhere }
+header, .directory-title, footer, .summary, .filters, .resources { display: flex; align-items: center; gap: 12px }
+canvas { position: fixed; pointer-events: none }
+@media (max-width: 1200px) { body { padding-bottom: min(26vw, 36vh) } }
+header, .directory-title { justify-content: space-between }
+header { padding: 36px 0 64px }
+.wordmark img { display: block }
+header nav { position: static; color: var(--text) }
+header nav a { color: inherit; margin: 0 }
+header nav a:hover { text-decoration: none }
+#themes { top: 84px; right: max(var(--edge), calc((100% - 1000px) / 2 + var(--edge))) }
+.directory-title { margin-bottom: 22px }
+.directory-title h1 { margin: 0 }
+.directory-title > a:first-child { font-size: 17px }
+footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 22px }
+a { color: var(--blue); text-decoration: none; font-weight: 800 }
+a:hover { text-decoration: underline }
+body h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 20px 0 26px; font-weight: 900 }
+.filters { flex-wrap: wrap }
+input, select {
+  padding: 10px 16px; border-radius: 12px; background: var(--surface);
+  color: var(--text); font: inherit; border: 1px solid var(--line);
+}
+input { flex: 1 1 240px; min-width: 0 }
+.publish, .install {
+  flex: none; align-items: center; gap: 8px; padding: 9px 16px;
+  border: 1px solid; border-radius: 12px; white-space: nowrap;
+  font-size: 16px; font-weight: 850; line-height: 1.4;
+  box-shadow: 0 3px 0 var(--rim), 0 6px 18px var(--glow);
+}
+.publish {
+  display: inline-flex; color: var(--water); border-color: var(--teal);
+  background: linear-gradient(color-mix(in srgb, var(--teal), white 12%), var(--teal));
+  --rim: color-mix(in srgb, var(--teal), black 32%);
+  --glow: color-mix(in srgb, var(--teal) 9%, transparent);
+}
+.install {
+  position: relative; color: #281e0b; border-color: #ffdb49;
+  background: linear-gradient(#ffe658, #ffbd24);
+  --rim: #d58010; --glow: #ffa30015;
+}
+.install svg, .publish svg { stroke-width: 2.4 }
+.install:hover, .publish:hover { filter: brightness(1.06); text-decoration: none }
+.install:active, .publish:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--rim) }
+.cards { display: grid; gap: 12px; margin-bottom: 30px }
+.panel { position: relative; padding: 16px; background: var(--surface); border-radius: 12px; border: 1px solid var(--line); font-weight: 600; color: var(--text) }
+article .panel { margin-top: 20px; padding: 20px }
+.cards .panel:hover, .cards .panel:focus-within { border-color: var(--blue) }
+.open-card { color: inherit; font: inherit }
+.open-card:hover { text-decoration: none }
+.open-card::after { content: ""; position: absolute; inset: 0; border-radius: 12px }
+.icon { width: 48px; height: 48px; object-fit: contain; flex: none; line-height: 48px; text-align: center; border-radius: 12px; background: var(--wash) }
+article .icon { width: 60px; height: 60px; line-height: 60px }
+.identity { flex: 1; min-width: 0 }
+.identity h1, .identity h2 { margin: 0; font-size: 22px; line-height: 1.2; letter-spacing: normal; font-weight: 900 }
+.identity h1 { font-size: clamp(24px, 4vw, 30px) }
+.meta { color: var(--muted); font-size: 14px }
+.identity .meta { margin-top: 3px }
+.cards .description { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.card-info { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 12px }
+.card-info .meta { margin-left: auto }
+.category { color: var(--teal); background: color-mix(in srgb, var(--teal) 10%, transparent); padding: 2px 10px; font-size: 14px; border-radius: 10px }
+article > .installation { margin-top: 16px }
+.resources { flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px }
+.resources button { white-space: nowrap; gap: 7px; color: var(--muted); font-weight: 800 }
+.resources [aria-controls="commit"] { margin-left: auto }
+.resources button:hover, .resources [aria-expanded=true] { color: var(--text) }
+.resources button::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg) }
+.resources button[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg) }
+article .command { margin-bottom: 0 }
+article .command code { min-width: 0; user-select: all }
+.command button[data-copied] { color: var(--teal) }
+article h2 { margin: 32px 0 12px }
+.readme { margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); line-height: 1.65 }
+.readme :first-child { margin-top: 0 }
+.readme h3 { margin: 30px 0 8px; font-size: 22px; font-weight: 900 }
+.readme h4 { margin: 22px 0 6px; font-size: 18px; font-weight: 900 }
+.readme p { margin: 10px 0 }
+.readme :is(p, li, blockquote, th, td) { white-space: pre-line }
+.readme a { text-decoration: underline; text-underline-offset: 3px }
+.readme strong { font-weight: 900 }
+.readme ul, .readme ol { padding-left: 1.3em }
+.readme li { margin: 7px 0 }
+.readme img { max-width: 100%; height: auto; vertical-align: middle }
+.readme li::marker { color: var(--teal) }
+.readme code { border-radius: 5px; background: var(--wash); color: var(--teal); padding: 2px 5px; font-size: .9em }
+.readme pre { padding: 5px 16px; margin: 0; background: var(--surface); white-space: pre-wrap }
+.readme pre code { background: none; padding: 0; color: var(--text) }
+.readme blockquote { margin: 12px 0; padding-left: 16px; border-left: 3px solid var(--blue); color: var(--muted) }
+.table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--line); border-radius: 12px }
+.readme table { border-collapse: collapse; text-align: left; width: 100% }
+.readme th { background: var(--surface) }
+.readme th, .readme td { padding: 10px 14px; vertical-align: top; min-width: 9em }
+.readme td { border-top: 1px solid var(--line) }
+.preview { display: block; cursor: zoom-in }
+#screenshot { width: 100vw; height: 100dvh; max-height: none; padding: 0; border: 0; border-radius: 0; background: var(--water); color: var(--text) }
+.viewer-tools { display: flex; justify-content: flex-end; align-items: center; gap: 20px; height: 54px; padding: 0 14px; background: var(--surface) }
+.viewer-tools .close { position: static }
+.zoom { color: var(--blue); font-weight: 800 }
+.viewport { display: flex; height: calc(100% - 54px); overflow: auto }
+.viewport img { flex: none; margin: auto; cursor: zoom-out }
+.viewport.fit img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in }
+.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start }
+.shot { display: block; width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px }
+@media (max-width: 620px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 400px) { .gallery { grid-template-columns: 1fr } }
+@media (max-width: 570px) {
+  .publish span span { display: none }
+}
+@media (max-width: 480px) {
+  header { gap: 6px; padding: 20px 0 44px }
+  #themes { top: 68px }
+  header nav { gap: 10px }
+  .directory-title { gap: 6px }
+  .directory-title h1 { font-size: clamp(20px, 6.4vw, 29px) }
+  .directory-title > a:first-child { font-size: 15px }
+  header img { width: 85px; height: auto }
+  .publish { font-size: 14px; padding: 7px 9px; gap: 5px }
+  .panel, article .panel { padding: 14px }
+  article .icon { width: 48px; height: 48px; line-height: 48px }
+  .card-info .meta, .resources [aria-controls="commit"] { margin-left: 0 }
+  .resources { column-gap: 14px }
+  select { padding: 8px }
+}
+.filters select { min-width: 120px; max-width: 30% }
+.filters + p { margin: 18px 0 10px }
+.panel p { margin: 12px 0 0 }
+.icon svg { width: 30px; height: 30px; vertical-align: middle; color: var(--teal) }
+@media (max-width: 650px) {
+  .filters input { flex-basis: 100% }
+  .filters select { flex: 1 1 0; max-width: none }
+}
+/* Match the homepage download policy. Phones and tablets get a preview. */
+.install, .installation { display: none }
+@media (width > 740px) and (not (pointer: coarse)) {
+  .installation { display: block }
+  .install, button.installation { display: inline-flex }
+}
+.docs-link { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; margin-right: 8px; color: var(--teal) }
+@media (max-width: 430px) { .docs-link { font-size: 15px; margin-right: 2px; gap: 4px } }

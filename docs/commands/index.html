@@ -1,0 +1,1159 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Command palette reference · Quack Docs</title>
+  <meta name="description" content="Find commands by name, shortcut or open file.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/docs/commands/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/docs/commands/">
+  <meta property="og:title" content="Command palette reference · Quack Docs">
+  <meta property="og:description" content="Find commands by name, shortcut or open file.">
+  <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Command palette reference · Quack Docs">
+  <meta name="twitter:description" content="Find commands by name, shortcut or open file.">
+  <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta name="twitter:image:alt" content="Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Find commands by name, shortcut or open file.","headline":"Command palette reference","image":"https://quackeditor.com/assets/share.jpg","url":"https://quackeditor.com/docs/commands/"}</script>
+
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/directory.css?v=fce934d1f850c42b">
+  <script src="/docs/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/docs/docs.css?v=45537a2b3179bb3a">
+  <script src="/docs/docs.js?v=a40b7c386d6f31e1" defer></script>
+  
+  <script src="/docs/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="/extensions/" aria-label="Quack Extensions">
+          <svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path id="extensions-icon" transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <span>Extensions</span>
+        </a>
+        <a href="/themes/" aria-label="Quack Themes">
+          <svg viewBox="-10 -10 20 20" aria-hidden="true">
+            <path stroke="var(--purple)" stroke-width="1.6" d="M0 7.25A7.25 7.25 0 1 1 7.25 0a3.5 3.5 0 0 1-3.5 3.5H2.5A1.5 1.5 0 0 0 1 5v1.125A1.125 1.125 0 0 1-.125 7.25Z"/>
+            <g stroke="none">
+              <circle cx="-3.86" cy="1.04" r="1.1" fill="var(--pink)"/>
+              <circle cx="-2.97" cy="-2.68" r="1.1" fill="var(--spark)"/>
+              <circle cx=".63" cy="-3.95" r="1.1" fill="var(--teal)"/>
+              <circle cx="3.65" cy="-1.63" r="1.1" fill="var(--blue)"/>
+            </g>
+          </svg>
+          <span>Themes</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/">Quack</a><span>/</span><a href="/docs/">Docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search features, shortcuts and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/" aria-current="page">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/" aria-current="page">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#what-commands-do">What commands do</a><a href="#built-in-commands-by-name">Built-in commands by name</a><a href="#a-to-d" class="sub">A to D</a><a href="#e-to-h" class="sub">E to H</a><a href="#i-to-m" class="sub">I to M</a><a href="#n-to-r" class="sub">N to R</a><a href="#s-to-t" class="sub">S to T</a><a href="#u-to-z" class="sub">U to Z</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/commands.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#what-commands-do">What commands do</a><a href="#built-in-commands-by-name">Built-in commands by name</a><a href="#a-to-d" class="sub">A to D</a><a href="#e-to-h" class="sub">E to H</a><a href="#i-to-m" class="sub">I to M</a><a href="#n-to-r" class="sub">N to R</a><a href="#s-to-t" class="sub">S to T</a><a href="#u-to-z" class="sub">U to Z</a>
+    </details>
+    
+    <h1 id="command-palette-reference">Command palette reference</h1>
+<p>Find commands by name, shortcut or open file.</p>
+<p>Press <code>Ctrl+Shift+P</code> and type part of a file path to switch to any open tab, including drafts and tabs past the ninth. You can also search for these commands by name.</p>
+<p><a href="/docs/commands/#built-in-commands-by-name">Jump to the alphabetical command list</a>.</p>
+<h2 id="what-commands-do">What commands do</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Search Jump History</td>
+<td>Finds a previous location by path or position.</td>
+</tr>
+<tr>
+<td>Switch Between Source and Test</td>
+<td>Looks in the same folder for pairs such as <code>edit.go</code> and <code>edit_test.go</code>, <code>app.ts</code> and <code>app.spec.ts</code>, or <code>main.py</code> and <code>test_main.py</code>.</td>
+</tr>
+<tr>
+<td>Convert Indentation to Tabs / Spaces</td>
+<td>Changes leading indentation on the current or selected lines using the current tab width.</td>
+</tr>
+<tr>
+<td>Change File Encoding</td>
+<td>Chooses UTF-8 with or without a byte order mark (BOM), then writes it on the next save. Some programs only read files that start with a BOM, such as games that load <code>.yml</code> translations. You can also click the encoding in the status bar. Existing files keep the encoding they have.</td>
+</tr>
+<tr>
+<td>Change Language</td>
+<td>Picks a <a href="/docs/languages/">syntax highlighter</a> for the current file or restores automatic detection.</td>
+</tr>
+<tr>
+<td>Filter Lines Containing / Excluding</td>
+<td>Enter a query to preview up to 3,000 matching or nonmatching lines. Enter jumps to a line. Esc closes the preview. Neither changes the text.</td>
+</tr>
+<tr>
+<td>Copy Selection to New File / Move Selection to New File</td>
+<td>Select one range and enter a new name in the same folder. Quack creates the file before changing the source. Undo in the source restores moved text and keeps the new file and its edits intact. Works locally, and over SSH on filesystems supporting hard links.</td>
+</tr>
+<tr>
+<td>Show Unsaved Tabs</td>
+<td>Filters the tab list to drafts and conflicts. Type a path to narrow the results.</td>
+</tr>
+<tr>
+<td>Open Git Changed File</td>
+<td>Searches the latest local Git status by file path, including individual files in new folders.</td>
+</tr>
+<tr>
+<td>Toggle Git Changes in Tree</td>
+<td>Shows only changed files and their parent folders. Toggle again to restore the full tree.</td>
+</tr>
+<tr>
+<td>Toggle Current Line Blame</td>
+<td>Shows who last changed the line at the primary caret.</td>
+</tr>
+<tr>
+<td>Toggle File Blame</td>
+<td>Adds an author and age column to the editor gutter.</td>
+</tr>
+<tr>
+<td>Copy Original Git Lines</td>
+<td>Copies removed lines from the open inline diff or the change at the cursor. The diff uses LF line endings.</td>
+</tr>
+<tr>
+<td>Trim Trailing Whitespace</td>
+<td>Removes spaces and tabs from the ends of the selected lines or the current line.</td>
+</tr>
+<tr>
+<td>Select Inside Brackets</td>
+<td>Selects the contents of a bracket pair at the cursor or the nearest enclosing pair. Uses the same textual matching as bracket jumps.</td>
+</tr>
+<tr>
+<td>Open Copied Location</td>
+<td>Opens a project location from the clipboard, such as <code>cmd/quack/hex.go:127:5</code> or <code>image.png:0x40</code>. Alt+Left takes you back.</td>
+</tr>
+<tr>
+<td>Swap Selection Ends</td>
+<td>Moves each cursor to the other end of its selection.</td>
+</tr>
+<tr>
+<td>Insert Line Above / Below</td>
+<td>Adds an indented blank line without splitting the current line.</td>
+</tr>
+<tr>
+<td>Add Cursor Above / Below</td>
+<td>Adds one cursor at the same display column where possible.</td>
+</tr>
+<tr>
+<td>Paste One Line per Cursor</td>
+<td>Distributes clipboard lines in cursor creation order, like Copy. Counts must match and selections must be separate. Ctrl+V still pastes the full clipboard at each cursor.</td>
+</tr>
+<tr>
+<td>Next / Previous Matching File</td>
+<td>Skips to the first match in another file in the project results.</td>
+</tr>
+<tr>
+<td>Copy Matching Paths</td>
+<td>Copies each path once, in result order. A notice indicates an ongoing or limited search.</td>
+</tr>
+<tr>
+<td>Toggle Current Git Change</td>
+<td>Opens or closes the inline diff at the cursor.</td>
+</tr>
+<tr>
+<td>Next / Previous Changed File in Git</td>
+<td>Previews available changes in tree order and reveals the file, even inside a collapsed folder.</td>
+</tr>
+<tr>
+<td>New File / New Folder</td>
+<td>Creates a single entry in the selected folder, the active file’s folder or the project root. Existing entries are protected.</td>
+</tr>
+<tr>
+<td>Open Containing Folder</td>
+<td>Opens the active file’s folder in the desktop file manager.</td>
+</tr>
+<tr>
+<td>Copy Absolute Path</td>
+<td>Copies the full path of a text or binary file.</td>
+</tr>
+<tr>
+<td>Close Other Saved Tabs</td>
+<td>Keeps the active tab, pinned tabs, drafts, conflicts and files still saving.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="built-in-commands-by-name">Built-in commands by name</h2>
+<p>Use <code>Ctrl+Shift+P</code> to run any available command. The keys below are the defaults for Regular mode. A dash means you can use the palette or <a href="/docs/bindings/">assign your own shortcut</a>. Extensions can add more commands.</p>
+<h3 id="a-to-d">A to D</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Accept Completion and Request Next</td>
+<td><code>Ctrl+Enter</code></td>
+</tr>
+<tr>
+<td>Accept Next Word of Completion</td>
+<td><code>Ctrl+\</code></td>
+</tr>
+<tr>
+<td>Add Cursor Above</td>
+<td><code>Ctrl+Alt+Up</code></td>
+</tr>
+<tr>
+<td>Add Cursor Below</td>
+<td><code>Ctrl+Alt+Down</code></td>
+</tr>
+<tr>
+<td>Add Folder to Workspace...</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Add SSH Folder to Workspace...</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Change File Encoding</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Change Language</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Close Comparison</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Close Other Saved Tabs</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Close Tab</td>
+<td><code>Ctrl+W</code></td>
+</tr>
+<tr>
+<td>Close Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Compare with File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Compare with Last Save</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Compare with Tab</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Complete Nearby Word</td>
+<td><code>Ctrl+Space</code></td>
+</tr>
+<tr>
+<td>Convert Indentation to Spaces</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Convert Indentation to Tabs</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Convert to Lowercase</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Convert to Uppercase</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Copy Absolute Path</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Copy File Location</td>
+<td><code>Ctrl+Shift+C</code></td>
+</tr>
+<tr>
+<td>Copy Matching Paths</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Copy Original Git Lines</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Copy Selection to New File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Copy Terminal Selection</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Copy</td>
+<td><code>Ctrl+C</code></td>
+</tr>
+<tr>
+<td>Cut</td>
+<td><code>Ctrl+X</code></td>
+</tr>
+<tr>
+<td>Delete Line</td>
+<td><code>Ctrl+Shift+K</code></td>
+</tr>
+<tr>
+<td>Duplicate Line Down</td>
+<td><code>Alt+Shift+Down</code></td>
+</tr>
+<tr>
+<td>Duplicate Line Up</td>
+<td><code>Alt+Shift+Up</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="e-to-h">E to H</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Expand Selection</td>
+<td><code>Alt+Shift+Right</code></td>
+</tr>
+<tr>
+<td>Filter Lines Containing</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Filter Lines Excluding</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Filter Project Search Files</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Find Hex Bytes</td>
+<td><code>Ctrl+Alt+F</code></td>
+</tr>
+<tr>
+<td>Find in File</td>
+<td><code>Ctrl+F</code></td>
+</tr>
+<tr>
+<td>Find in Project</td>
+<td><code>Ctrl+Shift+F</code></td>
+</tr>
+<tr>
+<td>Find Next</td>
+<td><code>F3</code></td>
+</tr>
+<tr>
+<td>Find Previous</td>
+<td><code>Shift+F3</code></td>
+</tr>
+<tr>
+<td>Focus Next Editor Group</td>
+<td><code>Ctrl+Alt+PageDown</code></td>
+</tr>
+<tr>
+<td>Focus Previous Editor Group</td>
+<td><code>Ctrl+Alt+PageUp</code></td>
+</tr>
+<tr>
+<td>Fold 1</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold 2</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold 3</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold 4</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold 5</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold 6</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold All</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold by Level</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Fold</td>
+<td><code>Ctrl+Shift+[</code></td>
+</tr>
+<tr>
+<td>Go Back</td>
+<td><code>Alt+Left</code></td>
+</tr>
+<tr>
+<td>Go Forward</td>
+<td><code>Alt+Right</code></td>
+</tr>
+<tr>
+<td>Go to Line, Column or Percentage</td>
+<td><code>Ctrl+G</code></td>
+</tr>
+<tr>
+<td>Go to Symbol</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Grow Editor Group</td>
+<td><code>Ctrl+Alt+]</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="i-to-m">I to M</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Insert Line Above</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Insert Line Below</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Insert Snippet</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Join All Editor Groups</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Join Lines</td>
+<td><code>Ctrl+J</code></td>
+</tr>
+<tr>
+<td>Jump to Last Edit</td>
+<td><code>Ctrl+Shift+Backspace</code></td>
+</tr>
+<tr>
+<td>Jump to Matching Bracket</td>
+<td><code>Ctrl+Shift+\</code></td>
+</tr>
+<tr>
+<td>Keep Preview Open</td>
+<td><code>Ctrl+Shift+Enter</code></td>
+</tr>
+<tr>
+<td>Keyboard Mode</td>
+<td><code>Ctrl+Shift+M</code></td>
+</tr>
+<tr>
+<td>Move Line Down</td>
+<td><code>Alt+Down</code></td>
+</tr>
+<tr>
+<td>Move Line Up</td>
+<td><code>Alt+Up</code></td>
+</tr>
+<tr>
+<td>Move Selection to New File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Move Tab to Next Editor Group</td>
+<td><code>Ctrl+Alt+Shift+PageDown</code></td>
+</tr>
+<tr>
+<td>Move Tab to Previous Editor Group</td>
+<td><code>Ctrl+Alt+Shift+PageUp</code></td>
+</tr>
+<tr>
+<td>Move to Next Subword</td>
+<td><code>Ctrl+Alt+Right</code></td>
+</tr>
+<tr>
+<td>Move to Previous Subword</td>
+<td><code>Ctrl+Alt+Left</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="n-to-r">N to R</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>New File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>New Folder</td>
+<td>—</td>
+</tr>
+<tr>
+<td>New Local Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>New Tab</td>
+<td><code>Ctrl+N</code></td>
+</tr>
+<tr>
+<td>New Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>New Window</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Next Changed File in Git</td>
+<td><code>F8</code></td>
+</tr>
+<tr>
+<td>Next Git Change</td>
+<td><code>F7</code></td>
+</tr>
+<tr>
+<td>Next Matching File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Next Project Result</td>
+<td><code>F4</code></td>
+</tr>
+<tr>
+<td>Next Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Open Containing Folder</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Open Copied Location</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Open Folder in New Window</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Open Git Changed File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Open Settings</td>
+<td><code>Ctrl+,</code></td>
+</tr>
+<tr>
+<td>Open Workspace...</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Paste and Indent</td>
+<td><code>Ctrl+V</code></td>
+</tr>
+<tr>
+<td>Paste into Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Paste One Line per Cursor</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Paste Without Reindenting</td>
+<td><code>Ctrl+Shift+V</code></td>
+</tr>
+<tr>
+<td>Pin or Unpin Tab</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Previous Changed File in Git</td>
+<td><code>Shift+F8</code></td>
+</tr>
+<tr>
+<td>Previous Git Change</td>
+<td><code>Shift+F7</code></td>
+</tr>
+<tr>
+<td>Previous Matching File</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Previous Project Result</td>
+<td><code>Shift+F4</code></td>
+</tr>
+<tr>
+<td>Previous Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Quick Open</td>
+<td><code>Ctrl+P</code></td>
+</tr>
+<tr>
+<td>Recent Commands</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Recover Deleted File...</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Redo</td>
+<td><code>Ctrl+Shift+Z</code></td>
+</tr>
+<tr>
+<td>Refresh Comparison</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Reload Project Settings</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Remove Last Cursor</td>
+<td><code>Ctrl+U</code></td>
+</tr>
+<tr>
+<td>Reopen Closed Tab</td>
+<td><code>Ctrl+Shift+T</code></td>
+</tr>
+<tr>
+<td>Reopen Window</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Replace All in Selection</td>
+<td><code>Ctrl+Alt+R</code></td>
+</tr>
+<tr>
+<td>Replace in File</td>
+<td><code>Ctrl+H</code></td>
+</tr>
+<tr>
+<td>Replace in Project</td>
+<td><code>Ctrl+Shift+H</code></td>
+</tr>
+<tr>
+<td>Replay Macro</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Request Inline Hint</td>
+<td><code>Ctrl+Alt+Space</code></td>
+</tr>
+<tr>
+<td>Restart Quack</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Restore from Last Commit</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Restore from Staged</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Reveal Active File in Tree</td>
+<td><code>Ctrl+Shift+E</code></td>
+</tr>
+<tr>
+<td>Run Last Task</td>
+<td><code>Ctrl+F5</code></td>
+</tr>
+<tr>
+<td>Run Saved Macro</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Run Task</td>
+<td><code>Ctrl+Shift+B</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="s-to-t">S to T</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Save All</td>
+<td><code>Ctrl+Shift+S</code></td>
+</tr>
+<tr>
+<td>Save File</td>
+<td><code>Ctrl+S</code></td>
+</tr>
+<tr>
+<td>Save Macro</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Save Workspace As...</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Search Jump History</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Select All Occurrences</td>
+<td><code>Ctrl+Alt+D</code></td>
+</tr>
+<tr>
+<td>Select All</td>
+<td><code>Ctrl+A</code></td>
+</tr>
+<tr>
+<td>Select Inside Brackets</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Select Line</td>
+<td><code>Ctrl+L</code></td>
+</tr>
+<tr>
+<td>Select Next Occurrence</td>
+<td><code>Ctrl+D</code></td>
+</tr>
+<tr>
+<td>Select to Next Subword</td>
+<td><code>Ctrl+Alt+Shift+Right</code></td>
+</tr>
+<tr>
+<td>Select to Previous Subword</td>
+<td><code>Ctrl+Alt+Shift+Left</code></td>
+</tr>
+<tr>
+<td>Set Up Remote Tools...</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Show Effective File Settings</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Show Output Panel</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Show Problems Panel</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Show Unsaved Tabs</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Shrink Editor Group</td>
+<td><code>Ctrl+Alt+[</code></td>
+</tr>
+<tr>
+<td>Shrink Selection</td>
+<td><code>Alt+Shift+Left</code></td>
+</tr>
+<tr>
+<td>Skip Occurrence</td>
+<td><code>Ctrl+Shift+D</code></td>
+</tr>
+<tr>
+<td>Sort Lines Ascending</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Sort Lines Descending</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Split Editor Down</td>
+<td><code>Ctrl+Alt+-</code></td>
+</tr>
+<tr>
+<td>Split Editor Right</td>
+<td><code>Ctrl+Alt+\</code></td>
+</tr>
+<tr>
+<td>Split Selection into Cursors</td>
+<td><code>Ctrl+Shift+L</code></td>
+</tr>
+<tr>
+<td>Split Terminal</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Start Recording Macro</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Stop Recording Macro</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Stop Task</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Swap Selection Ends</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Switch Between Source and Test</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Switch Project</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Switch to Last Used Tab</td>
+<td><code>Alt+Q</code></td>
+</tr>
+<tr>
+<td>Toggle Current Git Change</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Current Line Blame</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle File Blame</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Full Screen</td>
+<td><code>F11</code></td>
+</tr>
+<tr>
+<td>Toggle Git Changes in Tree</td>
+<td><code>Ctrl+Shift+G</code></td>
+</tr>
+<tr>
+<td>Toggle Line Comment</td>
+<td><code>Ctrl+/</code></td>
+</tr>
+<tr>
+<td>Toggle Match Case</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Maximized Editor Group</td>
+<td><code>Ctrl+Alt+M</code></td>
+</tr>
+<tr>
+<td>Toggle Output Panel</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Problems Panel</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Regular Expressions in Project Search</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Terminal</td>
+<td><code>Ctrl+Backtick</code></td>
+</tr>
+<tr>
+<td>Toggle Whole Word</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Toggle Word Wrap</td>
+<td><code>Alt+Z</code></td>
+</tr>
+<tr>
+<td>Toggle Zen Mode</td>
+<td><code>Shift+F11</code></td>
+</tr>
+<tr>
+<td>Trim Trailing Whitespace</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h3 id="u-to-z">U to Z</h3>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Undo Cursor Movement</td>
+<td><code>Ctrl+Shift+U</code></td>
+</tr>
+<tr>
+<td>Undo</td>
+<td><code>Ctrl+Z</code></td>
+</tr>
+<tr>
+<td>Unfold All</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Unfold</td>
+<td><code>Ctrl+Shift+]</code></td>
+</tr>
+<tr>
+<td>Use Default Word Wrap</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Workspace Git Graph</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+
+    
+    <div class="adjacent">
+      <a href="/docs/shortcuts/"><small>← Previous</small>Keyboard shortcuts</a>
+      <a href="/docs/settings/" rel="next"><small>Next →</small>Settings</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/">← Quack</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/commands.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

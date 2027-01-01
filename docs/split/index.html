@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit side by side · Quack Docs</title>
+  <meta name="description" content="See two parts of one file or keep a second file in view.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/docs/split/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/docs/split/">
+  <meta property="og:title" content="Edit side by side · Quack Docs">
+  <meta property="og:description" content="See two parts of one file or keep a second file in view.">
+  <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Edit side by side · Quack Docs">
+  <meta name="twitter:description" content="See two parts of one file or keep a second file in view.">
+  <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta name="twitter:image:alt" content="Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"See two parts of one file or keep a second file in view.","headline":"Edit side by side","image":"https://quackeditor.com/assets/share.jpg","url":"https://quackeditor.com/docs/split/"}</script>
+
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/directory.css?v=fce934d1f850c42b">
+  <script src="/docs/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/docs/docs.css?v=45537a2b3179bb3a">
+  <script src="/docs/docs.js?v=a40b7c386d6f31e1" defer></script>
+  
+  <script src="/docs/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="/extensions/" aria-label="Quack Extensions">
+          <svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path id="extensions-icon" transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <span>Extensions</span>
+        </a>
+        <a href="/themes/" aria-label="Quack Themes">
+          <svg viewBox="-10 -10 20 20" aria-hidden="true">
+            <path stroke="var(--purple)" stroke-width="1.6" d="M0 7.25A7.25 7.25 0 1 1 7.25 0a3.5 3.5 0 0 1-3.5 3.5H2.5A1.5 1.5 0 0 0 1 5v1.125A1.125 1.125 0 0 1-.125 7.25Z"/>
+            <g stroke="none">
+              <circle cx="-3.86" cy="1.04" r="1.1" fill="var(--pink)"/>
+              <circle cx="-2.97" cy="-2.68" r="1.1" fill="var(--spark)"/>
+              <circle cx=".63" cy="-3.95" r="1.1" fill="var(--teal)"/>
+              <circle cx="3.65" cy="-1.63" r="1.1" fill="var(--blue)"/>
+            </g>
+          </svg>
+          <span>Themes</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/">Quack</a><span>/</span><a href="/docs/">Docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search features, shortcuts and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/" aria-current="page">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/" aria-current="page">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#open-files-in-a-group">Open files in a group</a><a href="#move-and-resize-panes">Move and resize panes</a><a href="#keyboard-shortcuts">Keyboard shortcuts</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/split.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#open-files-in-a-group">Open files in a group</a><a href="#move-and-resize-panes">Move and resize panes</a><a href="#keyboard-shortcuts">Keyboard shortcuts</a>
+    </details>
+    
+    <h1 id="edit-side-by-side">Edit side by side</h1>
+<p>See two parts of one file or keep a second file in view.</p>
+<ol>
+<li>Open a file. Press <code>Ctrl+Alt+\</code> to split right or <code>Ctrl+Alt+-</code> to split down.</li>
+<li>Click the new pane. Scroll to another function, or use <code>Ctrl+P</code> to open a different file there.</li>
+<li>Drag the divider to give the longer lines more room.</li>
+</ol>
+<p><img src="/docs/images/split.png" alt="Two views of main.go with independent cursor positions"></p>
+<h2 id="open-files-in-a-group">Open files in a group</h2>
+<p>Right-click a file tab and choose <strong>Split Editor Right</strong> or <strong>Split Editor Down</strong>. The top row shows the project and active file. Each group gets a full-width tab bar below the window controls.</p>
+<p>Both groups show the same file. Each view has its own selections, scroll position and minimap. Click or drag either minimap to scroll that view. Edits, undo and saves apply to the shared document. Closing one view leaves the other open.</p>
+<p>Click in a group to focus it, then open a file from the tree or Quick Open. If the file is already open, Quack takes you to its group. Each group has its own preview tab. Use <strong>+</strong> to create a new tab in that group. Scroll over a pane to read it without moving keyboard focus.</p>
+<p>Press <code>Ctrl+Shift+T</code> or choose <strong>Reopen Closed Tab</strong> on a group's tab bar to restore its most recently closed tab. If another group still has the file open, the restored view shares its draft and keeps its own caret and scroll position. If you just closed the last tab in a group, reopening it also brings back the split.</p>
+<h2 id="move-and-resize-panes">Move and resize panes</h2>
+<p>Drag a tab to another group's tab bar to place it between tabs, or drop it in the middle of the editor to move it there. Drop it near an edge to split in that direction. If it's the only tab in its group, dropping it at its own edge gives you a second view. Press Esc to cancel a drag.</p>
+<p>Drag a divider to resize a group. Where dividers meet, drag the intersection to resize both directions at once. Double-click a divider to split the space equally or double-click the intersection to reset both directions.</p>
+<p>Click the four corners at the right of a tab bar to maximize that group and click again to restore the layout. When the window gets too small, Quack temporarily shows just the focused group. Git reviews, extension pages and Zen mode use the full editor area.</p>
+<h2 id="keyboard-shortcuts">Keyboard shortcuts</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Default shortcut</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Split right or down</td>
+<td><code>Ctrl+Alt+\</code> or <code>Ctrl+Alt+-</code></td>
+</tr>
+<tr>
+<td>Focus the previous or next group</td>
+<td><code>Ctrl+Alt+PageUp</code> or <code>Ctrl+Alt+PageDown</code></td>
+</tr>
+<tr>
+<td>Move the tab to the previous or next group</td>
+<td>Add <code>Shift</code> to either focus shortcut</td>
+</tr>
+<tr>
+<td>Shrink or grow the focused group</td>
+<td><code>Ctrl+Alt+[</code> or <code>Ctrl+Alt+]</code></td>
+</tr>
+<tr>
+<td>Maximize or restore</td>
+<td><code>Ctrl+Alt+M</code></td>
+</tr>
+<tr>
+<td>Switch tabs within a group</td>
+<td><code>Ctrl+Tab</code>, <code>Ctrl+Shift+Tab</code> or <code>Ctrl+1</code> through <code>Ctrl+9</code></td>
+</tr>
+</tbody>
+</table>
+<p>Quack remembers the layout when you reopen the project. Click the inward chevrons beside the panel buttons on the top row to bring everything back to a single tab bar. <strong>Join All Editor Groups</strong> also appears in the tab menu and command palette. Each file keeps one tab, with the focused view preserved.</p>
+
+    
+    <div class="adjacent">
+      <a href="/docs/tabs/"><small>← Previous</small>Tabs and previews</a>
+      <a href="/docs/workspaces/" rel="next"><small>Next →</small>Workspaces</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/">← Quack</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/split.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

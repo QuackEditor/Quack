@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recover a previous version · Quack Docs</title>
+  <meta name="description" content="Compare saved versions or bring back a deleted file.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/docs/timeline/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/docs/timeline/">
+  <meta property="og:title" content="Recover a previous version · Quack Docs">
+  <meta property="og:description" content="Compare saved versions or bring back a deleted file.">
+  <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Recover a previous version · Quack Docs">
+  <meta name="twitter:description" content="Compare saved versions or bring back a deleted file.">
+  <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta name="twitter:image:alt" content="Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Compare saved versions or bring back a deleted file.","headline":"Recover a previous version","image":"https://quackeditor.com/assets/share.jpg","url":"https://quackeditor.com/docs/timeline/"}</script>
+
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/directory.css?v=fce934d1f850c42b">
+  <script src="/docs/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/docs/docs.css?v=45537a2b3179bb3a">
+  <script src="/docs/docs.js?v=a40b7c386d6f31e1" defer></script>
+  
+  <script src="/docs/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="/extensions/" aria-label="Quack Extensions">
+          <svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path id="extensions-icon" transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <span>Extensions</span>
+        </a>
+        <a href="/themes/" aria-label="Quack Themes">
+          <svg viewBox="-10 -10 20 20" aria-hidden="true">
+            <path stroke="var(--purple)" stroke-width="1.6" d="M0 7.25A7.25 7.25 0 1 1 7.25 0a3.5 3.5 0 0 1-3.5 3.5H2.5A1.5 1.5 0 0 0 1 5v1.125A1.125 1.125 0 0 1-.125 7.25Z"/>
+            <g stroke="none">
+              <circle cx="-3.86" cy="1.04" r="1.1" fill="var(--pink)"/>
+              <circle cx="-2.97" cy="-2.68" r="1.1" fill="var(--spark)"/>
+              <circle cx=".63" cy="-3.95" r="1.1" fill="var(--teal)"/>
+              <circle cx="3.65" cy="-1.63" r="1.1" fill="var(--blue)"/>
+            </g>
+          </svg>
+          <span>Themes</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/">Quack</a><span>/</span><a href="/docs/">Docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search features, shortcuts and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/" aria-current="page">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/" aria-current="page">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#open-timeline">Open Timeline</a><a href="#recover-a-deletion">Recover a deletion</a><a href="#choose-what-to-keep">Choose what to keep</a><a href="#compare-versions">Compare versions</a><a href="#restore-all-or-part-of-a-file">Restore all or part of a file</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/timeline.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#open-timeline">Open Timeline</a><a href="#recover-a-deletion">Recover a deletion</a><a href="#choose-what-to-keep">Choose what to keep</a><a href="#compare-versions">Compare versions</a><a href="#restore-all-or-part-of-a-file">Restore all or part of a file</a>
+    </details>
+    
+    <h1 id="recover-a-previous-version">Recover a previous version</h1>
+<p>Compare saved versions or bring back a deleted file.</p>
+<h2 id="open-timeline">Open Timeline</h2>
+<p>Right-click a file in the tree and choose <strong>Timeline</strong>. The sidebar lists local saves and Git commits for that file, newest first. The filter button lets you hide either source or open <strong>Timeline settings</strong>. Git follows renames on the current branch. Local snapshots belong to the project and file path.</p>
+<p>When the newest local save matches the file on disk, it appears as <strong>Current</strong>. Click it to open the editable file with any unsaved changes intact.</p>
+<p>Click an earlier version or use <strong>↑</strong> and <strong>↓</strong> to preview a change. The green and red counts before the time show lines added and removed. A save compares with the previous local snapshot. A commit compares with its Git parent, even if you staged only part of a save.</p>
+<p>Both sides are read-only. Press <strong>Enter</strong> to move focus into the preview.</p>
+<p>Consecutive saves with identical contents share one snapshot. Quack captures <strong>Original version</strong> before the first eligible overwrite. Quack compares it with the most recent preceding Git version of the file, even when commits are hidden.</p>
+<p>If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the comparison starts from an empty file. Right-click a version and choose <strong>Compare with Current</strong> to see it alongside your editable draft, including unsaved edits.</p>
+<h2 id="recover-a-deletion">Recover a deletion</h2>
+<p><strong>Recover a deleted file.</strong> Open the command palette and run <strong>Recover Deleted File...</strong>, or right-click empty space in the file tree. Right-click a folder to limit the list to that folder. Search by path, select a file and choose a dated version to restore.</p>
+<p>Quack creates missing folders and opens the recovered file. It leaves existing files untouched.</p>
+<p>Recovery uses local Timeline snapshots. For snapshots from earlier Quack versions, choose <strong>Find older history by path...</strong> and enter the original project-relative path. A file deleted outside Quack can be recovered if Quack recorded its path and contents before deletion.</p>
+<p>When moving a file or folder to Trash, Quack also snapshots eligible text files, including files you haven’t edited. This extra capture covers up to 1,000 files and 32 MiB per operation. It skips symbolic links, Git metadata and binary files.</p>
+<p>Use the system Trash to recover an entire folder or preserve file permissions. For SSH, enable Timeline for SSH to keep eligible snapshots locally. Reconnect before browsing or restoring deleted files. Capturing a snapshot when moving a remote file to Trash requires <a href="/docs/offline/">remote tools</a>.</p>
+<h2 id="choose-what-to-keep">Choose what to keep</h2>
+<p>In <strong>Settings → Git &amp; tools → Timeline</strong>, configure these limits.</p>
+<ul>
+<li>Keep up to 100 local versions per file by default. Git commits are independent. Set a global limit in MiB to remove the oldest snapshots across projects when needed. Zero leaves this limit off.</li>
+<li>Save snapshots for text files up to 1 MiB by default. Set the limit anywhere from 1 to 32 MiB.</li>
+<li>Edit the comma-separated exclusion patterns to skip sensitive files. Defaults include <code>.env</code>, <code>.env.*</code>, <code>*.key</code> and <code>*.pem</code>. Other Git-ignored files are eligible.</li>
+<li>SSH history starts off. Enabling it keeps copies of remote files on this machine.</li>
+</ul>
+<p>Quack compresses snapshots in the background under its private state directory. A crash can interrupt a pending snapshot. An error writing history leaves the saved file intact.</p>
+<h2 id="compare-versions">Compare versions</h2>
+<p>Pick <strong>Unified</strong>, <strong>Split</strong> or <strong>Gutter</strong> in the bar above the text. You can select text, <strong>Find</strong> and <strong>Copy</strong> in either version. The panes scroll together and differences update as you type. Use <strong>F7</strong> and <strong>Shift+F7</strong> to move between changes. Press <strong>Esc</strong> to return to the file tree.</p>
+<p><strong>Split</strong> shows one version in each pane. <strong>Unified</strong> stacks them in one column. Removed lines are marked <strong>−</strong> and sit above their replacements, marked <strong>+</strong>. The gutter shows the old line number, then the new one. Editing, selecting, staging and restoring work the same way.</p>
+<p>Until you choose, Quack uses <strong>Split</strong> when each pane fits about 48 characters and <strong>Unified</strong> otherwise.</p>
+<p>To compare two Git commits, right-click one revision and choose <strong>Select for Comparison</strong>, then right-click another and choose <strong>Compare with Selected</strong>. Both versions are read-only. Quack shows both paths if the file moved.</p>
+<p>Quack remembers your choice across Git comparisons and restarts. Picking the view the window would use anyway makes it automatic again. The normal editor keeps its usual change markers. In file history's <strong>Gutter</strong> view, click a marker to see the corresponding lines from your draft.</p>
+<p>The minimap on the right marks changes across the file. In <strong>Gutter</strong> it includes expanded changes. In <strong>Split</strong> it shows both versions in aligned columns when each pane has room for 80 characters. Otherwise, colored markers appear beside the scrollbar.</p>
+<p>Click or drag the minimap to scroll without moving the caret or losing focus in the history list.</p>
+<h2 id="restore-all-or-part-of-a-file">Restore all or part of a file</h2>
+<ul>
+<li><strong>Restore This Change</strong> replaces one block in the draft while comparing with current edits. Click it in the expanded change or right-click a gutter marker. Undo works immediately. Save when ready.</li>
+<li><strong>Restore and Save</strong> is in the right-click menu for saves and commits. Confirm <strong>Restore and Save</strong> to replace the entire file at its current path and save immediately. <strong>Undo</strong> brings back your previous draft. Save again to put that draft on disk.</li>
+</ul>
+<p>Neither action stages changes. Comparisons support text files up to 32 MiB per side and 500,000 line breaks combined. A deletion has no file to restore.</p>
+
+    
+    <div class="adjacent">
+      <a href="/docs/workspaces/"><small>← Previous</small>Workspaces</a>
+      <a href="/docs/binary/" rel="next"><small>Next →</small>Binary files</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/">← Quack</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/timeline.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browse Git history · Quack Docs</title>
+  <meta name="description" content="Find the commit that changed a line or introduced a file.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/docs/history/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/docs/history/">
+  <meta property="og:title" content="Browse Git history · Quack Docs">
+  <meta property="og:description" content="Find the commit that changed a line or introduced a file.">
+  <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Browse Git history · Quack Docs">
+  <meta name="twitter:description" content="Find the commit that changed a line or introduced a file.">
+  <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta name="twitter:image:alt" content="Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Find the commit that changed a line or introduced a file.","headline":"Browse Git history","image":"https://quackeditor.com/assets/share.jpg","url":"https://quackeditor.com/docs/history/"}</script>
+
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/directory.css?v=fce934d1f850c42b">
+  <script src="/docs/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/docs/docs.css?v=45537a2b3179bb3a">
+  <script src="/docs/docs.js?v=a40b7c386d6f31e1" defer></script>
+  
+  <script src="/docs/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="/extensions/" aria-label="Quack Extensions">
+          <svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path id="extensions-icon" transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <span>Extensions</span>
+        </a>
+        <a href="/themes/" aria-label="Quack Themes">
+          <svg viewBox="-10 -10 20 20" aria-hidden="true">
+            <path stroke="var(--purple)" stroke-width="1.6" d="M0 7.25A7.25 7.25 0 1 1 7.25 0a3.5 3.5 0 0 1-3.5 3.5H2.5A1.5 1.5 0 0 0 1 5v1.125A1.125 1.125 0 0 1-.125 7.25Z"/>
+            <g stroke="none">
+              <circle cx="-3.86" cy="1.04" r="1.1" fill="var(--pink)"/>
+              <circle cx="-2.97" cy="-2.68" r="1.1" fill="var(--spark)"/>
+              <circle cx=".63" cy="-3.95" r="1.1" fill="var(--teal)"/>
+              <circle cx="3.65" cy="-1.63" r="1.1" fill="var(--blue)"/>
+            </g>
+          </svg>
+          <span>Themes</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/">Quack</a><span>/</span><a href="/docs/">Docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search features, shortcuts and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/" aria-current="page">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/" aria-current="page">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#open-the-graph">Open the graph</a><a href="#follow-a-branch">Follow a branch</a><a href="#read-a-whole-commit">Read a whole commit</a><a href="#use-the-branch-panel">Use the branch panel</a><a href="#search-history">Search history</a><a href="#right-click-in-the-graph">Right-click in the graph</a><a href="#compare-commits-or-branches">Compare commits or branches</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/history.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#open-the-graph">Open the graph</a><a href="#follow-a-branch">Follow a branch</a><a href="#read-a-whole-commit">Read a whole commit</a><a href="#use-the-branch-panel">Use the branch panel</a><a href="#search-history">Search history</a><a href="#right-click-in-the-graph">Right-click in the graph</a><a href="#compare-commits-or-branches">Compare commits or branches</a>
+    </details>
+    
+    <h1 id="browse-git-history">Browse Git history</h1>
+<p>Find the commit that changed a line or introduced a file.</p>
+<h2 id="open-the-graph">Open the graph</h2>
+<p>Click the branch name in the status bar to open the <strong>branch panel</strong> below the file tree. Click it again to close the panel. It shows a graph of local branches and remote branches already known to Git. The graph and search results show recent commits across branches first, keeping each parent below its children.</p>
+<p>The header counts each commit in the graph once, including rows that load as you scroll. The ring marks the current commit. Ages use short units such as <strong>2h</strong>, <strong>2d</strong> and <strong>3w</strong>. The current commit is also in bold.</p>
+<p>Hover over a commit to see the author and local date and time at the top. The subject appears below, followed by the branch labels and full commit ID. Hover over the author, subject or ID to reveal a button that copies the author as <code>Name &lt;email&gt;</code>, the subject or the full ID.</p>
+<p>Drag across any text, including the timestamp, to copy it on release. Double-click a word to copy it immediately and briefly highlight it. A checkmark confirms the copy, in place of the clock for the date. Long tooltips scroll as you drag past the top or bottom. Press <strong>Esc</strong> to dismiss the tooltip.</p>
+<h2 id="follow-a-branch">Follow a branch</h2>
+<p>The commit text sits right beside the graph. As you scroll, it moves to make room for the widest row in view, and all rows stay aligned.</p>
+<p>When a path in view runs past the graph's edge, a minimap of all lanes appears below the list. Each bar is a lane in its own color, brighter if it has a path in the rows on screen, and the highlighted area marks the lanes in view. Drag it, swipe sideways or use <strong>Shift+wheel</strong>.</p>
+<p>Only the graph moves. The label beside the minimap, such as <code>1-8/18</code>, shows the lanes in view and their total, with <strong>+</strong> if later pages could add more. With the graph focused, <strong>←</strong> and <strong>→</strong> pan one column at a time. <strong>↑</strong> and <strong>↓</strong> bring the selected commit's dot into view.</p>
+<p>Click a commit message, hash or branch label to <strong>inspect</strong> the commit. <strong>Enter</strong> inspects the selected row. Double-click a commit to keep its tab. Neither changes your branch or files. The commit opens on an <a href="/docs/history/#read-a-whole-commit">overview</a> of all its changes, in a tab of its own after your open files.</p>
+<p>A file you select opens in a second tab beside it. Close that tab to return to the overview. Closing the overview, <strong>Back</strong> or Esc returns to your files. Double-click a file in the list or either tab to keep that one too, so that the next commit opens beside it.</p>
+<p>The other tabs stay too when you switch to another tab, in italics, until you open another commit or go <strong>Back</strong>. Kept tabs stay when you go <strong>Back</strong> and until you close them. Selecting one opens its commit again. Reopening the project restores these tabs.</p>
+<p>The sidebar shows the full message, author, date and changed files. The up and down arrows above the files open the previous or next one, like Shift+F8 and F8. Click the full hash at the top to copy it. Drag across the message, author or date to copy that text on release, or double-click a word.</p>
+<p>Hover over the headline, body or author for a button that copies the headline, the body or the author as <code>Name &lt;email&gt;</code>. Right-click a commit and choose <strong>Copy Commit ID</strong> to copy its full hash.</p>
+<ul>
+<li>Use <strong>↑</strong> and <strong>↓</strong> to preview a changed file, then <strong>Enter</strong> to focus its diff. <strong>F7</strong> moves to the next change and <strong>F8</strong> to the next file in this comparison. Add <strong>Shift</strong> to go backwards.</li>
+<li>Both panes are read-only. The left shows the parent and the right shows the selected commit. The first commit has an empty left pane. For a merge, use <strong>Parent 1</strong> above the message to choose another parent.</li>
+<li>Press <strong>Esc</strong> or click <strong>‹ Back</strong> to return to the same graph row or search result.</li>
+</ul>
+<h2 id="read-a-whole-commit">Read a whole commit</h2>
+<p>The overview shows every changed file of a commit or comparison on one page, with three lines around each change. The header of the file you are reading stays at the top.</p>
+<p>Press <strong>Ctrl+F</strong> to search the overview, including file names, hunk headings and lines in folded files. This also works in the <strong>Staged</strong> and <strong>Unstaged</strong> overviews. Open a file’s commit diff to search both full versions. Shared lines count once.</p>
+<p>Use <strong>Enter</strong> or <strong>F3</strong> for the next match and add <strong>Shift</strong> to go backwards. These views support Find only.</p>
+<ul>
+<li>Click a file's header to open its full comparison, or double-click a line to open the file there. The heading above the files in the sidebar, or the overview's tab, returns to the same place.</li>
+<li>Click the arrow in a header to fold or unfold that file.</li>
+<li>Drag across lines, or Shift+click, to select them. <strong>Ctrl+C</strong> copies them without the <code>+</code> and <code>-</code> signs.</li>
+<li><strong>F7</strong> and <strong>Shift+F7</strong> move between changes. The arrows, <strong>Page Up</strong>, <strong>Page Down</strong>, <strong>Home</strong> and <strong>End</strong> scroll.</li>
+<li>Files longer than 3,000 lines are cut short. Open them to see the rest.</li>
+</ul>
+<h2 id="use-the-branch-panel">Use the branch panel</h2>
+<p>The panel starts closed. Quack remembers whether it is open for all projects, across branch switches and restarts. You can also run <strong>Git: Toggle Branch Panel</strong> from the command palette.</p>
+<p>Drag the panel's top edge or header to resize it. Double-click either to reset it to half of the sidebar. Where it meets the sidebar's edge, one drag resizes both and a double-click resets both. Each project keeps its own height. Click the gear in the panel's header for the <a href="/docs/sync/">Git controls</a>.</p>
+<p>A commit you click opens above the panel in place of the file tree, and the graph stays visible. Press <strong>Esc</strong> to get the tree back. <strong>Tab</strong> moves between the tree and the graph, and <strong>Esc</strong> returns to the editor.</p>
+<p>To search history, click the search icon in the panel's header, press <strong>Ctrl+F</strong> with the graph focused or run <strong>Git: Search History</strong>. The graph then fills the sidebar. Click the branch name to return to the panel, or press <strong>Esc</strong> in the list.</p>
+<p>In a local project, click the branch name to return to the panel from Git Changes, search results or a file’s commit list. In a <a href="/docs/workspace-git/">workspace</a>, use the folder name beside the branch to select a repository. SSH repositories need <a href="/docs/offline/">remote tools</a>.</p>
+<h2 id="search-history">Search history</h2>
+<p>Click the search icon in the branch panel to open <strong>Search history</strong>. The search covers the current revision and every known local and remote branch, including commits beyond the loaded graph. Matching text in commit subjects and IDs is highlighted.</p>
+<p>Select a result to inspect it. Click <strong>X</strong> or press <strong>Esc</strong> to clear the field and return to the graph. With the field empty, click <strong>X</strong> to close the history and return to the previous view.</p>
+<table>
+<thead>
+<tr>
+<th>Query</th>
+<th>Finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sidebar</code></td>
+<td>Text in a commit subject, message body or author name</td>
+</tr>
+<tr>
+<td><code>author:&quot;Alex Lee&quot;</code></td>
+<td>Commits by a matching author</td>
+</tr>
+<tr>
+<td><code>a3f19c</code></td>
+<td>Commit IDs starting with these characters</td>
+</tr>
+<tr>
+<td><code>file:cmd/quack/scroll.go</code></td>
+<td>Commits touching this path, relative to the repository root</td>
+</tr>
+<tr>
+<td><code>author:alex file:&quot;old folder/file.go&quot; scroll</code></td>
+<td>A combination of filters and text</td>
+</tr>
+</tbody>
+</table>
+<p>Paths are literal, even when Quack has a subfolder open. You can search either name of a renamed file. To follow the file through earlier names, use <strong>Timeline</strong> on the file itself.</p>
+<h2 id="right-click-in-the-graph">Right-click in the graph</h2>
+<p>The menu depends on what you click:</p>
+<ul>
+<li><strong>A commit</strong> — its message, hash or place in the graph. Check it out, create a branch or tag there, cherry-pick, revert or <a href="/docs/rewrite/#edit-commits-with-an-interactive-rebase">edit</a> it, or reset your branch to it. The menu also lists the branches and tags at the commit. <strong>Copy Message</strong> copies the full commit message. <strong>Copy as Patch</strong> copies text for <code>git am</code> or <code>git apply</code>.</li>
+<li><strong>A local branch.</strong> Check it out, merge it, rebase onto it, rename it or delete it. Choose <strong>Pull origin</strong>, <strong>Pull upstream</strong> or another configured remote to fetch and update that branch. Quack uses the same branch name unless you track a differently named branch on that remote. Your upstream setting stays the same. An inactive branch can only fast-forward, so your checkout and edits stay in place. <strong>Fast-forward to</strong> uses the last fetch instead. <strong>Push</strong> or <strong>Publish</strong> sends the branch without a checkout.</li>
+<li><strong>A remote branch.</strong> Check it out as a local branch, fetch its remote, <strong>Set as Upstream</strong> of your current branch or delete it on the server. <strong>Pull into</strong> updates a matching inactive local branch.</li>
+<li><strong>A tag.</strong> Check it out, merge it, push it or delete it.</li>
+<li><strong>+2</strong> or a similar number lists the branches and tags without room in the row.</li>
+</ul>
+<p>An arrow at the right leads to another menu or a question. The menu of a branch or tag leads to its commit. For repositories on GitHub, <strong>Open on GitHub</strong> shows a commit or a remote branch in your browser. A commit has to be pushed first.</p>
+<h2 id="compare-commits-or-branches">Compare commits or branches</h2>
+<p>Right-click a commit, branch or tag and choose <strong>Compare with</strong> your current branch. <strong>Show Commits Not in</strong> your branch lists what it is missing. For something your branch already contains, <strong>Show Commits Since</strong> lists what came after it.</p>
+<p>To compare any two, right-click the first commit or branch label and choose <strong>Select for Comparison</strong>. The header shows your base. Right-click the target and choose <strong>Compare with Selected</strong>. A commit comparison shows the two snapshots directly.</p>
+<p>For two branch labels, <strong>Changes since split</strong> compares the common ancestor with the target branch. Use the menu above the file list to switch to <strong>Compare tips</strong>. This includes changes unique to the base branch too. If Git cannot find a common ancestor, choose <strong>Compare tips</strong>.</p>
+
+    
+    <div class="adjacent">
+      <a href="/docs/commit/"><small>← Previous</small>Stage and commit</a>
+      <a href="/docs/branches/" rel="next"><small>Next →</small>Branches and tags</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/">← Quack</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/history.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

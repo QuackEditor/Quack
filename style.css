@@ -232,6 +232,10 @@ p { margin: 0 }
 }
 .actions svg { stroke-width: 2.4 }
 #watch svg { fill: currentColor; width: 17px }
+.actions .docs-link { display: inline-flex; align-items: center; gap: 7px; color: var(--teal); font-weight: 800; text-decoration: none }
+.actions .docs-link svg { stroke-width: 2 }
+.actions .docs-link:hover { text-decoration: underline }
+@media (max-width: 430px) { .actions .docs-link { font-size: 15px; gap: 4px } }
 .actions button:hover, .builds a:hover { transform: translateY(-2px); filter: brightness(1.07) }
 .actions button:active, .builds a:active { transform: translateY(2px) }
 

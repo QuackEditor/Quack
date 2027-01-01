@@ -64,7 +64,7 @@
           "isAccessibleForFree": true,
           "license": "https://github.com/QuackEditor/Quack/blob/main/LICENSE",
           "downloadUrl": "https://github.com/QuackEditor/Quack/releases/latest",
-          "softwareHelp": "https://github.com/QuackEditor/Quack/blob/main/docs/guide.md",
+          "softwareHelp": "https://quackeditor.com/docs/",
           "image": "https://quackeditor.com/assets/share.jpg",
           "screenshot": "https://quackeditor.com/assets/tour.webp",
           "sameAs": [
@@ -96,7 +96,7 @@
       try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
     </script>
     <link rel="stylesheet" href="style.css?v={{ site.github.build_revision }}">
-    <script type="module" id="app" data-src="page.js?v=0.72.0">
+    <script type="module" id="app" data-src="page.js?v=0.73.0">
       // The release script updates data-src. Site-only changes get a new revision too.
       import('./' + document.querySelector('#app').dataset.src + '&rev={{ site.github.build_revision }}')
     </script>
@@ -164,6 +164,7 @@
             <svg viewBox="0 0 24 24"><path d="M6 4.8c0-1.2 1.3-2 2.4-1.4l12 7.2c1 .6 1 2.2 0 2.8l-12 7.2c-1.1.6-2.4-.2-2.4-1.4Z"/></svg>
             Watch tour
           </button>
+          <a class="docs-link" href="/docs/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Docs</a>
         </div>
 
         <section class="features" aria-label="Features">
@@ -293,7 +294,7 @@ scoop install quack/quack</code>
         <span role="status"></span>
       </div>
       <p>Then run <code>quack .</code> in your project folder.</p>
-      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.72.0">Quack 0.72.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
+      <h3>Or download <a id="release" href="https://github.com/QuackEditor/Quack/releases/tag/v0.73.0">Quack 0.73.0</a> · <a id="checksums" title="SHA-256 checksums">Checksums</a></h3>
       <label class="picker" id="packages">Package
         <select id="package">
           <option value="deb">Ubuntu, Debian (.deb)</option>
@@ -307,7 +308,7 @@ scoop install quack/quack</code>
         <a id="arm">ARM64</a>
       </div>
       <p id="steps"></p>
-      <a id="guide" href="https://github.com/QuackEditor/Quack/blob/v0.72.0/docs/install.md">Full install instructions ↗</a>
+      <a id="guide" href="/docs/install/">Full install instructions ↗</a>
     </dialog>
 
     <dialog id="setup" aria-labelledby="setup-title">

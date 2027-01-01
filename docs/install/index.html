@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#17191f">
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem('quack-theme') || 'quack' } catch {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Quack · Quack Docs</title>
+  <meta name="description" content="Get the app and add the quack command to your terminal.">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  
+  <link rel="canonical" href="https://quackeditor.com/docs/install/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Quack">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://quackeditor.com/docs/install/">
+  <meta property="og:title" content="Install Quack · Quack Docs">
+  <meta property="og:description" content="Get the app and add the quack command to your terminal.">
+  <meta property="og:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quack code editor">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Install Quack · Quack Docs">
+  <meta name="twitter:description" content="Get the app and add the quack command to your terminal.">
+  <meta name="twitter:image" content="https://quackeditor.com/assets/share.jpg">
+  <meta name="twitter:image:alt" content="Quack code editor">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","description":"Get the app and add the quack command to your terminal.","headline":"Install Quack","image":"https://quackeditor.com/assets/share.jpg","url":"https://quackeditor.com/docs/install/"}</script>
+
+  
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/quack/web/apple-touch-icon.png">
+  
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/docs/directory.css?v=fce934d1f850c42b">
+  <script src="/docs/directory.js?v=eee5d56a28c474a3" defer></script>
+  
+  <link rel="stylesheet" href="/docs/docs.css?v=45537a2b3179bb3a">
+  <script src="/docs/docs.js?v=a40b7c386d6f31e1" defer></script>
+  
+  <script src="/docs/pond.js?v=cb22d26b63334ff0" type="module"></script>
+</head>
+<body class="handbook">
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a class="wordmark" href="/" aria-label="Quack home"><img width="148" height="37" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <nav aria-label="Project and appearance">
+        <a href="https://github.com/QuackEditor/Quack" aria-label="Editor source on GitHub">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <path d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.36-3.91-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.17.08 1.79 1.2 1.79 1.2 1.04 1.78 2.73 1.27 3.4.97.1-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.19-3.12-.12-.29-.51-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.63 1.6.23 2.78.12 3.07.74.81 1.19 1.85 1.19 3.12 0 4.46-2.72 5.44-5.3 5.73.42.36.79 1.07.79 2.16v3.16c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="/extensions/" aria-label="Quack Extensions">
+          <svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path id="extensions-icon" transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg>
+          <span>Extensions</span>
+        </a>
+        <a href="/themes/" aria-label="Quack Themes">
+          <svg viewBox="-10 -10 20 20" aria-hidden="true">
+            <path stroke="var(--purple)" stroke-width="1.6" d="M0 7.25A7.25 7.25 0 1 1 7.25 0a3.5 3.5 0 0 1-3.5 3.5H2.5A1.5 1.5 0 0 0 1 5v1.125A1.125 1.125 0 0 1-.125 7.25Z"/>
+            <g stroke="none">
+              <circle cx="-3.86" cy="1.04" r="1.1" fill="var(--pink)"/>
+              <circle cx="-2.97" cy="-2.68" r="1.1" fill="var(--spark)"/>
+              <circle cx=".63" cy="-3.95" r="1.1" fill="var(--teal)"/>
+              <circle cx="3.65" cy="-1.63" r="1.1" fill="var(--blue)"/>
+            </g>
+          </svg>
+          <span>Themes</span>
+        </a>
+        <button id="support-open" aria-label="Support Quack" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5 4.2 12.8a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1Z"/></svg>
+          <span>Support</span>
+        </button>
+        <button popovertarget="themes" aria-label="Choose theme" aria-keyshortcuts="T" title="Choose theme (T to cycle)">
+          <span class="swatch"></span>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="themes" popover>
+          <button data-theme="quack" aria-pressed="true"><span class="swatch"></span>Quack</button>
+          <button data-theme="monokai" aria-pressed="false"><span class="swatch"></span>Monokai</button>
+          <button data-theme="nord" aria-pressed="false"><span class="swatch"></span>Nord</button>
+          <button data-theme="daylight" aria-pressed="false"><span class="swatch"></span>Daylight</button>
+        </div>
+      </nav>
+</header>
+
+
+<div class="crumbs">
+  <a href="/">Quack</a><span>/</span><a href="/docs/">Docs</a>
+  <button id="find-docs" hidden aria-label="Search docs" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd>
+  </button>
+  <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div>
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+  <div class="query">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
+      aria-controls="doc-results" aria-expanded="true" aria-autocomplete="list"
+      placeholder="Search features, shortcuts and guides" spellcheck="false" autocomplete="off" autocapitalize="off">
+    <button aria-label="Close search"><kbd>Esc</kbd></button>
+  </div>
+  <div id="doc-results" role="listbox" aria-label="Search results"></div>
+  <div class="search-info">
+    <img width="21" height="21" src="/assets/icons/quack/web/favicon-96x96.png" alt="">
+    <span role="status"></span>
+    <span aria-hidden="true"><kbd>↑</kbd> <kbd>↓</kbd> Navigate &nbsp; <kbd>↵</kbd> Open</span>
+  </div>
+</dialog>
+
+<aside popover id="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/" aria-current="page">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+
+<div class="reading">
+  
+  <aside class="chapters" aria-label="All guides">
+  <a class="home-link" href="/docs/"><img src="/assets/icons/quack/web/favicon-96x96.png" alt="">Overview</a>
+  
+    <strong>Getting started</strong>
+    <a href="/docs/install/" aria-current="page">Installation</a><a href="/docs/start/">Your first project</a><a href="/docs/tour/">Interface tour</a>
+  
+    <strong>Files &amp; projects</strong>
+    <a href="/docs/files/">Files and folders</a><a href="/docs/tabs/">Tabs and previews</a><a href="/docs/split/">Split editors</a><a href="/docs/workspaces/">Workspaces</a><a href="/docs/timeline/">File history</a><a href="/docs/binary/">Binary files</a>
+  
+    <strong>Editing</strong>
+    <a href="/docs/edit/">Everyday editing</a><a href="/docs/cursors/">Multiple cursors</a><a href="/docs/wrap/">Word wrap</a><a href="/docs/fold/">Code folding</a><a href="/docs/snippets/">Snippets and macros</a>
+  
+    <strong>Search &amp; navigation</strong>
+    <a href="/docs/jump/">Quick Open</a><a href="/docs/find/">Find and replace</a><a href="/docs/search/">Project search</a>
+  
+    <strong>Working with code</strong>
+    <a href="/docs/languages/">Syntax highlighting</a><a href="/docs/completion/">Completions</a><a href="/docs/servers/">Language servers</a><a href="/docs/problems/">Problems and fixes</a><a href="/docs/symbols/">Code navigation</a><a href="/docs/colors/">Semantic colors</a>
+  
+    <strong>Git</strong>
+    <a href="/docs/changes/">Review changes</a><a href="/docs/commit/">Stage and commit</a><a href="/docs/history/">History and search</a><a href="/docs/branches/">Branches and tags</a><a href="/docs/sync/">Push and pull</a><a href="/docs/merge/">Merge and rebase</a><a href="/docs/rewrite/">Edit commits</a><a href="/docs/stash/">Stash and discard</a><a href="/docs/workspace-git/">Workspace Git</a><a href="/docs/avatars/">Author pictures</a>
+  
+    <strong>Terminal</strong>
+    <a href="/docs/terminal/">Shells and splits</a><a href="/docs/tasks/">Project tasks</a>
+  
+    <strong>Remote development</strong>
+    <a href="/docs/remote/">SSH folders</a><a href="/docs/offline/">Tools and offline drafts</a>
+  
+    <strong>Extensions</strong>
+    <a href="/docs/extensions/">Install and update</a><a href="/docs/tools/">Tests and formatting</a><a href="/docs/views/">Views and pages</a><a href="/docs/accounts/">Accounts</a><a href="/docs/privacy/">Project privacy</a>
+  
+    <strong>Customization</strong>
+    <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
+  
+    <strong>Reference</strong>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+  
+    <strong>Troubleshooting</strong>
+    <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
+  
+</aside>
+  <aside class="outline" aria-label="On this page">
+    <strong>On this page</strong>
+    <a href="#macos">macOS</a><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#freebsd">FreeBSD</a><a href="#netbsd">NetBSD</a><a href="#openbsd">OpenBSD</a><a href="#mise-on-bsd">mise on BSD</a><a href="#unix-install">Unix install</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/install.md">View Markdown ↗</a>
+  </aside>
+  
+  <article class="guide">
+    
+    
+    <details class="jump"><summary>On this page</summary>
+      <a href="#macos">macOS</a><a href="#windows">Windows</a><a href="#linux">Linux</a><a href="#freebsd">FreeBSD</a><a href="#netbsd">NetBSD</a><a href="#openbsd">OpenBSD</a><a href="#mise-on-bsd">mise on BSD</a><a href="#unix-install">Unix install</a>
+    </details>
+    
+    <h1 id="install-quack">Install Quack</h1>
+<p>Get the app and add the <code>quack</code> command to your terminal.</p>
+<p><a href="/docs/install/#linux">Linux</a> · <a href="/docs/install/#macos">macOS</a> · <a href="/docs/install/#windows">Windows</a> · <a href="/docs/install/#freebsd">FreeBSD</a> · <a href="/docs/install/#netbsd">NetBSD</a> · <a href="/docs/install/#openbsd">OpenBSD</a></p>
+<p>If you already use a package manager, choose one of these commands. Then run <code>quack .</code> in your project folder. For a direct download, choose your operating system above.</p>
+<table>
+<thead>
+<tr>
+<th>Package manager</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://superarch.org/orz">orz</a> on Linux, macOS or BSD</td>
+<td><code>orz install quack</code></td>
+</tr>
+<tr>
+<td><a href="https://mise.jdx.dev/">mise</a> on Linux, macOS or Windows</td>
+<td><code>mise use -g github:QuackEditor/Quack</code></td>
+</tr>
+<tr>
+<td>mise on BSD</td>
+<td><a href="/docs/install/#mise-on-bsd">Choose your BSD</a></td>
+</tr>
+<tr>
+<td>Scoop on Windows</td>
+<td><a href="/docs/install/#windows">Add the Quack bucket</a></td>
+</tr>
+</tbody>
+</table>
+<p>By default, mise waits 24 hours before offering a new release.</p>
+<p>The downloads below point to the <a href="https://github.com/QuackEditor/Quack/releases/latest">latest release</a>.
+You can <a href="https://github.com/QuackEditor/Quack/releases/latest/download/SHA256SUMS">check the download</a> or <a href="https://github.com/QuackEditor/Quack/blob/main/docs/contributing.md#build-and-run">build from source</a>.</p>
+<p><strong>Upgrading from an earlier version?</strong> Quack asks you to <a href="/docs/servers/">approve each language server executable</a> in each project, including previously trusted folders.</p>
+<p>Quack needs OpenGL 3.3 and a <a href="/docs/fonts/">system monospace font</a>. Install Git for change markers, diffs, history and remote sync.</p>
+<p>On Linux and BSD, <strong>Open folder</strong> uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. For <strong>Open remote</strong>, set up <a href="/docs/remote/">OpenSSH key access</a> on your machine. The remote Unix host needs Python 3.8 or newer.</p>
+<h2 id="macos">macOS</h2>
+<p><strong>Download</strong> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-darwin-amd64.zip">Intel</a> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-darwin-arm64.zip">Apple Silicon</a></p>
+<p>Unzip the download, drag <strong>Quack.app</strong> to <strong>Applications</strong> and open it once. Look for the yellow duck on a graphite background in Finder and the Dock.</p>
+<p>The app includes its libraries and ripgrep. Both Mac builds are ad-hoc signed but not yet notarized by Apple. Gatekeeper may require <a href="https://github.com/QuackEditor/Quack/blob/main/README.md#macos">manual approval on first launch</a>.</p>
+<p>If macOS can’t verify the developer and you trust the download, go to <strong>System Settings → Privacy &amp; Security</strong>, click <strong>Open Anyway</strong>, then confirm with <strong>Open</strong>. <a href="https://support.apple.com/en-us/102445">Apple’s guide to opening downloaded apps</a> explains the different warnings.</p>
+<p>To use <code>quack</code> from any folder in Terminal, add this line to <code>~/.zshrc</code> (or <code>~/.bash_profile</code> for Bash).</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nb">alias</span> <span class="nv">quack</span><span class="o">=</span><span class="s1">&#39;/Applications/Quack.app/Contents/MacOS/quack&#39;</span>
+</span></span></code></pre><p>Open a new terminal tab and run <code>quack -version</code>, then <code>quack .</code> in your project.</p>
+<h2 id="windows">Windows</h2>
+<p><strong>Download</strong> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-windows-amd64.zip">Intel / AMD</a> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-windows-arm64.zip">ARM64</a></p>
+<p>With <a href="https://scoop.sh">Scoop</a>, run these commands. They add the <code>quack</code> command and a Start menu shortcut. To upgrade, run <code>scoop update quack</code>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="n">scoop</span> <span class="n">bucket</span> <span class="n">add</span> <span class="n">quack</span> <span class="n">https</span><span class="err">:</span><span class="p">//</span><span class="n">github</span><span class="p">.</span><span class="n">com</span><span class="p">/</span><span class="n">QuackEditor</span><span class="p">/</span><span class="nb">scoop-bucket</span>
+</span></span><span class="line"><span class="cl"><span class="n">scoop</span> <span class="n">install</span> <span class="n">quack</span><span class="p">/</span><span class="n">quack</span>
+</span></span></code></pre><p>To use the ZIP instead:</p>
+<ol>
+<li>Choose <strong>Extract All</strong>. Move the extracted <code>quack</code> folder somewhere permanent, such as <code>%LOCALAPPDATA%\Quack</code>. Keep <code>quack.exe</code>, <code>quack-lsp.exe</code>, <code>quack-term.exe</code>, <code>quack-ext.exe</code>, <code>rg.exe</code> and the DLLs together.</li>
+<li>Search Start for <strong>Edit environment variables for your account</strong>. Under <strong>User variables</strong>, select <strong>Path → Edit → New</strong> and paste the full path of the folder containing <code>quack.exe</code>. Confirm with <strong>OK</strong>.</li>
+<li>Open a new PowerShell or Command Prompt window. Run <code>where.exe quack</code> to check the path, then <code>quack .</code> from any project.</li>
+</ol>
+<p>To open <strong>Install in Quack</strong> links from the <a href="/docs/extensions/#from-the-website">extension directory</a>, run <code>quack -install-protocol</code> once for your Windows account.</p>
+<p>Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScreen says “Windows protected your PC”, follow the <a href="https://github.com/QuackEditor/Quack/blob/main/README.md#windows">first-launch steps</a> for official releases.</p>
+<p>The ARM64 package must pass <a href="https://github.com/QuackEditor/Quack/blob/main/docs/gui-testing.md#test-environments">native keyboard, mouse and screen capture tests</a> before release.</p>
+<h2 id="linux">Linux</h2>
+<p><strong>Download</strong> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.tar.gz">Intel / AMD</a> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.tar.gz">ARM64</a></p>
+<p>Releases after 0.15.0 also have <code>.deb</code> and <code>.rpm</code> packages on the <a href="https://github.com/QuackEditor/Quack/releases/latest">release page</a> for Intel / AMD (<code>amd64</code>) and ARM64. They install everything Quack needs, including the <code>quack</code> command and menu entry.</p>
+<p>Run the command for your system in your downloads folder. To upgrade, install the newer package the same way.</p>
+<ul>
+<li><strong>Ubuntu 24.04 or Debian 13, and newer</strong> — <code>sudo apt install ./quack-linux-amd64.deb</code></li>
+<li><strong>Fedora</strong> — <code>sudo dnf install ./quack-linux-amd64.rpm</code></li>
+<li><strong>openSUSE Tumbleweed</strong> — <code>sudo zypper install --allow-unsigned-rpm ./quack-linux-amd64.rpm</code></li>
+</ul>
+<p>To use the archive instead, install these packages first. On Ubuntu 26.04 or newer, add <code>libsdl3-0</code> to the command below to use system SDL3. On Ubuntu 24.04, run it as written and use the shared library in the <a href="/docs/install/#unix-install">downloaded archive</a>.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">sudo apt install libgl1 libegl1 libx11-6 libxext6 libxi6 libxrandr2 libxcursor1 libxfixes3 <span class="se">\
+</span></span></span><span class="line"><span class="cl">  libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 ripgrep xdg-utils <span class="se">\
+</span></span></span><span class="line"><span class="cl">  libharfbuzz0b libfreetype6 fonts-noto-color-emoji fonts-firacode fonts-dejavu-core fontconfig libglib2.0-bin zenity
+</span></span></code></pre><p>Keep <code>quack-ext</code> beside <code>quack</code> for <a href="/docs/views/#webviews">extension WebViews</a>.</p>
+<h2 id="freebsd">FreeBSD</h2>
+<p><strong>Download</strong> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz">Intel / AMD</a> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-arm64.tar.gz">ARM64</a></p>
+<p>On FreeBSD 15.2, run this as root, then <a href="/docs/install/#unix-install">install the archive</a> as your regular user in an X session.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils
+</span></span></code></pre><h2 id="netbsd">NetBSD</h2>
+<p><strong>Download</strong> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-amd64.tar.gz">Intel / AMD</a> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-arm64.tar.gz">ARM64</a></p>
+<p>NetBSD releases include an SDL3 build with OpenGL support. On NetBSD 11.1, install the <a href="https://github.com/QuackEditor/Quack/blob/main/docs/contributing.md#netbsd-and-openbsd">X11 sets</a> and configure the pkgsrc binary repository for your CPU. Run this as root, then <a href="/docs/install/#unix-install">install the archive</a> as your regular user.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">pkg_add harfbuzz ripgrep dejavu-ttf xdg-utils glib2
+</span></span></code></pre><p>Make sure <code>/usr/pkg/bin</code> and <code>/usr/X11R7/bin</code> are on your <code>PATH</code> for ripgrep, desktop helpers and fonts.</p>
+<h2 id="openbsd">OpenBSD</h2>
+<p><strong>Download</strong> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-amd64.tar.gz">Intel / AMD</a> · <a href="https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-arm64.tar.gz">ARM64</a></p>
+<p>On OpenBSD 8.0, include the X11 sets during installation. Run this as root, then <a href="/docs/install/#unix-install">install the archive</a> as your regular user.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">pkg_add sdl3 harfbuzz ripgrep xdg-utils glib2
+</span></span></code></pre><p>On NetBSD and OpenBSD, folder renames are non-atomic. If a move stops partway through, follow the <a href="/docs/recovery/#renames-and-recovery">recovery instructions</a>.</p>
+<h2 id="mise-on-bsd">mise on BSD</h2>
+<p>If you already have mise, install the system packages listed above, then run the command for your BSD. The <a href="https://mise.jdx.dev/dev-tools/backends/github.html#matching"><code>matching</code> option</a> keeps mise from choosing another BSD’s archive.</p>
+<ul>
+<li><strong>FreeBSD</strong> — <code>mise use -g 'github:QuackEditor/Quack[matching=freebsd]'</code></li>
+<li><strong>NetBSD</strong> — <code>mise use -g 'github:QuackEditor/Quack[matching=netbsd]'</code></li>
+<li><strong>OpenBSD</strong> — <code>mise use -g 'github:QuackEditor/Quack[matching=openbsd]'</code></li>
+</ul>
+<p>Run <code>quack .</code> in your project folder.</p>
+<h2 id="unix-install">Unix install</h2>
+<p>In your downloads folder, replace the example filename with the archive you downloaded.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">tar -xzf quack-linux-amd64.tar.gz
+</span></span><span class="line"><span class="cl">mkdir -p <span class="s2">&#34;</span><span class="nv">$HOME</span><span class="s2">/.local/bin&#34;</span>
+</span></span><span class="line"><span class="cl">install -m <span class="m">755</span> quack/quack quack/quack-lsp quack/quack-term quack/quack-ext <span class="s2">&#34;</span><span class="nv">$HOME</span><span class="s2">/.local/bin/&#34;</span>
+</span></span></code></pre><p>Keep <code>quack-term</code> beside <code>quack</code> for <a href="/docs/terminal/">terminal sessions</a>. Quack launches it only when you open a terminal.</p>
+<p>Keep the matching <code>quack-ext</code> beside <code>quack</code> for <a href="/docs/extensions/">extensions</a>, remote Git avatars, registry and Markdown images, and extension WebViews. Local editing and initials work without it. You can omit <code>quack-lsp</code> if you don’t use <a href="/docs/servers/">language servers</a>.</p>
+<p><strong>On NetBSD</strong>, install the bundled SDL3 library for OpenGL support. <strong>On Linux</strong>, do this only if you don’t have system SDL3. Skip this step for older archives without a <code>quack-libs</code> folder.</p>
+<pre class="chroma"><code><span class="line"><span class="cl">mkdir -p <span class="s2">&#34;</span><span class="nv">$HOME</span><span class="s2">/.local/bin/quack-libs&#34;</span>
+</span></span><span class="line"><span class="cl">install -m <span class="m">644</span> quack/quack-libs/libSDL3.so.0 <span class="s2">&#34;</span><span class="nv">$HOME</span><span class="s2">/.local/bin/quack-libs/&#34;</span>
+</span></span></code></pre><p>To run <code>quack</code> from any folder, add this line to <code>~/.profile</code> for sh or ksh, <code>~/.bashrc</code> for Bash, or <code>~/.zshrc</code> for Zsh.</p>
+<pre class="chroma"><code><span class="line"><span class="cl"><span class="nb">export</span> <span class="nv">PATH</span><span class="o">=</span><span class="s2">&#34;</span><span class="nv">$HOME</span><span class="s2">/.local/bin:</span><span class="nv">$PATH</span><span class="s2">&#34;</span>
+</span></span></code></pre><p>Run the same <code>export</code> command in your current shell. Check <code>quack -version</code>, then open a project with <code>quack .</code> or a file with <code>quack path/to/file</code>.</p>
+<p>On Linux and BSD, run <code>quack -install-desktop</code> to add Quack and its duck icon to your applications menu. Run it again if you move the executable.</p>
+
+    
+    <div class="adjacent">
+      <a href="/docs/"><small>← Previous</small>Overview</a>
+      <a href="/docs/start/" rel="next"><small>Next →</small>Your first project</a>
+    </div>
+    
+  </article>
+</div>
+<footer><a href="/">← Quack</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.73.0/docs/user/install.md">View Markdown ↗</a>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+
+<dialog id="support" aria-labelledby="support-title">
+      <form method="dialog"><button class="close" aria-label="Close support"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      <h2 id="support-title">Bread for the duck</h2>
+      <div class="goal">
+        <h3>Our goal: introduce the duck to Windows</h3>
+        <p>A €49 code-signing certificate puts a verified name on Quack, so Windows can start getting to know it.</p>
+        <!-- The path is 49 units long, one per euro. The first dash is the amount raised. -->
+        <svg viewBox="0 0 616 40" fill="none" aria-hidden="true">
+          <path d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+          <path pathLength="49" stroke-dasharray="29.11 49" d="M12 20q18.5-20 37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0t37 0"/>
+        </svg>
+        <div class="raised"><span><strong>€29.11</strong> raised</span><span>€49</span></div>
+        <a class="previous" href="https://github.com/QuackEditor/Quack#support">Previous goals</a>
+      </div>
+      <p>Scan a code or click it to open your wallet.</p>
+      <div class="coins">
+        <a href="bitcoin:bc1qjs7af45y6cea5c7dq0w2et0yjlp3dy5rxclzps?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/btc.png" width="2048" height="2048" alt="Bitcoin QR code" loading="lazy">
+          Bitcoin
+        </a>
+        <a href="litecoin:ltc1q6x0fag0pmlm9tgaw06fhkqm6ykhkktmx26m83n?message=quack">
+          <img src="https://raw.githubusercontent.com/QuackEditor/Quack/main/assets/ltc.png" width="2048" height="2048" alt="Litecoin QR code" loading="lazy">
+          Litecoin
+        </a>
+      </div>
+      <a class="coffee" href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="181" height="50" alt="Buy me a coffee" loading="lazy"></a>
+    </dialog>
+</body>
+</html>

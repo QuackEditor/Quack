@@ -218,6 +218,24 @@ func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
 	return scan.Err()
 }
 
+// Use the commit itself, independent of the visible range or history lanes.
+func (a *app) drawBlameHash(id string, edge, x, y, space int) int {
+	if len(id) < 7 {
+		return x
+	}
+	short := id[:7]
+	n, _ := strconv.ParseUint(short, 16, 28)
+	color := a.laneColor(int(n))
+	// Keep an author readable even when the gutter is too narrow for a hash.
+	column := max(a.width(&a.small, "0000000"), a.width(&a.small, short)) + 8
+	if space < column+a.width(&a.small, "Author") {
+		a.fill(edge+1, y, 3, a.lh, color)
+		return x
+	}
+	a.note(x, y+a.lh/2+4, short, color)
+	return x + column
+}
+
 func (a *app) blameWidth(d *document) int {
 	if !a.prefs.FileBlame || d == nil || d.root == nil || a.blame.key.root != d.root || d.readOnly {
 		return 0
@@ -226,7 +244,7 @@ func (a *app) blameWidth(d *document) int {
 	if p := a.revision; p != nil && p.split && !p.stacked {
 		w /= 2
 	}
-	return min(156, max(66, w/4))
+	return min(212, max(66, w/4))
 }
 
 const (
@@ -291,6 +309,7 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 			a.note(x+size+6, y+a.lh/2+4, age, a.dim)
 		}
 		textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
+		textX = a.drawBlameHash(entry.id, edge, textX, y, size-(textX-x))
 		if size > textX-x {
 			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), a.dim)
 		}

@@ -21,7 +21,9 @@ Open a local folder with `quack -restricted ./folder` to [disable extensions, te
 
 ## Switch folders or open another window
 
-Run `quack` to see the welcome screen. Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, Quack uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog.
+Run `quack` to see the welcome screen. Choose **Open workspace** to open a saved `.quack-workspace` file, or select a workspace under **Recent**. To [create a workspace](workspaces.md), start with one folder and add another from the command palette.
+
+Click **Open folder** or press `Ctrl+O` (`⌘O` on macOS) to choose a folder. On Linux and the BSDs, Quack uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog.
 
 Windows and macOS use their built-in dialogs. Use `quack .` to open the current folder directly.
 

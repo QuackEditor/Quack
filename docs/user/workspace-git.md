@@ -24,7 +24,11 @@ Click the branch beside the folder name to toggle the Git panel. The gear shows 
 
 A clean top-level repository can switch to another local branch on the same machine. Quack checks the latest commit again before switching.
 
-Use the panel search button or **Workspace Git Graph** to search the full history by message, author or ID. The graph loads older commits as you scroll. Switching repositories keeps the query. Click a commit for a read-only comparison. Merge commits are compared with their first parent. Right-click for copy and repository actions.
+Use the panel search button or **Workspace Git Graph** to search the full history by message, author or ID. The graph loads 200 commits at a time as you scroll. You can search older commits immediately, even before scrolling to them.
+
+For example, enter `author:lee file:src/main.go` to find Lee’s commits touching that path. Paths start at the repository root. Switch repositories in the status bar to repeat the same [history search](history.md) there.
+
+Click a commit for a read-only comparison. Merge commits are compared with their first parent. Right-click for copy and repository actions.
 
 [Timeline](timeline.md) follows the file through renames. With [remote tools](offline.md), it can read the last 500 commits for a file in a top-level SSH repository. Saving remote snapshots locally is a separate choice.
 

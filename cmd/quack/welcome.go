@@ -328,7 +328,7 @@ func (a *app) drawWelcome() {
 		a.iconLabel(b, icon, label, fg)
 	}
 	button(welcomeFolder, l.button, iconFolder, "Open folder")
-	button(welcomeWorkspace, l.workspace, iconPanelLeft, "Open Workspace")
+	button(welcomeWorkspace, l.workspace, iconPanelLeft, "Open workspace")
 	button(welcomeRemote, l.remote, iconQuickOpen, "Open remote")
 
 	if len(w.projects) > 0 {

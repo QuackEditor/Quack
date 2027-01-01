@@ -58,7 +58,7 @@ A commit you click opens above the panel in place of the file tree, and the grap
 
 To search history, click the search icon in the panel's header, press **Ctrl+F** with the graph focused or run **Git: Search History**. The graph then fills the sidebar. Click the branch name to return to the panel, or press **Esc** in the list.
 
-The panel is hidden in Git Changes, search results, a file's list of commits and SSH projects. From any of these in a local project, click the branch name to return to it.
+In a local project, click the branch name to return to the panel from Git Changes, search results or a file’s commit list. In a [workspace](workspace-git.md), use the folder name beside the branch to select a repository. SSH repositories need [remote tools](offline.md).
 
 ## Search history
 

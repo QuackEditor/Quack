@@ -40,7 +40,18 @@ The empty right sidebar lists available extension tools. Choose one to open its 
 
 A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
 
-In a workspace, an interactive WebView program starts in the active file’s folder, or the first folder when no workspace file is active. Select a local, unrestricted folder to run it. **Allow for this folder** keeps its approval separate. **Allow for all local folders** lets the extension use the current unrestricted local folders together. Folders added later need approval. You can revoke approvals in **Preferences → Git & tools**.
+### Choose folders for a program
+
+In a [workspace](workspaces.md), open a file in the local folder where you want the program to start. With no workspace file active, Quack uses the first folder. If that folder is remote or restricted, open a file in an unrestricted local folder first.
+
+When several local folders are eligible, Quack offers two choices.
+
+- **Allow for this folder** gives the program one working directory. Opening a file in another folder later leaves the running program where it started.
+- **Allow for all local folders** lets the extension use the current unrestricted local folders together. Approval excludes SSH folders and folders added later.
+
+For example, open a file in your API folder and launch Quackie. Approve all local folders to include the website in the same chat. Quackie still follows the chat’s access setting. A read-only chat stays read-only.
+
+To change an earlier choice, finish any running tasks first. Open **Settings → Preferences → Git & tools → Executables and search paths**. Under **Project approvals**, find the folder and revoke the program. Reopen the view to review the request again.
 
 On Linux, an extension can ask separately to keep a program running in the background. If you approve, it can keep using your account’s access even after Quack closes. Reopening its page can reconnect you to that program.
 

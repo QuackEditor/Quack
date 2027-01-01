@@ -436,12 +436,15 @@ func (a *app) drawMinimap(s scrollList) {
 }
 
 // Keep change locations beside the narrow scrollbar when the overview
-// collapses. Its texture and cache are released, so use live row geometry.
+// collapses. Never project markers from partial viewport measurements.
 func (a *app) drawSplitMarks(s scrollList, p *revisionPreview) {
 	var rows wrapIndex
 	if a.handlers == &wrappedEditor {
-		// Drawing the text can measure more lines.
-		s, rows = a.editorList(), a.wrapGrid().index
+		rows.rows = a.wrapGrid().index.rows
+		if rows.rows == nil {
+			return
+		}
+		s.count = rows.view(p.rowCount())
 	}
 	_, thumb := s.thumb()
 	if thumb == 0 || s.count < 2 {

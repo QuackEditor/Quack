@@ -252,6 +252,12 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 		if len(a.git.panel.repos) != 2 || a.selectedRepo().server != server || a.graph == nil || len(a.graph.rows) != 2 || a.graph.rows[0].subject != "remote commit" || len(a.graph.rows[0].refs) == 0 {
 			t.Fatal("wrong SSH selection or missing branch labels")
 		}
+		a.pickStatusBranch()
+		waitBranchPicker(t, a)
+		if got := strings.Join(menuNames(a), "|"); !strings.Contains(got, "test/main · Current") || !strings.Contains(got, "origin/test/main · now") {
+			t.Fatal("SSH checkout refs", got)
+		}
+		press(a, "Escape", 0)
 	})
 	log, e := server.gitData(t.Context(), "Timeline", "go.mod")
 	must(t, e)

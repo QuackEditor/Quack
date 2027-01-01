@@ -161,11 +161,21 @@ func (a *app) pickBranch() {
 		a.message("Git status unavailable")
 		return
 	}
-	root, head, branch := a.root, a.git.head, a.git.branch
+	root := a.root
+	a.showBranchPicker(a.git.gitStatus, "", func(ctx context.Context) ([]gitRef, error) {
+		return readRefs(ctx, root)
+	}, a.requestCheckout)
+}
+
+func (a *app) showBranchPicker(status gitStatus, folder string, read func(context.Context) ([]gitRef, error), pick func(checkoutRequest)) {
+	head, branch := status.head, status.branch
 	p := a.newMenu(choice(iconCheckout, branchPicker, nil))
+	if folder != "" {
+		p.title.label = folder + " · " + branchPicker
+	}
 	p.loadingSync = true
 	started := a.syncTask("Reading branches", func(ctx context.Context) (func(), error) {
-		list, err := readRefs(ctx, root)
+		list, err := read(ctx)
 		dates := make(map[string]int64, len(list))
 		for _, r := range list {
 			dates[r.id] = r.committed
@@ -225,7 +235,7 @@ func (a *app) pickBranch() {
 				}
 				return historyAge(now - dates[targets[i].id])
 			}
-			p.setMenu(a.refMenu(s, names, note, func(i int) { a.requestCheckout(targets[i]) }))
+			p.setMenu(a.refMenu(s, names, note, func(i int) { pick(targets[i]) }))
 			p.choose = func(i int) { p.menu[i].run() }
 			a.filterCommands()
 		}, nil

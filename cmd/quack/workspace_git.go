@@ -503,6 +503,15 @@ func (a *app) pollRepoJob() {
 			a.checkDisk()
 			a.rebuild()
 		}
+		if len(list) == 1 && list[0].op == "Switch" {
+			v := list[0]
+			if v.err != nil {
+				a.notify(iconWarning, v.err.Error())
+			} else {
+				a.notify(iconCheck, "Switched to "+firstText(v.branch.Name, shortRef(v.branch.Ref)))
+			}
+			return
+		}
 		if len(list) == 1 && list[0].merge != nil {
 			a.finishWorkspaceMerge(list[0])
 			return

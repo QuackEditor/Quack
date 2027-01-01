@@ -100,18 +100,22 @@ func (m graphMenu) workspaceActions(repo folderRepo, index int) []menuAction {
 		r := c.refs[index]
 		ref, label, name = r.full(), r.full(), r.name
 		target.branch = name
-		if r.branch() && name != m.h.branch && repo.snapshot.Operation == "" {
-			list = section("checkout", m.act(iconCheckout, "Checkout %s", func() {
+		if (!r.branch() || name != m.h.branch) && repo.snapshot.Operation == "" {
+			label, args := "Checkout %s", []string{ref}
+			if r.track != "" {
+				label, args = "Checkout %s as %s", []string{ref, plain(r.track)}
+			}
+			list = section("checkout", m.act(iconCheckout, label, func() {
 				if m.valid() {
 					a.workspaceGitRead(repo, remotehost.GitRequest{}, true, func(fresh folderRepo, _ remotehost.GitReply) {
 						if fresh.status.head != repo.status.head || fresh.status.branch != repo.status.branch {
 							a.message(errCheckoutMoved.Error())
 							return
 						}
-						a.confirmWorkspaceSwitch(fresh, name, c.id)
+						a.switchWorkspaceRef(fresh, r, c.id)
 					})
 				}
-			}, ref))
+			}, args...))
 		}
 		copies = m.refCopies(r, m.s.Refs[ref] == c.id)
 	} else {

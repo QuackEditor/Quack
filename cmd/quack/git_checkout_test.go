@@ -273,3 +273,48 @@ func TestBranchPickerCommitDates(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWorkspaceBranchPicker(t *testing.T) {
+	dir, git := syncFixture(t)
+	other, _ := syncFixture(t)
+	git("branch", "local-topic")
+	git("tag", "-a", "version-one", "-m", "annotated")
+	git("update-ref", "refs/remotes/origin/new/topic", "HEAD")
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: other}, {Path: dir}}}))
+	a.GitFolder = a.workspace.folders[1].key
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	a.pickStatusBranch()
+	if !a.picking(branchPicker) || !a.picker.loadingSync {
+		t.Fatal("picker did not open immediately")
+	}
+	waitBranchPicker(t, a)
+	want := []string{"", "test/main · Current", "local-topic · now", "", "origin/new/topic · Track remote", "", "version-one · now"}
+	if got := menuNames(a); !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	press(a, "Escape", 0)
+	for _, test := range []struct{ query, branch string }{
+		{"new/topic", "new/topic"},
+		{"version-one", "HEAD " + snapshotFor(t, dir).Head[:7]},
+		{"local-topic", "local-topic"},
+	} {
+		a.pickStatusBranch()
+		a.typed(test.query)
+		waitBranchPicker(t, a)
+		press(a, "Return", 0)
+		waitWorkspaceMerge(t, a)
+		waitRepoPanel(t, a)
+		if a.picker != nil || a.selectedRepo().status.branch != test.branch || snapshotFor(t, other).Branch != "test/main" {
+			t.Fatal("checkout", test.query, a.selectedRepo().status.branch, a.notice)
+		}
+		if test.query == "new/topic" {
+			upstream, err := gitRun(t.Context(), dir, "", "rev-parse", "--abbrev-ref", "@{upstream}")
+			must(t, err)
+			if upstream != "origin/new/topic" {
+				t.Fatal(upstream)
+			}
+		}
+	}
+}

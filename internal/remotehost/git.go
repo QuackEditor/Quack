@@ -141,6 +141,10 @@ func gitContext(ctx context.Context, root string, q GitRequest, tips string, str
 		history = true
 		_, err = git("", append(args, plan.Base, q.Tip, "--")...)
 		return reply, err
+	case "CheckoutRefs":
+		history = true
+		_, err = git("", CheckoutRefsArgs()...)
+		return reply, err
 	case "Branches":
 		history = true
 		_, err = git("", "for-each-ref", "--sort=-committerdate", "--format=%(objectname)%00%(refname:strip=2)", "refs/heads")

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
 )
 
 type gitRef struct {
@@ -16,10 +18,14 @@ type gitRef struct {
 // their full names. An annotated tag stands for the commit it describes. Skip
 // aliases like origin/HEAD and tags of anything other than a commit.
 func readRefs(ctx context.Context, root string) (list []gitRef, err error) {
-	out, err := gitRun(ctx, root, "", "for-each-ref", "--format=%(committerdate:unix)%(*committerdate:unix)%09%(refname)%09%(symref)%09%(objecttype)%09%(objectname)%09%(*objecttype)%09%(*objectname)", "refs/heads", "refs/remotes", "refs/tags")
+	out, err := gitRun(ctx, root, "", remotehost.CheckoutRefsArgs()...)
 	if err != nil {
 		return nil, err
 	}
+	return parseCheckoutRefs(out), nil
+}
+
+func parseCheckoutRefs(out string) (list []gitRef) {
 	for line := range strings.SplitSeq(out, "\n") {
 		// Only the commit or the annotated tag’s target has a committer date.
 		stamp, fields, _ := strings.Cut(line, "\t")
@@ -38,7 +44,7 @@ func readRefs(ctx context.Context, root string) (list []gitRef, err error) {
 			list = append(list, gitRef{f[0], f[3], committed})
 		}
 	}
-	return list, nil
+	return list
 }
 
 func (r historyRef) branch() bool { return !r.remote && !r.tag }

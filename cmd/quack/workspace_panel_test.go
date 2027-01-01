@@ -96,8 +96,8 @@ func TestWorkspaceRepoPanel(t *testing.T) {
 	a.drawStatus()
 	b = a.status.branches
 	clickAt(a, b.x+10, b.y+12)
-	waitWorkspaceMerge(t, a)
-	if a.picker == nil || !strings.HasPrefix(a.picker.title.label, "Backend") {
+	waitBranchPicker(t, a)
+	if !a.picking(branchPicker) || !strings.HasPrefix(a.picker.title.label, "Backend") {
 		t.Fatal("switch branch targets wrong folder", a.notice)
 	}
 	a.finishCommands(false)

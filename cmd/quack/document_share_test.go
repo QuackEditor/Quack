@@ -60,6 +60,16 @@ func TestSharedDocuments(t *testing.T) {
 	if b.doc().dirty() {
 		t.Fatal("sibling did not observe save")
 	}
+	b.doc().history(false)
+	settle("xhello")
+	if !b.doc().dirty() || !a.doc().dirty() {
+		t.Fatal("Undo after save did not preserve the shared history")
+	}
+	a.doc().history(true)
+	settle("xhyello")
+	if a.doc().dirty() || b.doc().dirty() {
+		t.Fatal("Redo to saved state remained dirty")
+	}
 }
 func TestSharedDraftRecovery(t *testing.T) {
 	a := []delta{{At: 2, Remove: 2, Add: []byte("a")}}
@@ -70,5 +80,61 @@ func TestSharedDraftRecovery(t *testing.T) {
 	b[0].At = 3
 	if _, ok := combineDrafts(a, b); ok {
 		t.Fatal("accepted overlapping edits")
+	}
+}
+
+func TestSharedWorkspaceSaveAll(t *testing.T) {
+	b := workspaceFixture(t)
+	left, right := b.workspace.folders[0], b.workspace.folders[1]
+	a := historyApp(t, left.Path)
+	hub := &documentHub{docs: map[string]*hubDocument{}}
+	for _, w := range []*app{a, b} {
+		w.shared = newSharedSession(func(context.Context) (net.Conn, error) {
+			server, client := net.Pipe()
+			go hub.serve(server)
+			return client, nil
+		})
+		t.Cleanup(w.shared.stop)
+	}
+	rel := filepath.Join("src", "config.go")
+	for _, f := range []*workspaceFolder{left, right} {
+		b.open(filepath.Join(f.key, rel))
+		b.typed("// " + f.key + "\n")
+	}
+	wait := func(ready func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			a.pollShared()
+			b.pollShared()
+			if ready() {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("shared save timeout: %s %s", a.notice, b.notice)
+	}
+	wait(func() bool {
+		for _, v := range b.shared.views {
+			if v.pending {
+				return false
+			}
+		}
+		return len(b.shared.views) == 2
+	})
+	a.saveFiles(true)
+	wait(func() bool { return b.saving != nil })
+	if !b.finishSave(true) {
+		t.Fatal(b.notice)
+	}
+	if b.Tabs[0].dirty() || !b.Tabs[1].dirty() {
+		t.Fatal("Save All crossed workspace boundary")
+	}
+	for _, f := range []*workspaceFolder{left, right} {
+		data, err := os.ReadFile(filepath.Join(f.Path, rel))
+		must(t, err)
+		if (data[0] == '/') != (f == left) {
+			t.Fatalf("wrong file saved %s", data)
+		}
 	}
 }

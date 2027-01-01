@@ -19,13 +19,16 @@ import (
 // The broker never opens a user's files. It orders changes to shared drafts
 // and asks the owning window to perform saves through its normal save path.
 type sharedMessage struct {
-	Op, Path, Base string
-	Revision       uint64
-	Edits          []delta
-	BOM            bool
-	Roots          []string
-	Group, History int
-	Continue       bool
+	Op, Path, Base            string
+	Revision                  uint64
+	Edits                     []delta
+	BOM                       bool
+	Roots                     []string
+	Group, History            int
+	Continue, Reply, SavedBOM bool
+	Prior                     string
+	Written                   []delta
+	Size, Mtime               int64
 }
 type sharedPeer struct {
 	queue chan sharedMessage
@@ -126,7 +129,12 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 	}
 	prev := d.current
 	if m.Op == "open" && prev.Revision > 0 && len(m.Edits) == 0 && m.Base == prev.Base {
+		prev.Reply = true
 		p.send(prev)
+		return
+	}
+	if m.Op == "saved" && prev.Revision != 0 && (prev.Base != m.Prior || prev.Revision != m.Revision) {
+		p.send(sharedMessage{Op: "conflict", Path: m.Path})
 		return
 	}
 	merged := false
@@ -151,12 +159,16 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 	}
 	m.Revision = prev.Revision + 1
 	d.current = m
+	d.current.Written = nil // The next opener already reads the new file.
+	d.current.Prior = ""
 	d.author = p
 	for peer := range d.owners {
 		if peer == p && !merged {
 			peer.send(sharedMessage{Op: "ack", Path: m.Path, Revision: m.Revision})
 		} else {
-			peer.send(m)
+			reply := m
+			reply.Reply = peer == p
+			peer.send(reply)
 		}
 	}
 }

@@ -88,6 +88,12 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			continue
 		}
 		if a.shared != nil && t.doc != nil {
+			select {
+			case <-a.shared.connected:
+			default:
+				a.notify(iconWarning, "Shared session reconnecting · save again when connected")
+				continue
+			}
 			if v := a.shared.views[t.doc.sharedPath]; v != nil && v.blocked {
 				a.notify(iconWarning, "Resolve the other window’s draft before saving "+t.Name)
 				continue
@@ -355,7 +361,7 @@ func (batch *saveBatch) writeFiles() {
 	write := func(items []*saveItem) {
 		for _, item := range items {
 			if item.err == nil {
-				item.err = item.capture.save(&item.snapshot, item.snapshot.save, true)
+				item.err = item.writeShared()
 			}
 		}
 	}

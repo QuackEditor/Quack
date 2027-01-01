@@ -99,23 +99,23 @@ func (s *session) signalShare() {
 }
 
 type sharedView struct {
-	tab              *tab
-	root, saved      *tree
-	rev              uint64
-	base             string
-	bom              bool
-	pending, blocked bool
+	tab                       *tab
+	root, saved               *tree
+	rev                       uint64
+	base                      string
+	bom                       bool
+	pending, blocked, present bool
 }
 type sharedSession struct {
-	cancel context.CancelFunc
-	done   chan struct{}
-	tx, rx chan sharedMessage
-	views  map[string]*sharedView
+	cancel          context.CancelFunc
+	done, connected chan struct{}
+	tx, rx          chan sharedMessage
+	views           map[string]*sharedView
 }
 
 func newSharedSession(connect func(context.Context) (net.Conn, error)) *sharedSession {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &sharedSession{cancel: cancel, done: make(chan struct{}), tx: make(chan sharedMessage, 128), rx: make(chan sharedMessage, 128), views: map[string]*sharedView{}}
+	c := &sharedSession{cancel: cancel, done: make(chan struct{}), connected: make(chan struct{}), tx: make(chan sharedMessage, 128), rx: make(chan sharedMessage, 128), views: map[string]*sharedView{}}
 	go func() {
 		defer close(c.done)
 		defer postWake()
@@ -123,6 +123,8 @@ func newSharedSession(connect func(context.Context) (net.Conn, error)) *sharedSe
 		if err != nil {
 			return
 		}
+		close(c.connected)
+		postWake()
 		defer conn.Close()
 		stop := context.AfterFunc(ctx, func() { conn.Close() })
 		defer stop()
@@ -170,10 +172,19 @@ func (c *sharedSession) send(m sharedMessage) bool {
 	}
 }
 func sharedBase(d *document) string {
-	if f, ok := d.disk.(*sshFile); ok {
+	return sharedVersion(d.disk, d.saved, d.savedBOM)
+}
+func sharedVersion(disk os.FileInfo, saved *tree, bom bool) string {
+	if f, ok := disk.(*sshFile); ok {
 		return f.rev
 	}
-	return fmt.Sprintf("%d:%d", d.disk.Size(), d.disk.ModTime().UnixNano())
+	v := fmt.Sprintf("%d:%d", disk.Size(), disk.ModTime().UnixNano())
+	// Hash ordinary files once at attach or save. Never scan a giant mapped
+	// file on the UI thread, or reread it on each edit.
+	if saved.len() <= 8<<20 {
+		v += fmt.Sprintf(":%t:%x", bom, digest(saved, 0, saved.len()))
+	}
+	return v
 }
 
 func (a *app) pollShared() {
@@ -188,16 +199,33 @@ func (a *app) pollShared() {
 	c := a.shared
 	select {
 	case <-c.done:
-		a.shared = nil
-		a.notify(iconWarning, "Shared session disconnected · local drafts kept")
+		a.shared = newSharedSession(func(ctx context.Context) (net.Conn, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
+				return dialDocumentHub(ctx)
+			}
+		})
+		a.notify(iconWarning, "Shared session reconnecting · local drafts kept")
 		return
 	default:
 	}
 	for len(c.rx) > 0 {
 		a.receiveShared(<-c.rx)
 	}
+	for _, v := range c.views {
+		v.present = false
+	}
+	for _, t := range a.Tabs {
+		if t.doc != nil {
+			if v := c.views[t.doc.sharedPath]; v != nil && v.tab == t {
+				v.present = true
+			}
+		}
+	}
 	for path, v := range c.views {
-		if v.tab.doc == nil || v.tab.doc.sharedPath != path || !slices.Contains(a.Tabs, v.tab) {
+		if !v.present {
 			if c.send(sharedMessage{Op: "close", Path: path}) {
 				delete(c.views, path)
 			}
@@ -230,8 +258,16 @@ func (a *app) pollShared() {
 				continue
 			}
 		}
-		base := sharedBase(d)
-		if !c.send(sharedMessage{Op: op, Path: path, Base: base, Revision: v.rev, Edits: diff(d.saved, d.root), BOM: d.bom, Group: len(d.undo), History: d.sharedHistory}) {
+		base := v.base
+		if op != "edit" {
+			base = sharedBase(d)
+		}
+		m := sharedMessage{Op: op, Path: path, Base: base, Revision: v.rev, Edits: diff(d.saved, d.root), BOM: d.bom, SavedBOM: d.savedBOM, Group: len(d.undo), History: d.sharedHistory}
+		if op == "saved" {
+			m.Prior, m.Written = v.base, diff(v.saved, d.saved)
+			m.Size, m.Mtime = d.disk.Size(), d.disk.ModTime().UnixNano()
+		}
+		if !c.send(m) {
 			return
 		}
 		v.root, v.saved, v.base, v.bom, v.pending = d.root, d.saved, base, d.bom, true
@@ -267,36 +303,47 @@ func (a *app) receiveShared(m sharedMessage) {
 		conflict()
 		return
 	}
+	// An in-flight edit is based on the old revision. The hub will send
+	// either a merged reply or a conflict once it sees that revision.
+	if v.pending && !m.Reply {
+		return
+	}
 	if m.Revision <= v.rev {
 		return
 	}
+	merged := d.root != v.root || d.saved != v.saved
 	if m.Op == "saved" && v.base != m.Base {
-		if a.busy(t) || v.root != d.root || v.pending {
+		if a.busy(t) || merged || v.base != m.Prior {
 			conflict()
 			return
 		}
-		next := &tab{Name: t.Name}
-		if a.loadTab(next) != nil {
+		// Keep the receiver's backing store and undo stack alive. A save
+		// changes the disk baseline, not the identity of the editor.
+		saved, ok := applyShared(d.saved, m.Written)
+		if !ok {
 			conflict()
 			return
 		}
-		if sharedBase(next.doc) != m.Base {
-			next.doc.close()
-			conflict()
-			return
+		var disk os.FileInfo
+		if f, ok := d.disk.(*sshFile); ok {
+			disk = &sshFile{project: f.project, name: f.name, rev: m.Base, size: m.Size, mtime: m.Mtime}
+		} else {
+			var err error
+			disk, err = os.Stat(d.path)
+			if err != nil || sharedVersion(disk, saved, m.SavedBOM) != m.Base {
+				conflict()
+				return
+			}
 		}
-		next.doc.carets = slices.Clone(d.carets)
-		next.doc.row, next.doc.col = d.row, d.col
-		next.doc.parked = d.parked
-		next.doc.sharedPath = m.Path
-		t.doc = next.doc
-		d.close()
-		d = t.doc
+		if len(diff(saved, d.root)) == 0 {
+			saved = d.root
+		}
+		d.disk, d.saved, d.savedBOM = disk, saved, m.SavedBOM
+		t.logged = nil
 	} else if v.base != m.Base {
 		conflict()
 		return
 	}
-	merged := d.root != v.root || d.saved != v.saved
 	if merged {
 		edits, ok := combineDrafts(m.Edits, diff(d.saved, d.root))
 		if !ok {
@@ -322,16 +369,23 @@ func (a *app) receiveShared(m sharedMessage) {
 	a.checkpointSoon()
 	a.paint = true
 }
-func (d *document) acceptShared(m sharedMessage) bool {
-	next := d.saved
+func applyShared(saved *tree, edits []delta) (*tree, bool) {
+	next := saved
 	end := next.len()
-	for i := len(m.Edits) - 1; i >= 0; i-- {
-		e := m.Edits[i]
-		if e.At < 0 || e.Remove < 0 || e.At > end || e.Remove > end-e.At || !e.matches(d.saved, e.At) {
-			return false
+	for i := len(edits) - 1; i >= 0; i-- {
+		e := edits[i]
+		if e.At < 0 || e.Remove < 0 || e.At > end || e.Remove > end-e.At || !e.matches(saved, e.At) {
+			return nil, false
 		}
 		next = next.replace(e.At, e.At+e.Remove, string(e.Add))
 		end = e.At
+	}
+	return next, true
+}
+func (d *document) acceptShared(m sharedMessage) bool {
+	next, ok := applyShared(d.saved, m.Edits)
+	if !ok {
+		return false
 	}
 	if m.History != 0 {
 		steps := d.undo
@@ -356,10 +410,33 @@ func (d *document) acceptShared(m sharedMessage) bool {
 		d.root = next
 		d.changed()
 	}
+	if len(m.Edits) == 0 {
+		d.root = d.saved
+	}
 	d.bom = m.BOM
 	d.lastType = time.Time{}
 	for i, c := range d.carets {
 		d.carets[i] = cursor{d.boundary(clamp(c.Anchor, 0, d.root.len())), d.boundary(clamp(c.Head, 0, d.root.len()))}
 	}
 	return true
+}
+
+// A process lock covers the full compare, publish and Timeline update even
+// if two windows request Save at the same time or the broker restarts.
+func (item *saveItem) writeShared() error {
+	if path := item.snapshot.sharedPath; path != "" {
+		dir, err := hubDirectory()
+		if err != nil {
+			return err
+		}
+		lock, err := os.OpenFile(filepath.Join(dir, sessionID(path)+".write"), os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		if lockSession(lock) != nil {
+			return fmt.Errorf("Another window is saving this document")
+		}
+	}
+	return item.capture.save(&item.snapshot, item.snapshot.save, true)
 }

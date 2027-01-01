@@ -154,7 +154,9 @@ func (a *app) openRevision(c historyCommit, restore, historical bool) {
 	if historical {
 		p.rightTitle, p.rightPath = p.leftTitle, c.file.path
 		p.leftTitle = "Previous version"
-		if c.file.before == "" {
+		if c.file.beforeCommit != "" {
+			p.leftTitle = c.file.beforeCommit[:7] + " · Read-only"
+		} else if c.file.before == "" {
 			p.leftTitle = "Empty file"
 		}
 		if c.file.from != "" {
@@ -227,7 +229,7 @@ func (p *revisionPreview) start(root string) {
 				if blob == "" {
 					return revisionDocument(nil)
 				}
-				if !file.local {
+				if !file.local || file.beforeCommit != "" && blob == file.before {
 					return readRevision(ctx, root, blob)
 				}
 				data, err := readSnapshot(blob)

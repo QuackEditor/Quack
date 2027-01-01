@@ -283,3 +283,43 @@ func TestTimelineGraphColors(t *testing.T) {
 		}
 	}
 }
+
+func TestTimelineOriginalAgainstCommit(t *testing.T) {
+	root, run := gitFixture(t)
+	name := "note.txt"
+	path := filepath.Join(root, name)
+	must(t, os.WriteFile(path, []byte("same\nold\n"), 0600))
+	run("add", name)
+	run("commit", "-qm", "base")
+	a := historyApp(t, root)
+	a.open(name)
+	must(t, (timelineWrite{dir: a.timelineDir(name), versions: 100, when: time.Now().UnixNano(), original: true, before: []byte("same\nnew\n"), after: []byte("saved\n")}).store())
+	a.loadHistory(name)
+	waitHistory(t, a)
+	h := a.history
+	h.hideGit = true
+	h.filterTimeline()
+	if len(h.rows) != 2 {
+		t.Fatal(h.rows)
+	}
+	f := h.rows[1].file
+	if f.beforeCommit != a.git.head || f.plus != 1 || f.minus != 1 {
+		t.Fatal(f)
+	}
+	// Simulate opening Original before the Git batch arrives.
+	all := h.timelineRows
+	local, err := localTimeline(a.timelineDir(name), name)
+	must(t, err)
+	h.timelineRows = local
+	h.originalBase = nil
+	h.filterTimeline()
+	a.chooseHistory(1, -1, false)
+	waitRevision(t, a)
+	h.timelineRows = append(local, all[2:]...)
+	a.linkOriginal(h)
+	waitHistory(t, a)
+	p := waitRevision(t, a)
+	if contents(p.old.root) != "same\nold\n" || contents(p.draft.root) != "same\nnew\n" || !strings.HasPrefix(p.leftTitle, a.git.head[:7]) {
+		t.Fatal(p.leftTitle)
+	}
+}

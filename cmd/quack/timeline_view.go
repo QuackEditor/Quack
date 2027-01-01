@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -21,6 +22,7 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 		}
 		label := "File saved"
 		if v.original != 0 {
+			f.original = true
 			label = "Original version"
 		}
 		rows = append(rows, historyCommit{file: f, id: fmt.Sprintf("save-%d", v.when), subject: label, when: v.when / 1e9})
@@ -91,6 +93,7 @@ func (a *app) pollTimeline() {
 			}
 			h.timelineRows = slices.DeleteFunc(h.timelineRows, func(c historyCommit) bool { return c.file.local })
 			h.timelineRows = append(b.rows, h.timelineRows...)
+			a.linkOriginal(h)
 			h.filterTimeline()
 			a.paint = true
 		default:
@@ -251,4 +254,68 @@ func timelineAge(days int) string {
 	default:
 		return strconv.Itoa(days/30) + " months ago"
 	}
+}
+
+// Resolve the original from the unfiltered history. The stored snapshot is
+// independent of Git, so its on-disk counts assume an empty baseline.
+func (a *app) linkOriginal(h *gitHistory) {
+	var original, base *historyCommit
+	for i := range h.timelineRows {
+		c := &h.timelineRows[i]
+		if c.file.original {
+			original = c
+			break
+		}
+	}
+	if original == nil {
+		return
+	}
+	for i := range h.timelineRows {
+		c := &h.timelineRows[i]
+		if !c.file.local && c.when <= original.when && (base == nil || c.when > base.when) {
+			base = c
+		}
+	}
+	if base == nil || base.file.blob == "" {
+		return
+	}
+	if f := h.originalBase; f != nil && f.blob == original.file.blob && f.beforeCommit == base.id {
+		original.file = f
+		return
+	}
+	f := *original.file
+	f.before, f.beforeCommit, f.from = base.file.blob, base.id, base.file.path
+	f.plus, f.minus = -1, -1
+	original.file = &f
+	h.originalBase = &f
+	// A user can select the local row before Git finishes streaming.
+	if p := a.revision; a.history == h && p != nil && p.historical && p.commit.id == original.id {
+		a.openRevision(*original, false, true)
+	}
+	result := make(chan [2]int, 1)
+	h.originalStats = result
+	go func(root, blob, path string) {
+		counts := [2]int{-1, -1}
+		defer func() { result <- counts; postWake() }()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		old, err := readRevision(ctx, root, blob)
+		if err != nil {
+			return
+		}
+		data, err := readSnapshot(path)
+		if err != nil {
+			return
+		}
+		body := data[bomSize(data):]
+		diff, err := compareLines(ctx, old.src.memory, leaf(region(inserted(body), 0, len(body))))
+		if err != nil {
+			return
+		}
+		counts = [2]int{}
+		for _, change := range diff.hunks {
+			counts[0] += change.added
+			counts[1] += change.removed
+		}
+	}(a.root, f.before, f.blob)
 }

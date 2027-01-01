@@ -800,7 +800,7 @@ Right-click a file in the tree and choose **Timeline**. The sidebar lists local 
 
 Click a row or use **↑** and **↓** to preview a change. The green and red counts before the time show lines added and removed. A save compares with the previous local snapshot. A commit compares with its Git parent, even if you staged only part of a save. Both sides are read-only. Press **Enter** to move focus into the preview.
 
-Quack captures **Original version** before the first eligible overwrite. The first version, including the oldest snapshot left after cleanup, compares against an empty file. Right-click a version and choose **Compare with Current** to see it alongside your editable draft, including unsaved edits.
+Quack captures **Original version** before the first eligible overwrite. Quack compares it with the most recent preceding Git version of the file, even when commits are hidden. Without an earlier Git version, or if cleanup removes a save’s predecessor, the comparison starts from an empty file. Right-click a version and choose **Compare with Current** to see it alongside your editable draft, including unsaved edits.
 
 In **Settings → Git & tools → Timeline**, configure these limits.
 

@@ -125,6 +125,8 @@ type historyBatch struct {
 
 type gitHistory struct {
 	timelineLayout
+	originalBase  *fileVersion
+	originalStats chan [2]int
 
 	timelineRows             []historyCommit
 	localResult              chan historyBatch
@@ -156,7 +158,7 @@ type gitHistory struct {
 }
 
 func (h *gitHistory) busy() bool {
-	return h != nil && (h.localResult != nil || h.loading || h.pending != nil || h.count != nil || h.inspect.busy())
+	return h != nil && (h.originalStats != nil || h.localResult != nil || h.loading || h.pending != nil || h.count != nil || h.inspect.busy())
 }
 
 // Snapshot the tips once so the labels, graph and click targets refer to
@@ -614,6 +616,13 @@ func (a *app) pollHistory() {
 }
 
 func (a *app) pollCommits(h *gitHistory) {
+	select {
+	case counts := <-h.originalStats:
+		h.originalStats = nil
+		h.originalBase.plus, h.originalBase.minus = counts[0], counts[1]
+		a.paint = true
+	default:
+	}
 	// A search for the next page can still be walking a long history.
 	// Never make opening a result wait for that unrelated work.
 	if h.inspect != nil {
@@ -664,6 +673,7 @@ func (a *app) readHistory(h *gitHistory) bool {
 					c.lane = b.lanes[c.id]
 				}
 			}
+			a.linkOriginal(h)
 			h.filterTimeline()
 			if b.err != nil && !b.done {
 				a.notify(iconWarning, b.err.Error())

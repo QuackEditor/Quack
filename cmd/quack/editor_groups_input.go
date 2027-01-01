@@ -401,7 +401,7 @@ func (a *app) groupMouse(e event) bool {
 		case evMouse:
 			icon := cursorArrow
 			a.withGroup(g, func(*document) {
-				if h := a.scopeAt(e.x, e.y); h != nil && (h.line >= 0 || h.path != "") {
+				if h := a.scopeAt(e.x, e.y); h != nil && (h.line >= 0 || h.label != "") {
 					icon = cursorHand
 					return
 				}

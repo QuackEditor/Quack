@@ -10,11 +10,11 @@ import (
 // Lines use source coordinates even when the editor is folded or wrapped.
 type scopeHit struct {
 	box
-	doc     *document
-	group   *editorGroup
-	version uint64
-	line    int
-	path    string
+	doc         *document
+	group       *editorGroup
+	version     uint64
+	line        int
+	path, label string
 }
 
 func (a *app) breadcrumbHeight(d *document) int {
@@ -28,8 +28,8 @@ func (a *app) breadcrumbHeight(d *document) int {
 	return h
 }
 
-func (a *app) scopeTarget(b box, d *document, line int, path string) bool {
-	a.scopeHits = append(a.scopeHits, scopeHit{b, d, a.paneGroup(), d.version, line, path})
+func (a *app) scopeTarget(b box, d *document, line int, path, label string) bool {
+	a.scopeHits = append(a.scopeHits, scopeHit{b, d, a.paneGroup(), d.version, line, path, label})
 	return a.overTool(b) && !a.editorSeparatorAt(a.mx, a.my)
 }
 
@@ -55,7 +55,7 @@ func (a *app) scopeMouse(e event, wasX, wasY int) bool {
 		return false
 	}
 	a.paint = true
-	link := h.line >= 0 || h.path != ""
+	link := h.line >= 0 || h.label != ""
 	if e.kind == evMouse {
 		a.refreshSymbolLink()
 		if a.win != nil {
@@ -72,20 +72,22 @@ func (a *app) scopeMouse(e event, wasX, wasY int) bool {
 	}
 	a.blurFind()
 	a.dismissHover()
+	if h.label != "" && (!a.symbolHeld || h.path == "" && h.line < 0) {
+		a.pickBreadcrumb(*h)
+		return true
+	}
 	if h.path != "" {
 		a.LeftSidebarHidden = false
 		a.revealEntry(h.path)
 		return true
 	}
 	d := h.doc
-	a.remember(a.location())
 	a.keepPreview()
 	a.focus = "code"
 	pos := d.root.start(h.line)
 	b := scopePrefix(d.root, h.line)
 	pos += len(b) - len(bytes.TrimLeft(b, " \t"))
-	d.set(point(pos))
-	a.revealJump(h.line)
+	a.goTo(jumpTarget{at: pos}, a.location())
 	a.blink.restart()
 	return true
 }
@@ -185,7 +187,7 @@ func (a *app) drawScopes(s scrollList, d *document, edge, right int, pins pinned
 		}
 		a.clip = b
 		bg := a.bg
-		if a.scopeTarget(b, d, line, "") {
+		if a.scopeTarget(b, d, line, "", "") {
 			bg = a.hover
 		}
 		a.fillBox(b, bg)
@@ -218,7 +220,7 @@ func (a *app) drawBreadcrumbs(d *document, b box) {
 	a.clip = b
 	a.fillBox(b, a.top)
 	a.bottomLine(b.x, b.y+b.h, b.w, a.border)
-	a.scopeTarget(b, d, -1, "")
+	a.scopeTarget(b, d, -1, "", "")
 	var parts [16]crumb
 	n := 0
 	add := func(label, path string, line int) {
@@ -262,7 +264,7 @@ func (a *app) drawBreadcrumbs(d *document, b box) {
 		}
 	}
 	const gap = 20
-	room := b.w - 24
+	room := b.w - 24 - chevronWidth
 	first := n - 1
 	if first < 0 || room <= 0 {
 		a.full()
@@ -291,12 +293,18 @@ func (a *app) drawBreadcrumbs(d *document, b box) {
 			fg = a.teal
 		}
 		hit := box{x - 5, b.y + 2, p.width + 10, b.h - 4}
-		if a.scopeTarget(hit, d, p.line, p.path) && (p.line >= 0 || p.path != "") {
+		if i == n-1 {
+			hit.w += chevronWidth
+		}
+		if a.scopeTarget(hit, d, p.line, p.path, parts[i].text) {
 			a.fillBox(hit, a.hover)
 			fg = a.fg
 		}
 		a.note(x, mid+4, p.text, fg)
 		x += p.width
+		if i == n-1 {
+			a.icon(iconDown, x+chevronWidth/2+2, mid, a.muted)
+		}
 	}
 	a.full()
 }

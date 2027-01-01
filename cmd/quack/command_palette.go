@@ -7,6 +7,7 @@ import (
 )
 
 type commandPalette struct {
+	anchor       box // optional control that opened a contextual picker
 	auth         *authPrompt
 	submit       func(string)
 	allowEmpty   bool
@@ -391,6 +392,28 @@ func (a *app) commandLayout() commandLayout {
 		w = min(w, max(280, a.Width))
 	}
 	b := box{(a.w - w) / 2, y, w, head + 8 + rows*stride}
+	if anchor := p.anchor; anchor.w > 0 {
+		// Let the list cross pane edges. Prefer below the control and flip
+		// above it for a lower split with more room above.
+		const pad, gap = 8, 4
+		below := a.h - pad - anchor.y - anchor.h - gap
+		above := anchor.y - gap - pad
+		want := min(10, len(p.matches))
+		available := below
+		up := above > below && below < head+8+want*stride
+		if up {
+			available = above
+		}
+		rows = max(1, min(want, (available-head-8)/stride))
+		w = min(w, 400)
+		b.w, b.h = w, head+8+rows*stride
+		b.x = clamp(anchor.x, pad, a.w-pad-w)
+		b.y = anchor.y + anchor.h + gap
+		if up {
+			b.y = anchor.y - gap - b.h
+		}
+		b.y = clamp(b.y, pad, max(pad, a.h-pad-b.h))
+	}
 	l := commandLayout{
 		palette: p,
 		panel:   b,

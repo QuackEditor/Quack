@@ -89,7 +89,7 @@ func TestScopeClicks(t *testing.T) {
 	d := a.doc()
 	d.set(point(d.root.start(17)))
 	b := box{a.codeX(), a.editorList().top(), 180, a.lh}
-	a.scopeTarget(b, d, 1, "")
+	a.scopeTarget(b, d, 1, "", "")
 	if a.editorRegion(b.x+5, b.y+5) == editorText {
 		t.Fatal("text hover underneath header")
 	}
@@ -171,7 +171,7 @@ func TestScopeSplit(t *testing.T) {
 			t.Fatal("parked headers", p)
 		}
 		hit = box{a.codeX(), s.top(), 120, a.lh}
-		a.scopeTarget(hit, d, 1, "")
+		a.scopeTarget(hit, d, 1, "", "")
 	})
 	clickAt(a, hit.x+4, hit.y+5)
 	if a.groups.focus != other || d.main().Head != d.root.start(1)+1 {

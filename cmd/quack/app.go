@@ -257,32 +257,39 @@ func (a *app) listLocal(selected string) {
 		}
 		// ReadDir already sorts by name. Preserve that order in both groups.
 		a.entries = slices.Grow(a.entries, len(items))
-		for _, dirs := range []bool{true, false} {
-			for _, item := range items {
-				if item.IsDir() != dirs || item.Name() == ".git" {
-					continue
-				}
-				name := item.Name()
-				if parent != "" {
-					name = parent + string(filepath.Separator) + name
-				}
-				if a.moving != nil && strings.HasPrefix(item.Name(), ".quack-move-") {
-					continue
-				}
-				if a.copying != nil && name == a.copying.stage {
-					continue
-				}
-				if name == selected {
-					a.treeSelect = len(a.entries)
-				}
-				a.entries = append(a.entries, entry{name: name, dir: dirs, depth: depth})
-				if dirs && a.Expanded[name] {
-					list(name, depth+1)
-				}
+		a.visitLocalItems(parent, items, func(name string, dir bool) {
+			if name == selected {
+				a.treeSelect = len(a.entries)
 			}
-		}
+			a.entries = append(a.entries, entry{name: name, dir: dir, depth: depth})
+			if dir && a.Expanded[name] {
+				list(name, depth+1)
+			}
+		})
 	}
 	list("", 0)
+}
+
+// Keep folder pickers and the sidebar in the same order, excluding temporary files.
+func (a *app) visitLocalItems(parent string, items []os.DirEntry, visit func(string, bool)) {
+	for _, dirs := range []bool{true, false} {
+		for _, item := range items {
+			if item.IsDir() != dirs || item.Name() == ".git" {
+				continue
+			}
+			name := item.Name()
+			if parent != "" {
+				name = parent + string(filepath.Separator) + name
+			}
+			if a.moving != nil && strings.HasPrefix(item.Name(), ".quack-move-") {
+				continue
+			}
+			if a.copying != nil && name == a.copying.stage {
+				continue
+			}
+			visit(name, dirs)
+		}
+	}
 }
 
 func (a *app) message(s string) { a.notify(iconInfo, s) }

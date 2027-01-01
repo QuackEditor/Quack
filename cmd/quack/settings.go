@@ -146,6 +146,25 @@ func (a *app) closeWindow() {
 	a.toggleSettings()
 }
 
+// Selecting Settings in the application menu always brings it forward.
+func (a *app) menuSettings() {
+	if a.settings != nil {
+		if a.win != nil && a.win.handle != nil {
+			a.win.raise()
+		}
+		return
+	}
+	if a.confirming() || a.naming != nil {
+		return
+	}
+	if a.picker != nil {
+		a.finishCommands(false)
+	}
+	a.treeMenu = nil
+	a.status.menu = 0
+	a.toggleSettings()
+}
+
 func (a *app) toggleSettings() {
 	a.stopScroll()
 	a.drag, a.pressed = "", noButton

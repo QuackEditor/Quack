@@ -541,3 +541,34 @@ func TestPreferenceNavigation(t *testing.T) {
 		t.Fatal("compact category list missing")
 	}
 }
+
+func TestApplicationMenuSettings(t *testing.T) {
+	a := settingsApp(900)
+	a.toggleSettings()
+	a.dialog = "close"
+	a.menuSettings()
+	if a.settings != nil {
+		t.Fatal("opened Settings over a confirmation")
+	}
+	a.dialog = ""
+	a.menuSettings()
+	if a.settings == nil {
+		t.Fatal("menu did not open project Settings")
+	}
+	page := a.settings
+	a.menuSettings()
+	if a.settings != page {
+		t.Fatal("repeated menu selection dismissed or reset Settings")
+	}
+	a.toggleSettings()
+	a.welcome = &welcomeScreen{pending: make(chan projectResult)}
+	a.welcomeEvent(event{kind: evSettings})
+	if a.settings != nil {
+		t.Fatal("opened Settings while loading a project")
+	}
+	a.welcome.pending = nil
+	a.welcomeEvent(event{kind: evSettings})
+	if a.settings == nil {
+		t.Fatal("menu did not open welcome Settings")
+	}
+}

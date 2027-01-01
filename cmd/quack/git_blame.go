@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,9 +20,9 @@ type attribution struct {
 	original                         int
 }
 type blameKey struct {
-	name, path, head string
-	root             *tree
-	uncommitted, bom bool
+	name, path, head       string
+	root                   *tree
+	uncommitted, bom, file bool
 }
 type blameResult struct {
 	first, end int
@@ -36,11 +37,11 @@ type blameHit struct {
 type blameTracker struct {
 	key blameKey
 	blameResult
-	hits                   []blameHit
-	due                    time.Time
-	firstWanted, endWanted int
-	pending                <-chan blameResult
-	cancel                 context.CancelFunc
+	hits        []blameHit
+	due         time.Time
+	firstWanted int
+	pending     <-chan blameResult
+	cancel      context.CancelFunc
 }
 
 func (b *blameTracker) stop() {
@@ -64,14 +65,18 @@ func (a *app) blameKey() blameKey {
 	if f, ok := a.git.staged[path]; ok && f.kind == gitRenamed {
 		path = f.from
 	}
-	return blameKey{name, path, a.git.head, d.root, m.kind == gitUntracked || m.kind == gitAdded || a.git.head == "(initial)", d.hasBOM()}
+	return blameKey{name, path, a.git.head, d.root, m.kind == gitUntracked || m.kind == gitAdded || a.git.head == "(initial)", d.hasBOM(), a.prefs.FileBlame}
 }
 
 func (a *app) tickBlame(now time.Time) {
 	b := &a.blame
 	key := a.blameKey()
 	if key != b.key {
+		editing := key.path == b.key.path && key.root != b.key.root && b.key.root != nil
 		b.stop()
+		if editing && key.file {
+			b.due = now.Add(160 * time.Millisecond)
+		}
 		b.key = key
 		a.paint = true
 	}
@@ -99,7 +104,17 @@ func (a *app) tickBlame(now time.Time) {
 		case result := <-b.pending:
 			b.cancel()
 			b.pending, b.cancel = nil, nil
-			b.blameResult = result
+			if key.file {
+				// A failed prefetch must not erase already visible authors.
+				b.err = result.err
+				if result.err == nil {
+					b.cachePages(result)
+				} else {
+					b.first, b.end = result.first, result.end
+				}
+			} else {
+				b.blameResult = result
+			}
 			if result.err != nil {
 				a.message("Git blame unavailable · " + result.err.Error())
 			}
@@ -107,31 +122,43 @@ func (a *app) tickBlame(now time.Time) {
 		default:
 		}
 	}
-	if end <= first || first >= b.first && end <= b.end {
+	if end <= first {
 		b.due = time.Time{}
 		return
 	}
-	if b.pending != nil && first >= b.firstWanted && end <= b.endWanted {
-		return
-	}
-	if b.due.IsZero() || first != b.firstWanted || end != b.endWanted {
-		if b.cancel != nil {
-			b.cancel()
-			b.cancel, b.pending = nil, nil
+	if key.file {
+		// Let one request finish while scrolling. The next tick uses the
+		// latest viewport, without queuing intermediate scroll positions.
+		if b.pending != nil || now.Before(b.due) {
+			return
 		}
-		b.firstWanted, b.endWanted = first, end
-		b.due = now.Add(160 * time.Millisecond)
-		return
+		b.due = time.Time{}
+		first, end = b.missingPages(first, end, count)
+		if end <= first || b.err != nil && first == b.first && end == b.end {
+			return
+		}
+	} else {
+		if first >= b.first && end <= b.end {
+			b.due = time.Time{}
+			return
+		}
+		if b.pending != nil && first == b.firstWanted {
+			return
+		}
+		if b.due.IsZero() || first != b.firstWanted {
+			if b.cancel != nil {
+				b.cancel()
+				b.cancel, b.pending = nil, nil
+			}
+			b.firstWanted = first
+			b.due = now.Add(160 * time.Millisecond)
+			return
+		}
+		if now.Before(b.due) {
+			return
+		}
+		b.due = time.Time{}
 	}
-	if now.Before(b.due) {
-		return
-	}
-	b.due = time.Time{}
-	if a.prefs.FileBlame {
-		margin := max(32, end-first)
-		first, end = max(0, first-margin), min(count, end+margin)
-	}
-	b.firstWanted, b.endWanted = first, end
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	ch := make(chan blameResult, 1)
 	b.cancel, b.pending = cancel, ch
@@ -143,6 +170,48 @@ func (a *app) tickBlame(now time.Time) {
 		result.err = result.read(ctx, repo, key)
 		ch <- result
 	}()
+}
+
+// A page amortizes Git's history walk across many scroll events. Start
+// the next page while there is still room to scroll in either direction.
+const blamePage = 512
+
+func (b *blameTracker) missingPages(first, end, count int) (int, int) {
+	margin := max(96, end-first)
+	start := max(0, first-margin) / blamePage * blamePage
+	limit := min(count, end+margin)
+	for start < limit {
+		if _, cached := b.rows[start]; !cached {
+			stop := start + blamePage
+			for stop < limit {
+				if _, cached := b.rows[stop]; cached {
+					break
+				}
+				stop += blamePage
+			}
+			return start, min(count, stop)
+		}
+		start += blamePage
+	}
+	return 0, 0
+}
+
+func (b *blameTracker) cachePages(r blameResult) {
+	// Only complete pages enter this cache. Keep nearby pages for reversals
+	// and prune whole pages on large files, never on a scroll event.
+	if b.rows == nil {
+		b.rows = r.rows
+	} else {
+		maps.Copy(b.rows, r.rows)
+	}
+	b.data = r.data
+	if len(b.rows) > 8*blamePage {
+		for line := range b.rows {
+			if line < r.first-3*blamePage || line >= r.end+3*blamePage {
+				delete(b.rows, line)
+			}
+		}
+	}
 }
 
 func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
@@ -215,7 +284,13 @@ func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
 			r.rows[dst-1+i] = entry
 		}
 	}
-	return scan.Err()
+	if err := scan.Err(); err != nil {
+		return err
+	}
+	if len(r.rows) != r.end-r.first {
+		return fmt.Errorf("incomplete blame range")
+	}
+	return nil
 }
 
 func (a *app) blameWidth(d *document) int {

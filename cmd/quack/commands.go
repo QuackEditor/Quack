@@ -122,6 +122,12 @@ const (
 	lspRename
 	lspSignature
 	lspActions
+	lspRefactor
+	lspExtract
+	lspInline
+	lspRewrite
+	lspOrganizeImports
+	lspFixAll
 	lspSymbols
 	toggleSemantic
 	toggleGitView
@@ -654,7 +660,7 @@ func (a *app) runCommand(c command) {
 			a.message("LSP disabled")
 		}
 		a.applyPreferences(p)
-	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols:
+	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols, lspRefactor, lspExtract, lspInline, lspRewrite, lspOrganizeImports, lspFixAll:
 		a.askLSP(c.id)
 	case existingKey:
 		a.shortcutAction(c.event())

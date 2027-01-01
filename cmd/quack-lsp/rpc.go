@@ -89,8 +89,13 @@ type server struct {
 	diagnosticURI  string
 	diagnostics    diagnosticInbox
 	folding        bool
-	tokens         tokenSession
-	disk           diskFiles
+
+	resolveActions          bool
+	actionID, actionVersion int
+	deferredActions         map[int]json.RawMessage
+
+	tokens tokenSession
+	disk   diskFiles
 }
 
 // Keep a bounded excerpt for startup errors while always draining the pipe.

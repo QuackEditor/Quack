@@ -607,6 +607,7 @@ Search for `LSP` in the palette or right-click a symbol for navigation and editi
 | Autocomplete | `Ctrl+Space` |
 | Signature Help | `Ctrl+Shift+Space` |
 | Quick Fix and Code Actions | `Ctrl+.` |
+| Refactor… | `Ctrl+Shift+.` |
 | Go to Project Symbol | `Ctrl+T` |
 | Go to Definition | `F12` |
 | Go to Type Definition | `Alt+F12` |
@@ -619,6 +620,8 @@ With **Show inline hints** enabled, pause after a word prefix or a dot for sugge
 For **Quick Fix and Code Actions**, place the cursor on a diagnostic or select code. Pick an action and review the affected files before applying it to drafts. Quack offers text edits inside the project and skips actions that require server commands or file operations.
 
 **Go to Project Symbol** opens the sidebar with all available symbols for the active language server. Type to filter results as you go, or clear the field to see the full list again. Quack combines server results with local file outlines, including unsaved drafts. Click a result or use the arrow keys and Enter to jump to it. Use `Alt+Left` to go back.
+
+Select an expression or a block and press **Refactor…** (`Ctrl+Shift+.`) to see transformations offered by the language server. For example, with `gopls`, select an expression to extract a variable or a statement to extract a function. You can also use **LSP: Extract...**, **LSP: Inline...** or **LSP: Rewrite...** in the command palette to narrow the results. **LSP: Organize Imports** and **LSP: Fix All** request file-wide actions when supported. Choose an action to review the edits, then apply them to drafts or cancel. Command-only actions and file operations are skipped.
 
 For **Rename Symbol**, enter the new name and review the list of affected files. Choose a file to inspect its replacements. **Apply to drafts** changes all affected tabs together. Undo once per tab or use **Save All** to write the changes. Quack rejects renames that require file operations or edits outside the project.
 

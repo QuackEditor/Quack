@@ -119,6 +119,7 @@ func (a *app) commandList(recentOnly bool) {
 		}
 		p.all = append(p.all, command{name: label, id: toggleSemantic})
 		if a.lspAvailable() {
+			p.all = append(p.all, refactorCommands[:]...)
 			for _, action := range symbolActions {
 				c := action.command
 				c.name = "LSP: " + c.name

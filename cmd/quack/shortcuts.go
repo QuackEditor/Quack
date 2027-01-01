@@ -59,6 +59,7 @@ var shortcutCommands = func() []command {
 		command{name: "Toggle LSP", id: toggleLSP},
 		command{name: "Toggle Semantic Highlighting", id: toggleSemantic},
 	)
+	list = append(list, refactorCommands[:]...)
 	for _, action := range symbolActions {
 		c := action.command
 		c.name = "LSP: " + c.name
@@ -393,7 +394,7 @@ func (a *app) shortcutApplies(c command) bool {
 	switch c.id {
 	case mergeUseCurrent, mergeUseIncoming, mergeUseBoth:
 		return code && a.syncUI.editor != nil
-	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols:
+	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols, lspRefactor, lspExtract, lspInline, lspRewrite, lspOrganizeImports, lspFixAll:
 		return code && a.prefs.EnableLSP && a.lspAvailable()
 	case acceptCompletion:
 		if a.syncUI.editor != nil {

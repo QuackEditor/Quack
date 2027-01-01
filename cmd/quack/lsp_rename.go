@@ -70,14 +70,27 @@ func (a *app) reviewWorkspaceEdits(s lspSnapshot, edits map[string][]lspbridge.T
 				f := files[i-2]
 				rows := []string{"Back to " + strings.ToLower(operation)}
 				for _, edit := range f.edits {
-					p := edit.Range.Start
-					rows = append(rows, fmt.Sprintf("%d:%d   →   %s", p.Line+1, p.Character+1, strings.ReplaceAll(edit.NewText, "\n", " ")))
+					rows = append(rows, workspaceEditLabel(edit))
 				}
 				a.choices(f.name, rows, func(int) { review() })
 			}
 		})
 	}
 	review()
+}
+
+func workspaceEditLabel(edit lspbridge.TextEdit) string {
+	start, end := edit.Range.Start, edit.Range.End
+	at := fmt.Sprintf("%d:%d", start.Line+1, start.Character+1)
+	text := strings.ReplaceAll(edit.NewText, "\n", " ↵ ")
+	if start == end {
+		return at + "   Insert   " + text
+	}
+	span := fmt.Sprintf("%s–%d:%d", at, end.Line+1, end.Character+1)
+	if text == "" {
+		return span + "   Delete"
+	}
+	return span + "   →   " + text
 }
 
 func lspChanges(d *document, edits []lspbridge.TextEdit) ([]change, error) {

@@ -279,3 +279,86 @@ func TestGitBlameSwitchDuringLookup(t *testing.T) {
 		t.Fatal("blame inspection survived a tab switch")
 	}
 }
+
+func TestGitBlameHover(t *testing.T) {
+	a := scrollApp()
+	a.focused, a.h, a.git.branch = true, 500, "main"
+	a.doc().src = &source{}
+	a.prefs.LineBlame, a.prefs.FileBlame, a.prefs.GitAvatars = true, true, avatarOff
+	prepareStatusPainter(a)
+	entry := attribution{id: "1234567", author: "Quack", subject: "Hover", when: time.Now().Unix()}
+	a.blame.key = a.blameKey()
+	a.blame.rows = map[int]attribution{0: entry}
+	const y = 150
+	draw := func() {
+		a.list, a.blame.hits = a.list[:0], a.blame.hits[:0]
+		a.drawBlame(a.doc(), 0, y, a.Width, 500, a.codeRight(), true)
+	}
+	draw()
+	if len(a.blame.hits) != 2 {
+		t.Fatal(a.blame.hits)
+	}
+	for i, hit := range a.blame.hits {
+		a.mouse(event{kind: evMouse, x: hit.x + 2, y: y + 1})
+		draw()
+		background := false
+		bright := 0
+		for _, q := range a.list {
+			if q.color == a.hover {
+				background = true
+				if int(q.x) != a.Width || int(q.y) != y || int(q.w) != a.blameWidth(a.doc()) || int(q.h) != a.lh {
+					t.Fatal("hover must cover exactly the blame gutter row", q)
+				}
+			}
+			if q.color == a.fg {
+				bright++
+				if !hit.has(int(q.x), y) {
+					t.Fatal("other annotation highlighted")
+				}
+			}
+		}
+		if background != (i == 0) {
+			t.Fatal("only the gutter should have a hover background", hit)
+		}
+		if bright != len(entry.author) {
+			t.Fatalf("bright glyphs: %d", bright)
+		}
+		a.buttonHint, a.buttonHintAt = entry.author, time.Time{}
+		hint := func() quad {
+			a.list = a.list[:0]
+			a.drawButtonHint()
+			for _, q := range a.list {
+				if q.color == a.fg {
+					return q
+				}
+			}
+			t.Fatal("missing author hint")
+			return quad{}
+		}
+		first := hint()
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: a.mx + 12, y: y + a.lh - 1})
+		if !a.paint {
+			t.Fatal("moving within the same annotation did not repaint")
+		}
+		last := hint()
+		if last.x != first.x+12 || last.y != first.y+uint16(a.lh-2) || int(last.y)+11 > y {
+			t.Fatal("hint did not follow above line", first, last)
+		}
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: hit.x + hit.w, y: a.my})
+		if !a.paint {
+			t.Fatal("leaving annotation did not repaint")
+		}
+		draw()
+		a.drawButtonHint()
+		if a.buttonHint != "" {
+			t.Fatal("hint remained after leaving")
+		}
+		for _, q := range a.list {
+			if q.color == a.fg || q.color == a.hover {
+				t.Fatal("blame stayed highlighted after leaving")
+			}
+		}
+	}
+}

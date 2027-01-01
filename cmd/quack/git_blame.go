@@ -365,6 +365,15 @@ func (a *app) inlineBlameColumns(d *document, space int) int {
 	return end + min((width+a.cw-1)/a.cw, space/a.cw-1)
 }
 
+func (a *app) registerBlameHit(bounds box, entry attribution) bool {
+	if entry.id == "" {
+		return false
+	}
+	a.blame.hits = append(a.blame.hits, blameHit{bounds, entry})
+	return a.focused && a.drag == "" && bounds.has(a.mx, a.my) &&
+		a.my >= a.editorList().top() && a.my < a.editorBottom()
+}
+
 func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool) {
 	b := &a.blame
 	if d.readOnly || b.key.root != d.root {
@@ -377,6 +386,11 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if width := a.blameWidth(d); width > 0 {
 		label, age := entry.authorAge()
 		x := edge + 7
+		color := a.dim
+		if a.registerBlameHit(box{x, y, width - 14, a.lh}, entry) {
+			a.fill(edge, y, width, a.lh, a.hover)
+			color = a.fg
+		}
 		a.rightLine(edge+width, y, a.lh, a.border)
 		size := width - 14
 		if age != "" {
@@ -387,10 +401,7 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 		textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
 		size -= a.drawBlameHash(entry.id, edge, x+size, y, size-(textX-x))
 		if size > textX-x {
-			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), a.dim)
-		}
-		if entry.id != "" {
-			b.hits = append(b.hits, blameHit{box{x, y, width - 14, a.lh}, entry})
+			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), color)
 		}
 	}
 	if !inline {
@@ -401,22 +412,38 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 		return
 	}
 	textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
-	x1 := a.note(textX, y+a.lh/2+4, a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad), a.dim)
-	if entry.id != "" && x1 > x {
-		b.hits = append(b.hits, blameHit{box{x, y, x1 - x, a.lh}, entry})
+	label := a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad)
+	if label == "" {
+		return
 	}
+	if !a.registerBlameHit(box{x, y, textX + a.width(&a.small, label) - x, a.lh}, entry) {
+		a.note(textX, y+a.lh/2+4, label, a.dim)
+		return
+	}
+	// Middle truncation can cut the name before the age and subject.
+	name := authorName(entry.author, entry.email)
+	if !strings.HasPrefix(label, name) {
+		name, _, _ = strings.Cut(label, "…")
+	}
+	baseline := a.drawY(y + a.lh/2 + 4)
+	pen := a.labelFrom(&a.small, textX, 0, baseline, name, a.fg)
+	a.labelFrom(&a.small, textX, pen, baseline, label[len(name):], a.dim)
 }
 
 func (a *app) blameAt(x, y int) attribution {
+	return a.blameHitAt(x, y).entry
+}
+
+func (a *app) blameHitAt(x, y int) blameHit {
 	if len(a.blame.hits) == 0 || a.blame.key != a.blameKey() || y < a.editorList().top() || y >= a.editorBottom() {
-		return attribution{}
+		return blameHit{}
 	}
 	for _, hit := range a.blame.hits {
 		if hit.has(x, y) {
-			return hit.entry
+			return hit
 		}
 	}
-	return attribution{}
+	return blameHit{}
 }
 
 func (a *app) openAttribution(entry attribution) {

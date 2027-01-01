@@ -54,6 +54,12 @@ func TestGitBlameHashes(t *testing.T) {
 	if len(wide) != 7 || a.blameAt(int(wide[0].x), 100).id != id {
 		t.Fatal("expected seven clickable hash glyphs", wide)
 	}
+	// The seven-pixel test font puts the author first and the age last.
+	left := a.Width + 7
+	right := a.Width + a.blameWidth(a.doc()) - 7
+	if int(wide[0].x) < left+7*len("Quack")+8 || int(wide[6].x+wide[6].w) != right-7*len("now")-6 {
+		t.Fatal("expected author, hash, age", wide)
+	}
 	other := draw("abc1235", 1200)
 	if len(other) != 7 || other[0].color == wide[0].color {
 		t.Fatal("different commits have the same tint", other)

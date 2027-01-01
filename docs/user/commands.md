@@ -51,6 +51,8 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 | Accept Next Word of Completion | `Ctrl+\` |
 | Add Cursor Above | `Ctrl+Alt+Up` |
 | Add Cursor Below | `Ctrl+Alt+Down` |
+| Add Folder to Workspace... | — |
+| Add SSH Folder to Workspace... | — |
 | Change File Encoding | — |
 | Change Language | — |
 | Close Comparison | — |
@@ -65,13 +67,13 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 | Convert Indentation to Tabs | — |
 | Convert to Lowercase | — |
 | Convert to Uppercase | — |
-| Copy | `Ctrl+C` |
 | Copy Absolute Path | — |
 | Copy File Location | `Ctrl+Shift+C` |
 | Copy Matching Paths | — |
 | Copy Original Git Lines | — |
 | Copy Selection to New File | — |
 | Copy Terminal Selection | — |
+| Copy | `Ctrl+C` |
 | Cut | `Ctrl+X` |
 | Delete Line | `Ctrl+Shift+K` |
 | Duplicate Line Down | `Alt+Shift+Down` |
@@ -86,13 +88,12 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 | Filter Lines Excluding | — |
 | Filter Project Search Files | — |
 | Find Hex Bytes | `Ctrl+Alt+F` |
-| Find Next | `F3` |
-| Find Previous | `Shift+F3` |
 | Find in File | `Ctrl+F` |
 | Find in Project | `Ctrl+Shift+F` |
+| Find Next | `F3` |
+| Find Previous | `Shift+F3` |
 | Focus Next Editor Group | `Ctrl+Alt+PageDown` |
 | Focus Previous Editor Group | `Ctrl+Alt+PageUp` |
-| Fold | `Ctrl+Shift+[` |
 | Fold 1 | — |
 | Fold 2 | — |
 | Fold 3 | — |
@@ -101,6 +102,7 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 | Fold 6 | — |
 | Fold All | — |
 | Fold by Level | — |
+| Fold | `Ctrl+Shift+[` |
 | Go Back | `Alt+Left` |
 | Go Forward | `Alt+Right` |
 | Go to Line, Column or Percentage | `Ctrl+G` |
@@ -145,12 +147,14 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 | Next Terminal | — |
 | Open Containing Folder | — |
 | Open Copied Location | — |
+| Open Folder in New Window | — |
 | Open Git Changed File | — |
 | Open Settings | `Ctrl+,` |
-| Paste One Line per Cursor | — |
-| Paste Without Reindenting | `Ctrl+Shift+V` |
+| Open Workspace... | — |
 | Paste and Indent | `Ctrl+V` |
 | Paste into Terminal | — |
+| Paste One Line per Cursor | — |
+| Paste Without Reindenting | `Ctrl+Shift+V` |
 | Pin or Unpin Tab | — |
 | Previous Changed File in Git | `Shift+F8` |
 | Previous Git Change | `Shift+F7` |
@@ -186,14 +190,16 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 | Save All | `Ctrl+Shift+S` |
 | Save File | `Ctrl+S` |
 | Save Macro | — |
+| Save Workspace As... | — |
 | Search Jump History | — |
-| Select All | `Ctrl+A` |
 | Select All Occurrences | `Ctrl+Alt+D` |
+| Select All | `Ctrl+A` |
 | Select Inside Brackets | — |
 | Select Line | `Ctrl+L` |
 | Select Next Occurrence | `Ctrl+D` |
 | Select to Next Subword | `Ctrl+Alt+Shift+Right` |
 | Select to Previous Subword | `Ctrl+Alt+Shift+Left` |
+| Set Up Remote Tools... | — |
 | Show Effective File Settings | — |
 | Show Output Panel | — |
 | Show Problems Panel | — |
@@ -235,8 +241,9 @@ Use `Ctrl+Shift+P` to run any available command. The keys below are the defaults
 
 | Command | Default shortcut |
 | --- | --- |
-| Undo | `Ctrl+Z` |
 | Undo Cursor Movement | `Ctrl+Shift+U` |
-| Unfold | `Ctrl+Shift+]` |
+| Undo | `Ctrl+Z` |
 | Unfold All | — |
+| Unfold | `Ctrl+Shift+]` |
 | Use Default Word Wrap | — |
+| Workspace Git Graph | — |

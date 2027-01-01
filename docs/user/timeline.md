@@ -26,7 +26,7 @@ Recovery uses local Timeline snapshots. For snapshots from earlier Quack version
 
 When moving a file or folder to Trash, Quack also snapshots eligible text files, including files you haven’t edited. This extra capture covers up to 1,000 files and 32 MiB per operation. It skips symbolic links, Git metadata and binary files.
 
-Use the system Trash to recover an entire folder or preserve file permissions. Recovery is unavailable over SSH.
+Use the system Trash to recover an entire folder or preserve file permissions. For SSH, enable Timeline for SSH to keep eligible snapshots locally. Reconnect before browsing or restoring deleted files. Capturing a snapshot when moving a remote file to Trash requires [remote tools](offline.md).
 
 ## Choose what to keep
 

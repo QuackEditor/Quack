@@ -15,6 +15,7 @@ Open a folder, edit your first file or look up a shortcut. Each guide walks you 
 - [Files and folders](files.md) Create, rename, copy and delete items in the sidebar.
 - [Tabs and previews](tabs.md) Preview files without filling the tab bar.
 - [Split editors](split.md) See two parts of one file or keep a second file in view.
+- [Workspaces](workspaces.md) Open local and remote folders together.
 - [File history](timeline.md) Compare saved versions or bring back a deleted file.
 - [Binary files](binary.md) Search a file by text or hex value.
 
@@ -51,6 +52,7 @@ Open a folder, edit your first file or look up a shortcut. Each guide walks you 
 - [Merge and rebase](merge.md) Choose a merge or rebase and resolve conflicting edits.
 - [Edit commits](rewrite.md) Reorder, combine, copy or undo commits.
 - [Stash and discard](stash.md) Keep unfinished work for later or discard changes to a file.
+- [Workspace Git](workspace-git.md) Review and update multiple repositories.
 - [Author pictures](avatars.md) Use local initials or decide what to share with a Git host.
 
 ## Terminal
@@ -61,6 +63,7 @@ Open a folder, edit your first file or look up a shortcut. Each guide walks you 
 ## Remote development
 
 - [SSH folders](remote.md) Edit files on a server and keep a local draft.
+- [Tools and offline drafts](offline.md) Run tools remotely and save after reconnecting.
 
 ## Extensions
 

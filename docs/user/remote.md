@@ -6,7 +6,7 @@ Edit files on a server and keep a local draft.
 
 Quack uses the local OpenSSH client and your SSH configuration. First connect with `ssh` in a terminal to verify the host key and confirm you can log in without a prompt. Load your key into your SSH agent if needed. Passwords in URLs are rejected.
 
-The Unix server needs `python3` (3.8 or later) on its command path. Quack sends a small helper over SSH for the session. There is nothing to install on the server.
+The Unix server needs `python3` (3.8 or later) on its command path. Quack sends a small helper over SSH for the session. Basic Unix editing needs no installation. See [remote tools and offline drafts](offline.md) for Windows or additional tools.
 
 ## Open a folder
 
@@ -36,4 +36,4 @@ When someone else changes a file on the server, the file tree and open tabs with
 
 Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders.
 
-Rename requires a server with Linux `renameat2` support. Git, language servers, extensions, Duplicate, Trash and Open with System require a local project.
+Rename requires a server with Linux `renameat2` support. With [remote tools](offline.md) you can also duplicate files and move them to Trash. Linux and BSD need `gio` and macOS needs `/usr/bin/trash`. Windows uses the Recycle Bin on fixed local drives. If Trash is unavailable, Quack leaves the item in place. **Open with System** remains local.

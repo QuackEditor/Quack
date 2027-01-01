@@ -6,7 +6,7 @@ Open a local copy of your repository. Click the branch name in the status bar, t
 
 Look beside the commit count for progress and the last fetch time when space allows. The gear becomes **Cancel** while you can still stop an operation. If saved local work needs attention, the controls appear automatically and **Git Changes** offers to resume.
 
-A branch you haven’t pushed says **Local only**. If the project has no remote, the gear opens a menu to set one up. You can use SSH or HTTPS for the remote. Git sync requires a local clone, even if you also use [SSH folders](remote.md).
+A branch you haven’t pushed says **Local only**. If the project has no remote, the gear opens a menu to set one up. You can use SSH or HTTPS for the remote. For SSH folders with remote tools, use [Workspace Git Changes](workspace-git.md).
 
 | Control | What it does |
 | --- | --- |

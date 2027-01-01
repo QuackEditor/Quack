@@ -395,6 +395,12 @@ func (a *app) drawCommits(s scrollList) {
 			}
 		}
 	}
+	if h.file != "" {
+		label = "Timeline"
+		b := a.timelineButton()
+		right = b.x - 5
+		a.gitHeaderIcon(b, iconFilter, h.hideGit || h.hideLocal)
+	}
 	end := a.note(10, heading.mid+4, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
@@ -437,6 +443,9 @@ func (a *app) drawCommits(s scrollList) {
 		}
 	} else if len(h.rows) == 0 {
 		label := "No commits yet"
+		if h.file != "" {
+			label = "No history yet"
+		}
 		if h.graph != nil {
 			label = "No matching commits"
 		}
@@ -474,6 +483,13 @@ func (a *app) drawCommits(s scrollList) {
 			a.fill(0, y, 2, s.stride, a.blue)
 		}
 		mid := y + s.stride/2
+		if h.file != "" && c.file != nil {
+			if !c.file.local && bg == a.pane {
+				a.fill(0, y, body.w, s.stride, a.blue.opacity(19))
+			}
+			a.drawTimelineRow(c, mid, body.w)
+			continue
+		}
 		l := a.historyLayoutAt(c, offset)
 		if l.avatar == 0 || l.avatar >= graphX {
 			age := historyAge(now - c.when)
@@ -515,7 +531,7 @@ func (a *app) drawCommits(s scrollList) {
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
 	columns := a.historyScroll()
-	if h.graph == nil {
+	if h.graph == nil && h.file == "" {
 		columns.bound()
 		a.shiftX = columns.shift(a.scale)
 		body.x, body.w = graphX-7, min(columns.height, offset)+3

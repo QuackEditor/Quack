@@ -737,6 +737,10 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
+	if e.kind == evDown && a.timelineButton().has(x, y) {
+		a.timelineMenu(e)
+		return
+	}
 	if a.cornerMouse(e) || (a.web.client != nil || a.web.width > 0) && a.webMouse(e) {
 		a.status.copied = false
 		return
@@ -854,7 +858,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
-		case a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
+		case a.timelineButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
 			s := a.problemsList()
@@ -1152,7 +1156,7 @@ func (a *app) mouse(e event) {
 			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
-				m.fileHistory = m.fileTree && a.git.branch != "" && !m.remote && !m.item.dir && m.item.name != ""
+				m.fileHistory = m.fileTree && (!m.remote || a.prefs.TimelineSSH) && !m.item.dir && m.item.name != ""
 				if a.gitView != nil {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return

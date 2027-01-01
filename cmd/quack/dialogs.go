@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type dialogPart int
@@ -631,6 +632,9 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	id, accent := iconSave, a.blue
 	if a.dialog == "restoreRevision" {
 		prefix, suffix = "Restore “", "” to "+a.revision.commit.id[:7]+"?"
+		if c := a.revision.commit; c.file != nil && c.file.local {
+			suffix = "” to " + time.Unix(c.when, 0).Format("02 Jan 15:04:05") + "?"
+		}
 		hint = "Replace local edits and save this file. Undo is available."
 		id, accent = iconRestore, a.gold
 	}

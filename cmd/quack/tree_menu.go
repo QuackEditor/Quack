@@ -58,21 +58,21 @@ var treeActions = []treeAction{
 	{"delete", "Delete", iconTrash},
 }
 
-// treeItems lists the file tree actions for the clicked item. Search and
-// history follow the creation actions, Delete always comes last.
+// Timeline follows the file actions. Delete always comes last.
 func (m *treeMenu) treeItems() []treeAction {
 	items := slices.Clone(treeActions[:2])
 	if m.item.name != "" {
 		if m.item.dir {
 			items = append(items, treeAction{"search", "Search in Folder", iconSearch})
-		} else if m.fileHistory {
-			items = append(items, treeAction{"fileHistory", "Git History", iconBranch})
 		}
 		for _, action := range treeActions[2:] {
 			// Duplicate and Delete require a local filesystem.
 			if action.mode != "delete" && (action.mode != "duplicate" || !m.remote) {
 				items = append(items, action)
 			}
+		}
+		if m.fileHistory {
+			items = append(items, treeAction{"fileHistory", "Timeline", iconTimeline})
 		}
 		items = append(items, treeAction{"terminal", "Open in Terminal", iconTerminal})
 	}

@@ -32,6 +32,9 @@ func (a *app) showCommitHint(index int) {
 	a.dismissHover()
 	list := a.commits()
 	row := &list.rows[index]
+	if row.file != nil && row.file.local {
+		return
+	}
 	h := &commitHint{history: list, index: index}
 	c := &h.hoverCard
 	c.commitID = row.id

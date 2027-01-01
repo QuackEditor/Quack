@@ -236,18 +236,24 @@ func (a *app) nameTab(t *tab, name string) error {
 	}
 	data := d.root.fileTree(d.hasBOM())
 	path, disk := name, os.FileInfo(nil)
-	if a.remote != nil {
-		v, err := a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len(), Parents: true}, nil, data)
-		if err != nil {
-			return err
+	write := func() error {
+		if a.remote != nil {
+			v, err := a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len(), Parents: true}, nil, data)
+			if err != nil {
+				return err
+			}
+			disk = a.remote.file(name, v)
+		} else {
+			path = filepath.Join(a.root, name)
+			var err error
+			if disk, err = createFile(path, data); err != nil {
+				return err
+			}
 		}
-		disk = a.remote.file(name, v)
-	} else {
-		path = filepath.Join(a.root, name)
-		var err error
-		if disk, err = createFile(path, data); err != nil {
-			return err
-		}
+		return nil
+	}
+	if err := a.captureTimeline(name, d).save(d, write, false); err != nil {
+		return err
 	}
 	a.renameUntitled(t, name)
 	t.Untitled, t.logged = false, nil

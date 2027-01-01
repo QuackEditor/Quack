@@ -123,6 +123,9 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	timelineRows             []historyCommit
+	localResult              chan historyBatch
+	hideLocal, hideGit       bool
 	fromBlame, returnChanges bool
 	fromPanel                bool        // an inspection or search opened from the panel
 	graph                    *gitHistory // preserved while filtering
@@ -150,7 +153,7 @@ type gitHistory struct {
 }
 
 func (h *gitHistory) busy() bool {
-	return h != nil && (h.loading || h.pending != nil || h.count != nil || h.inspect.busy())
+	return h != nil && (h.localResult != nil || h.loading || h.pending != nil || h.count != nil || h.inspect.busy())
 }
 
 // Snapshot the tips once so the labels, graph and click targets refer to
@@ -254,7 +257,7 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 			return batch, nil
 		}
 		label = "File history"
-		args = append(args, "--follow", "--raw", "--no-abbrev", "--no-relative", format, h.head, "--", ":(top,literal)"+filepath.ToSlash(path))
+		args = append(args, "--follow", "--raw", "--numstat", "--no-abbrev", "--no-relative", format, h.head, "--", ":(top,literal)"+filepath.ToSlash(path))
 	} else {
 		revisions, err = h.source.revisions(ctx, h.head)
 		if err != nil || revisions == "" {
@@ -407,15 +410,18 @@ func (a *app) toggleHistory() {
 
 func (a *app) loadHistory(file string) {
 	var restore position
+	var hideLocal, hideGit bool
 	if a.history != nil && a.history.file == file {
+		hideLocal, hideGit = a.history.hideLocal, a.history.hideGit
 		restore = a.history.row
 	}
 	a.closeHistory()
-	if a.git.branch == "" {
+	if file == "" && a.git.branch == "" {
 		return
 	}
 	a.history = a.startHistory(file)
 	a.history.restore = restore
+	a.history.hideLocal, a.history.hideGit = hideLocal, hideGit
 	a.paint = true
 }
 
@@ -437,8 +443,20 @@ func (a *app) startHistory(file string) *gitHistory {
 	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
 		path = staged.from
 	}
+	dir := ""
+	if file != "" && a.prefs.timelineEligible(file, a.remote != nil) {
+		dir = a.timelineDir(file)
+	}
 	go func(root string) {
 		if file != "" {
+			rows, err := localTimeline(dir, file)
+			if err != nil || len(rows) > 0 {
+				select {
+				case h.result <- historyBatch{rows: rows, err: err}:
+				case <-ctx.Done():
+					return
+				}
+			}
 			h.walk(ctx, root, path, nil, nil)
 			return
 		}
@@ -566,6 +584,7 @@ func (h *gitHistory) selectLoaded(first int, done bool) {
 }
 
 func (a *app) pollHistory() {
+	a.pollTimeline()
 	a.pollGraph()
 	for _, h := range [...]*gitHistory{a.history, a.graph} {
 		if h != nil {
@@ -617,7 +636,15 @@ func (a *app) readHistory(h *gitHistory) bool {
 	case b := <-h.result:
 		h.loading = h.file != "" && !b.done
 		first := len(h.rows)
-		h.rows = append(h.rows, b.rows...)
+		if h.file != "" {
+			h.timelineRows = append(h.timelineRows, b.rows...)
+			h.filterTimeline()
+			if b.err != nil && !b.done {
+				a.notify(iconWarning, b.err.Error())
+			}
+		} else {
+			h.rows = append(h.rows, b.rows...)
+		}
 		if h.file == "" && h.selected < 0 {
 			h.selectLoaded(first, b.done)
 		}

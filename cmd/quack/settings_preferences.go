@@ -298,6 +298,7 @@ func (a *app) preferenceRows() []preferenceRow {
 	}
 	add(avatarSetting, "Author avatars", hint, "git avatars remote local initials privacy", false)
 	section = "Tools & maintenance"
+	add(timelineSetting, "Timeline", "Local history, file sizes and exclusions.", "snapshots retention saves ssh", false)
 	if a.session != nil && a.remote == nil && a.welcome == nil {
 		add(toolSetting, "Executables and search paths", "For language servers and extensions.", "project tools lsp", false)
 	}
@@ -418,7 +419,7 @@ func (a *app) preferenceItem(c settingsColumn, r preferenceRow, paint bool) int 
 		w = 297
 	case hintProviderSetting, avatarSetting:
 		w = min(248, c.w/2)
-	case clearCaches, toolSetting:
+	case clearCaches, toolSetting, timelineSetting:
 		w = 168
 	case showMinimap, autoFetchSetting:
 		w = stepWidth + 50
@@ -522,6 +523,8 @@ func (a *app) preferenceItem(c settingsColumn, r preferenceRow, paint bool) int 
 			label = "Caches cleared"
 		}
 		a.actionButton(b, label, plainAction, a.control(r.id, b), s.pressed == r.id)
+	case timelineSetting:
+		a.extensionActionButton(b, r.id, iconTimeline, "Configure…", plainAction)
 	case toolSetting:
 		a.extensionActionButton(b, r.id, iconFolderOpen, "Configure…", plainAction)
 	case showMinimap, autoFetchSetting:

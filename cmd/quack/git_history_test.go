@@ -19,7 +19,7 @@ import (
 func waitHistory(t *testing.T, a *app) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
-	for a.gitJob != nil || a.git.requested || a.git.result != nil || a.history.busy() {
+	for a.gitJob != nil || (a.remote == nil && a.git.requested) || a.git.result != nil || a.history.busy() {
 		a.pollGitJob()
 		a.pollGit(time.Now())
 		a.pollHistory()

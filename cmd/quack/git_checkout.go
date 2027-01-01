@@ -94,8 +94,8 @@ func (a *app) chooseHistory(i, ref int, hash bool) {
 	c := h.rows[i]
 	h.selected, a.focus = i, "tree"
 	if h.file != "" {
-		if p := a.revision; p == nil || p.commit.id != c.id || p.right || p.restore {
-			a.previewRevision(c, false)
+		if p := a.revision; p == nil || p.commit.id != c.id || !p.historical || p.restore {
+			a.openRevision(c, false, true)
 			a.focus = "tree"
 		}
 		return

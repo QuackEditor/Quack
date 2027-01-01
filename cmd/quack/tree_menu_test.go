@@ -202,7 +202,7 @@ func TestTreeCollapseAll(t *testing.T) {
 				t.Fatal("F2 on empty space changed the tree")
 			}
 		case "a.go":
-			if m.action(2).mode != "fileHistory" {
+			if m.action(4).mode != "duplicate" || m.action(5) != (treeAction{"fileHistory", "Timeline", iconTimeline}) {
 				t.Fatal("missing file history")
 			}
 		case sub:

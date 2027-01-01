@@ -602,6 +602,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
+	timeline   *timelineWriter
 	lastTask   buildTask
 	Groups     *savedGroup `json:",omitempty"`
 	groups     *editorGroups
@@ -827,6 +828,11 @@ func (s *session) persist() error {
 	return err
 }
 func (s *session) close() {
+	if s.timeline != nil {
+		close(s.timeline.queue)
+		<-s.timeline.done
+		s.timeline = nil
+	}
 	if s.writing != nil {
 		<-s.writing
 	}

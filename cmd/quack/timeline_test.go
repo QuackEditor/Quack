@@ -1,0 +1,209 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestTimelineLocal(t *testing.T) {
+	root := t.TempDir()
+	name := "note.txt"
+	path := filepath.Join(root, name)
+	must(t, os.WriteFile(path, []byte("original\n"), 0600))
+	a := historyApp(t, root)
+	a.open(name)
+	d := a.doc()
+	d.set(point(0))
+	a.typed("new ")
+	a.saveFiles(false)
+	if !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	wait := func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for !a.timeline.changed.Load() {
+			if time.Now().After(deadline) {
+				t.Fatal("snapshot timeout")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if a.timeline.failed.Load() {
+			t.Fatal("write failed")
+		}
+		a.timeline.changed.Store(false)
+	}
+	wait()
+	a.loadHistory(name)
+	waitHistory(t, a)
+	h := a.history
+	if len(h.rows) != 2 || h.rows[1].subject != "Original version" || h.rows[0].file.plus != 1 || h.rows[0].file.minus != 1 {
+		t.Fatal(h.rows)
+	}
+	a.chooseHistory(0, -1, false)
+	p := waitRevision(t, a)
+	if !p.draft.readOnly || contents(p.old.root) != "original\n" || contents(p.draft.root) != "new original\n" {
+		t.Fatal("wrong historical diff")
+	}
+	a.chooseHistory(1, -1, false)
+	p = waitRevision(t, a)
+	if p.old.root.len() != 0 || len(p.hunks) != 1 {
+		t.Fatal("missing empty baseline")
+	}
+	a.revisionMenu(event{}, 1)
+	a.chooseTreeAction(1)
+	p = waitRevision(t, a)
+	if p.draft != d || len(p.hunks) != 1 {
+		t.Fatal("expected current draft")
+	}
+	a.revisionMenu(event{}, 1)
+	a.chooseTreeAction(0)
+	waitRevision(t, a)
+	press(a, "Return", 0)
+	if a.saving == nil || !a.finishSave(true) {
+		t.Fatal("restore", a.notice)
+	}
+	wait()
+	data, err := os.ReadFile(path)
+	must(t, err)
+	if string(data) != "original\n" {
+		t.Fatal(string(data))
+	}
+	rows, err := localTimeline(a.timelineDir(name), name)
+	must(t, err)
+	if len(rows) != 3 {
+		t.Fatal(rows)
+	}
+	press(a, "Z", ctrl)
+	if contents(d.root) != "new original\n" {
+		t.Fatal("lost draft")
+	}
+}
+
+func TestTimelineLimits(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "project", "file")
+	for i := 1; i <= 3; i++ {
+		must(t, (timelineWrite{dir: dir, versions: 2, when: int64(i) * 100, after: []byte("one\ntwo\n")}).store())
+	}
+	rows, err := localTimeline(dir, "file")
+	must(t, err)
+	if len(rows) != 2 || rows[1].file.before != "" || rows[1].file.plus != 2 || rows[0].file.plus != 0 {
+		t.Fatal(rows)
+	}
+	must(t, trimTimeline(root, 1))
+	list, err := snapshots(dir)
+	must(t, err)
+	if len(list) > 0 {
+		t.Fatal(list)
+	}
+	p := defaults()
+	if p.TimelineSize != 1 || p.TimelineVersions != 100 || p.TimelineBudget != 0 || p.timelineEligible("app/.env.dev", false) || p.timelineEligible("test.key", false) || p.timelineEligible("foo", true) {
+		t.Fatal("defaults")
+	}
+	p.TimelineSSH = true
+	if !p.timelineEligible("foo", true) {
+		t.Fatal("ssh opt in")
+	}
+}
+
+func TestTimelineSSH(t *testing.T) {
+	root, url := sshFixture(t)
+	name := "remote.txt"
+	path := filepath.Join(root, name)
+	must(t, os.WriteFile(path, []byte("original\n"), 0600))
+	a := scrollApp()
+	a.session = sshOpen(t, url)
+	a.rebuild()
+	a.open(name)
+	a.keepPreview()
+	d := a.doc()
+	d.typeText("one ", false)
+	if !a.saveFiles(false) || !a.finishSave(true) || a.timeline != nil {
+		t.Fatal("SSH should default off", a.notice)
+	}
+	a.prefs.TimelineSSH = true
+	d.typeText("two ", false)
+	if !a.saveFiles(false) || !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	for until := time.Now().Add(5 * time.Second); !a.timeline.changed.Load(); {
+		if time.Now().After(until) {
+			t.Fatal("no SSH snapshot")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.loadHistory(name)
+	defer a.closeHistory()
+	waitHistory(t, a)
+	if len(a.history.rows) != 2 {
+		t.Fatal(a.history.rows)
+	}
+	a.revisionMenu(event{}, 1)
+	a.chooseTreeAction(0)
+	waitRevision(t, a)
+	press(a, "Return", 0)
+	if a.saving == nil || !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	data, err := os.ReadFile(path)
+	must(t, err)
+	if string(data) != "one original\n" {
+		t.Fatal(string(data))
+	}
+}
+
+func TestTimelineFilter(t *testing.T) {
+	a := scrollApp()
+	h := &gitHistory{file: "main.go", timelineRows: []historyCommit{{file: &fileVersion{}, when: 10, id: "1234567"}, {file: &fileVersion{local: true}, when: 20, id: "save-123"}}}
+	a.history = h
+	h.filterTimeline()
+	if !h.rows[0].file.local {
+		t.Fatal("order")
+	}
+	a.timelineMenu(event{})
+	a.chooseTreeAction(0)
+	if len(h.rows) != 1 || h.rows[0].file.local {
+		t.Fatal("hide saves")
+	}
+	a.timelineMenu(event{})
+	a.chooseTreeAction(1)
+	if len(h.rows) != 1 || !h.rows[0].file.local {
+		t.Fatal("hide git")
+	}
+}
+
+func TestTimelineFailedSaveAndSize(t *testing.T) {
+	root := t.TempDir()
+	name := "note.txt"
+	must(t, os.WriteFile(filepath.Join(root, name), []byte("a"), 0600))
+	a := historyApp(t, root)
+	a.open(name)
+	d := a.doc()
+	d.typeText("b", false)
+	c := a.captureTimeline(name, d)
+	if c.writer == nil {
+		t.Fatal("missing capture")
+	}
+	if err := c.save(d, func() error { return os.ErrPermission }, true); err != os.ErrPermission {
+		t.Fatal(err)
+	}
+	d.typeText(strings.Repeat("x", (1<<20)-2), false)
+	if a.captureTimeline(name, d).writer == nil {
+		t.Fatal("exact limit excluded")
+	}
+	d.bom = true
+	if a.captureTimeline(name, d).writer != nil {
+		t.Fatal("BOM exceeds limit")
+	}
+	close(a.timeline.queue)
+	<-a.timeline.done
+	a.timeline = nil
+	rows, err := snapshots(a.timelineDir(name))
+	must(t, err)
+	if len(rows) != 0 {
+		t.Fatal("recorded a failed save")
+	}
+}

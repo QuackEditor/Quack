@@ -189,13 +189,14 @@ def text_left(w):
 
 def test_mac_focus(d, rec, name, peer=None):
     # Keep the caret on the first line for both keyboard and mouse activation.
-    d.click(text_left(d.w), FIRST_LINE_Y)
+    point = (text_left(d.w), FIRST_LINE_Y)
+    d.click(*point)
     time.sleep(.4)
     baseline = None
     counts = [0, 0, 0]
     worst = [None, None, None]
     peaks = [-1, -1, -1]
-    for phase, frame in d.refocus(peer):
+    for phase, frame in d.refocus(peer, *point):
         if baseline is None:
             require(phase == 0 and visible_text(frame, (0, 0, *frame.size), 300),
                     "missing initial editor frame")
@@ -436,7 +437,7 @@ def test_duck(d, rec, edited, line, session, recent, other_project):
                     child.geometry()
                     d.focus()
                     d.geometry()
-                    require(child.bounds[0]+15 < d.bounds[0] and child.bounds[1] > d.bounds[1]+58,
+                    require(child.bounds[0]+15 < d.bounds[0] and child.bounds[1] > d.bounds[1]+FIRST_LINE_Y,
                             f"overlapping click targets: {child.bounds} and {d.bounds}")
                     test_mac_focus(d, rec, "14j", child)
                     child.focus()

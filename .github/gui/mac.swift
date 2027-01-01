@@ -134,7 +134,11 @@ final class WindowFrames: NSObject, SCStreamOutput {
 @MainActor func recordFocus(_ parts: [String], _ frames: WindowFrames, _ target: SCWindow) async throws {
     guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
     else { reply("missing focus target"); exit(1) }
-    let peer = parts.count > 1 ? pid_t(parts[1])! : finder.processIdentifier
+    // Use the same editor position as the baseline, even on wide displays.
+    let editor = CGPoint(x: target.frame.minX + Double(parts[1])!,
+                         y: target.frame.minY + Double(parts[2])!)
+    let hasPeer = parts.count > 3
+    let peer = hasPeer ? pid_t(parts[3])! : finder.processIdentifier
     func click(_ point: CGPoint, _ expected: pid_t) async throws {
         mouse(.mouseMoved, point)
         mouse(.leftMouseDown, point)
@@ -148,18 +152,17 @@ final class WindowFrames: NSObject, SCStreamOutput {
     }
     for cycle in 0..<3 {
         frames.queue.sync { frames.phase = 1 }
-        if parts.count > 1 {
-            try await click(CGPoint(x:Double(parts[2])!, y:Double(parts[3])!), peer)
+        if hasPeer {
+            try await click(CGPoint(x:Double(parts[4])!, y:Double(parts[5])!), peer)
         } else {
             activate(peer)
         }
         try await Task.sleep(nanoseconds: 350_000_000)
         frames.queue.sync { frames.phase = 2 }
-        if parts.count == 1 && cycle == 0 {
+        if !hasPeer && cycle == 0 {
             activate()
         } else {
-            // Match FIRST_LINE_Y in suite.py below the breadcrumb bar.
-            try await click(CGPoint(x:target.frame.minX+314, y:target.frame.minY+87), pid)
+            try await click(editor, pid)
         }
         try await Task.sleep(nanoseconds: 350_000_000)
     }

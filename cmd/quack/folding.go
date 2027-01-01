@@ -274,13 +274,54 @@ func (a *app) foldHit(x, y int) int {
 	return line
 }
 
+func (a *app) openFoldMenu(e event, line int, toggle commandID) {
+	d := a.doc()
+	version, group := d.version, a.paneGroup()
+	var items []menuAction
+	for _, c := range commands {
+		if c.id < foldBlock || c.id > unfoldAll {
+			continue
+		}
+		icon, section := iconRight, "Level"
+		switch c.id {
+		case foldBlock, unfoldBlock:
+			if c.id != toggle {
+				continue
+			}
+			icon, section = foldIcon(toggle == unfoldBlock), "Block"
+		case foldAll, unfoldAll:
+			icon, section = foldIcon(c.id == unfoldAll), "File"
+		case foldLevel:
+			icon = iconCode
+		}
+		item := choice(icon, c.name, func() {
+			if a.doc() != d || d.version != version || a.paneGroup() != group || !a.canFold() {
+				return
+			}
+			if c.id == toggle {
+				a.foldCommand(toggle, line)
+				return
+			}
+			a.runCommand(c)
+		})
+		item.section, item.shortcut, item.opens = section, a.commandShortcut(c), c.id == foldLevel
+		items = append(items, item)
+	}
+	a.treeMenu = &treeMenu{x: e.x, y: e.y, selected: -1, actions: items, foldLine: line + 1}
+	a.paint = true
+}
+
 func (a *app) drawFolds(s scrollList, d *document) {
 	if a.zen || !a.prefs.LineNumbers || a.changes.open != nil || d.readOnly {
 		return
 	}
 	x := a.codeX() - foldInset
 	hover := a.mx >= a.editorLeft() && a.mx < a.codeX() && a.my >= s.top() && a.my < a.editorFloor() && !a.popupOpen() && !a.editorSeparatorAt(a.mx, a.my)
-	if !hover && d.folds == nil {
+	anchor := -1
+	if a.treeMenu != nil && a.passive == nil {
+		anchor = a.treeMenu.foldLine - 1
+	}
+	if !hover && anchor < 0 && d.folds == nil {
 		return
 	}
 	for row := s.index(s.top() - 1); row < s.count; row++ {
@@ -293,14 +334,14 @@ func (a *app) drawFolds(s scrollList, d *document) {
 			continue
 		}
 		_, closed := d.folds.at(line)
-		if !closed && (!hover || !a.foldable(d, line)) {
+		if !closed && line != anchor && (!hover || !a.foldable(d, line)) {
 			continue
 		}
 		color := a.muted
 		if closed {
 			color = a.blue
 		}
-		if hover && abs(a.mx-x) < 6 && a.my >= y && a.my < y+a.lh {
+		if line == anchor || hover && abs(a.mx-x) < 6 && a.my >= y && a.my < y+a.lh {
 			color = a.fg
 		}
 		a.icon(foldIcon(!closed), x, y+a.lh/2, color)

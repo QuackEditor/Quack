@@ -1293,13 +1293,17 @@ func (a *app) mouse(e event) {
 	case outsideEditor, editorHexHeader:
 		return
 	}
-	if e.button == 1 && a.inGutter(x) {
+	if (e.button == 1 || e.button == 3) && a.inGutter(x) {
 		if line := a.foldHit(x, y); line >= 0 {
 			id := foldBlock
 			if _, ok := d.folds.at(line); ok {
 				id = unfoldBlock
 			}
-			afterHit = func() { a.foldCommand(id, line) }
+			if e.button == 3 {
+				a.openFoldMenu(e, line, id)
+			} else {
+				afterHit = func() { a.foldCommand(id, line) }
+			}
 			return
 		}
 	}

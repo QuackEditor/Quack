@@ -369,6 +369,8 @@ Quack remembers the layout when you reopen the project. Click the inward chevron
 
 Move the pointer over the line numbers and click a down arrow to collapse a block. Click the right arrow to expand it. The label beside a collapsed line shows how many lines are hidden. Folding changes only the view. Each editor group remembers its own folds.
 
+Right-click a fold arrow to fold or unfold that block, fold or unfold the entire file, or choose a nesting level.
+
 | Command | Default shortcut |
 |---|---|
 | Fold at the current line | Ctrl+Shift+[ |

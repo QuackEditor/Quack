@@ -14,6 +14,7 @@ type treeMenu struct {
 	blame        bool
 	fileTree     bool
 	fileHistory  bool
+	foldLine     int // one-based line of the gutter arrow that opened this menu
 	actions      []menuAction
 	links        []menuAction // additional commands for a web URL in a document
 	gitLabel     string
@@ -346,6 +347,9 @@ func (a *app) menuShortcut(i int) string {
 	if m.extensionRow(i) {
 		return ""
 	}
+	if m.actions != nil {
+		return m.actions[i].shortcut
+	}
 	if m.tabs != nil {
 		key = m.tabs[i].shortcut
 	} else if m.doc != nil && i >= m.gitOffset()+len(m.links) && i-m.gitOffset() < m.standardCount() {
@@ -500,18 +504,20 @@ func (a *app) chooseTreeAction(i int) {
 	}
 }
 
-// Run an item of an open tab or editor menu with the shortcut shown there.
+// Run an item of an open context menu with the shortcut shown there.
 func (a *app) menuShortcutKey(e event) bool {
 	m := a.treeMenu
 	if m == nil || e.altGr {
 		return false
 	}
 	first, count := 0, len(m.tabs)
-	if m.tabs == nil && m.doc != nil {
+	if m.actions != nil {
+		count = len(m.actions)
+	} else if m.tabs == nil && m.doc != nil {
 		first, count = m.gitOffset(), len(clipboardActions)
 	}
 	for i := first; i < first+count; i++ {
-		if a.menuShortcut(i) == e.stroke() && (m.tabs == nil || !m.tabs[i].disabled) {
+		if key := a.menuShortcut(i); key != "" && key == e.stroke() && !m.disabled(i) {
 			m.keyboard, m.pressed = true, 0
 			a.chooseTreeAction(i)
 			return true

@@ -78,6 +78,55 @@ func TestFoldGutterNavigation(t *testing.T) {
 	}
 }
 
+func TestFoldGutterMenu(t *testing.T) {
+	a := foldApp()
+	a.h = 600
+	d := a.doc()
+	d.set(point(0))
+	open := func(row int, toggle string) {
+		t.Helper()
+		e := event{kind: evDown, button: 3, x: a.codeX() - foldInset, y: a.editorList().origin() + row*a.lh + 4}
+		a.mouse(e)
+		e.kind = evUp
+		a.mouse(e)
+		want := []string{toggle, "Fold All", "Unfold All", "Fold 1", "Fold 2", "Fold 3", "Fold 4", "Fold 5", "Fold 6", "Fold by Level"}
+		if a.treeMenu == nil || len(a.treeMenu.actions) != len(want) || d.main().Head != 0 {
+			t.Fatal("expected fold menu without moving the caret")
+		}
+		for i, label := range want {
+			if got := a.treeMenu.actions[i].label; got != label {
+				t.Fatalf("row %d: got %q, want %q", i, got, label)
+			}
+		}
+	}
+	open(1, "Fold")
+	r := a.treeMenuLayout().rows[0]
+	clickAt(a, r.x+10, r.y+r.h/2)
+	if a.treeMenu != nil || a.sourceLine(2) != 4 {
+		t.Fatal("expected the clicked block to close", d.folds)
+	}
+	open(1, "Unfold")
+	press(a, "]", ctrl|shift)
+	if a.treeMenu != nil || d.folds != nil {
+		t.Fatal("menu shortcut should expand the clicked block")
+	}
+	open(1, "Fold")
+	a.chooseTreeAction(1) // Fold All
+	if d.folds == nil || len(d.folds.Ranges) != 2 {
+		t.Fatal("fold all", d.folds)
+	}
+	open(0, "Unfold")
+	a.chooseTreeAction(4) // Fold 2
+	if a.sourceLine(1) != 1 || a.sourceLine(2) != 4 {
+		t.Fatal("expected only the nested fold", d.folds)
+	}
+	open(0, "Fold")
+	a.chooseTreeAction(2) // Unfold All
+	if d.folds != nil {
+		t.Fatal("unfold all", d.folds)
+	}
+}
+
 func TestFoldWrapAndMinimap(t *testing.T) {
 	a := wrapApp("a.go", foldExample, 8)
 	d := a.doc()

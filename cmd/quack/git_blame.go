@@ -271,6 +271,16 @@ func (a *app) inlineBlameColumns(d *document, space int) int {
 	return end + min((width+a.cw-1)/a.cw, space/a.cw-1)
 }
 
+func (a *app) blameInk(bounds box, entry attribution) ink {
+	if entry.id != "" {
+		a.blame.hits = append(a.blame.hits, blameHit{bounds, entry})
+		if a.focused && a.drag == "" && bounds.has(a.mx, a.my) && a.my >= a.editorList().top() && a.my < a.editorBottom() {
+			return a.fg
+		}
+	}
+	return a.dim
+}
+
 func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool) {
 	b := &a.blame
 	if d.readOnly || b.key.root != d.root {
@@ -291,11 +301,9 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 			a.note(x+size+6, y+a.lh/2+4, age, a.dim)
 		}
 		textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
+		color := a.blameInk(box{x, y, width - 14, a.lh}, entry)
 		if size > textX-x {
-			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), a.dim)
-		}
-		if entry.id != "" {
-			b.hits = append(b.hits, blameHit{box{x, y, width - 14, a.lh}, entry})
+			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), color)
 		}
 	}
 	if !inline {
@@ -306,22 +314,39 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 		return
 	}
 	textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
-	x1 := a.note(textX, y+a.lh/2+4, a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad), a.dim)
-	if entry.id != "" && x1 > x {
-		b.hits = append(b.hits, blameHit{box{x, y, x1 - x, a.lh}, entry})
+	label := a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad)
+	if label == "" {
+		return
 	}
+	color := a.blameInk(box{x, y, textX + a.width(&a.small, label) - x, a.lh}, entry)
+	if color == a.dim {
+		a.note(textX, y+a.lh/2+4, label, color)
+		return
+	}
+	// Middle truncation can cut the name before the age and subject.
+	name := authorName(entry.author, entry.email)
+	if !strings.HasPrefix(label, name) {
+		name, _, _ = strings.Cut(label, "…")
+	}
+	baseline := a.drawY(y + a.lh/2 + 4)
+	pen := a.labelFrom(&a.small, textX, 0, baseline, name, color)
+	a.labelFrom(&a.small, textX, pen, baseline, label[len(name):], a.dim)
 }
 
 func (a *app) blameAt(x, y int) attribution {
+	return a.blameHitAt(x, y).entry
+}
+
+func (a *app) blameHitAt(x, y int) blameHit {
 	if len(a.blame.hits) == 0 || a.blame.key != a.blameKey() || y < a.editorList().top() || y >= a.editorBottom() {
-		return attribution{}
+		return blameHit{}
 	}
 	for _, hit := range a.blame.hits {
 		if hit.has(x, y) {
-			return hit.entry
+			return hit
 		}
 	}
-	return attribution{}
+	return blameHit{}
 }
 
 func (a *app) openAttribution(entry attribution) {

@@ -835,6 +835,7 @@ func (a *app) mouse(e event) {
 		filterField, clearFilter := a.filterRow()
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
+		overBlame := a.blameAt(x, y).id != ""
 		mergeIcon, overMerge := a.mergePointer(x, y)
 		rebaseIcon, overRebase := a.rebasePointer(x, y)
 		if a.prefs.EnableLSP && region == editorText && a.drag == "" && !e.settled {
@@ -892,7 +893,7 @@ func (a *app) mouse(e event) {
 			icon = cursorText
 		case a.historyAt(x, y) >= 0:
 			icon = cursorHand
-		case !a.linkedSymbol.empty() || region.starts() || a.blameAt(x, y).id != "" || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
+		case !a.linkedSymbol.empty() || region.starts() || overBlame || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
 			icon = cursorHand
 		case virtual:
 			icon = cursorArrow
@@ -931,8 +932,8 @@ func (a *app) mouse(e event) {
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
 				a.paint = a.paint || a.onSplit(x) != a.onSplit(wasX) ||
 					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
-				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
-					a.paint = true
+				if len(a.blame.hits) > 0 && (x != wasX || y != wasY) {
+					a.paint = a.paint || overBlame || a.blameAt(wasX, wasY).id != ""
 				}
 				if a.revision != nil {
 					a.paint = a.revisionHover(x, y) || a.revisionHover(wasX, wasY) || a.paint

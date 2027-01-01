@@ -4,6 +4,7 @@
 Each output line describes one trial. See README.md in this directory.
 """
 import ctypes
+import gzip
 import hashlib
 import json
 import os
@@ -37,15 +38,26 @@ CODIUM_BIN = os.environ.get('CODIUM_BIN', '/usr/share/codium/codium')
 # Defaults except for network activity that could disturb a trial.
 ZED = {'auto_update': False, 'telemetry': {'diagnostics': False, 'metrics': False},
        'session': {'trust_all_worktrees': True}}
+HISTORY_EDITORS = ('quack', 'codium')
+SAVE_CASES = {'save8k': 8 << 10, 'save8m': 8 << 20}
 SPLIT = {'quack': ('ctrl+a', 'ctrl+shift+l'), 'subl': ('ctrl+a', 'ctrl+shift+l', 'Right'),
          'codium': ('ctrl+a', 'alt+shift+i'), 'zed': ('ctrl+a', 'alt+shift+i')}
 
 
-def spawn(editor, home, path):
+def spawn(editor, home, path, timeline=False):
     log = open(home / 'log', 'wb')
     env = os.environ.copy()
     for key in ['HOME', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME']:
         env[key] = env[key].replace(str(S / 'home'), str(home))
+    if editor in HISTORY_EDITORS:
+        if editor == 'quack':
+            profile = Path(env['XDG_CONFIG_HOME']) / 'quack'
+            settings = {'TimelineSize': 16} if timeline else {'TimelineExclude': 'test.txt,test.csv'}
+        else:
+            profile = home / 'profile/User'
+            settings = {'workbench.localHistory.enabled': timeline, 'workbench.localHistory.maxFileSize': 16384}
+        profile.mkdir(parents=True, exist_ok=True)
+        (profile / 'settings.json').write_text(json.dumps(settings))
     if editor == 'zed':
         cfg = Path(env['XDG_CONFIG_HOME']) / 'zed'
         cfg.mkdir(parents=True, exist_ok=True)
@@ -60,8 +72,8 @@ def spawn(editor, home, path):
     }[editor] + [str(path)], stdout=log, stderr=sp.STDOUT, env=env, start_new_session=True)
 
 
-def launch(editor, home, path):
-    p = spawn(editor, home, path)
+def launch(editor, home, path, timeline=False):
+    p = spawn(editor, home, path, timeline)
     for _ in range(500):
         if p.poll() is not None:
             raise Exception((p.returncode, (home / 'log').read_text()[-500:]))
@@ -153,7 +165,9 @@ def prepare(case, path):
         seq = None  # Split and append shortcuts depend on the editor.
     else:
         seq = ('x', 'ctrl+s')
-        if case == 'line':
+        if case in SAVE_CASES:
+            src = (b'a' * 127 + b'\n') * (SAVE_CASES[case] // 128)
+        elif case == 'line':
             src = b'p' * (32 << 20)
         elif case == 'bom':
             src = b'\xef\xbb\xbfid,name\r\n1,Alice\r\n'
@@ -187,8 +201,22 @@ def wait_ready(case):
     return False
 
 
-def case_run(editor, case, extra=''):
-    tag = editor + '-' + case + extra
+def verify_history(editor, home, digest, timeline):
+    # Check after shutdown so background writes have finished, outside the timer.
+    if editor == 'quack':
+        paths = list(home.glob('**/timeline/*/*/*.gz'))
+        def read(path):
+            return gzip.decompress(path.read_bytes())
+    else:
+        paths = list((home / 'profile/User/History').glob('*/*.txt'))
+        read = Path.read_bytes
+    if not timeline:
+        return not paths
+    return any(hashlib.sha256(read(path)).hexdigest() == digest for path in paths)
+
+
+def case_run(editor, case, timeline):
+    tag = editor + '-' + case + ('-timeline' if timeline else '')
     with tempfile.TemporaryDirectory(dir=fixtures) as tmp:
         h = Path(tmp)
         (h / 'fixture').mkdir()
@@ -197,9 +225,9 @@ def case_run(editor, case, extra=''):
         with file.open('rb') as fixture:
             os.fsync(fixture.fileno())
         old = file.stat()
-        p, w = launch(editor, h, file)
+        p, w = launch(editor, h, file, timeline)
         try:
-            time.sleep(4 if case in ('single', 'dense', 'line', 'spread') else 2.4)
+            time.sleep(4 if case in ('single', 'dense', 'line', 'spread', *SAVE_CASES) else 2.4)
             if not wait_ready(case):
                 shot(tag + '-unready')
                 print(json.dumps(dict(editor=editor, case=case, storage=storage, ready=False, alive=p.poll() is None)), flush=True)
@@ -230,7 +258,8 @@ def case_run(editor, case, extra=''):
                     os.fsync(f.fileno())
                 flushed = round((time.perf_counter() - began) * 1000, 1)
             after = swaps()
-            time.sleep(0.12)
+            # Allow asynchronous history writes to finish before quitting.
+            time.sleep(2 if case in SAVE_CASES else 0.12)
             data = hashlib.sha256()
             with file.open('rb') as f:
                 while (block := f.read(1 << 20)):
@@ -241,7 +270,7 @@ def case_run(editor, case, extra=''):
                 body = file.read_bytes()
                 newline = body[-1:] == b'\n' and hashlib.sha256(body[:-1]).hexdigest() == digest
                 del body
-            result = dict(editor=editor, case=case, storage=storage, ms=ms, ok=data.hexdigest() == digest or newline, final_newline=newline, swap_in=after[0] - before[0], swap_out=after[1] - before[1], load=os.getloadavg()[0], size=file.stat().st_size, expected=size, alive=p.poll() is None)
+            result = dict(editor=editor, case=case, storage=storage, timeline=timeline, ms=ms, ok=data.hexdigest() == digest or newline, final_newline=newline, swap_in=after[0] - before[0], swap_out=after[1] - before[1], load=os.getloadavg()[0], size=file.stat().st_size, expected=size, alive=p.poll() is None)
             if flushed is not None:
                 result['flushed_ms'] = flushed
             if case in ('hard', 'meta'):
@@ -256,10 +285,12 @@ def case_run(editor, case, extra=''):
                     if seq[0] == 'ctrl+a':
                         f.seek(0)
                         result['changed'] = f.read().count(b'x\n')
-            print(json.dumps(result), flush=True)
-            return result['ok'] and result['alive'] and (ms is not None)
         finally:
             stop(p, w)
+        if case in SAVE_CASES and editor in HISTORY_EDITORS:
+            result['history_verified'] = verify_history(editor, h, digest, timeline)
+        print(json.dumps(result), flush=True)
+        return result['ok'] and result['alive'] and ms is not None and result.get('history_verified', True)
 
 
 class Typist:
@@ -386,7 +417,7 @@ def startup_run(editor, case, timeout=45):
             data = file.read_bytes()
             typed = len(data) - len(data.lstrip(b'x'))
             ok = 0 < typed <= presses and data[typed:] == src
-            result = dict(editor=editor, case=case, storage=storage, ms=ms, window_ms=shown, ok=ok, typed=typed, sent=presses,
+            result = dict(editor=editor, case=case, storage=storage, timeline=False, ms=ms, window_ms=shown, ok=ok, typed=typed, sent=presses,
                           swap_in=after[0] - before[0], swap_out=after[1] - before[1], load=os.getloadavg()[0],
                           size=len(data), expected=len(src) + typed, alive=p.poll() is None)
             print(json.dumps(result), flush=True)
@@ -454,7 +485,7 @@ if __name__ == '__main__':
     parser.add_argument('quack', type=Path, help='Quack executable')
     parser.add_argument('--rounds', type=int, default=3)
     parser.add_argument('--cases', nargs='+', default=['single', 'spread', 'dense', 'm65536', 'm262144', 'line'],
-                        choices=['single', 'dense', 'm5', 'm65536', 'm262144', 'line', 'hard', 'meta', 'bom', 'mixed', 'languages', 'conflict', 'startup', 'startup128', 'spread'])
+                        choices=['single', 'dense', 'm5', 'm65536', 'm262144', 'line', 'hard', 'meta', 'bom', 'mixed', 'languages', 'conflict', 'startup', 'startup128', 'spread', *SAVE_CASES])
     parser.add_argument('--editors', nargs='+', default=['quack', 'subl', 'zed', 'codium'])
     parser.add_argument('--dir', type=Path, default=Path('/dev/shm'), help='where the edited files live')
     parser.add_argument('--storage', default='tmpfs', choices=['tmpfs', 'SSD'], help='label for --dir in the results')
@@ -499,9 +530,15 @@ if __name__ == '__main__':
                     if case in ('languages', 'conflict'):
                         check_run(editor, case)
                         continue
-                    if (editor, case) in failed:
-                        continue
-                    if not (startup_run if case.startswith('startup') else case_run)(editor, case):
-                        passed = False
-                        failed.add((editor, case))
+                    modes = [False]
+                    if case in SAVE_CASES and editor in HISTORY_EDITORS:
+                        modes = [False, True] if index % 2 == 0 else [True, False]
+                    for timeline in modes:
+                        key = editor, case, timeline
+                        if key in failed:
+                            continue
+                        ok = startup_run(editor, case) if case.startswith('startup') else case_run(editor, case, timeline)
+                        if not ok:
+                            passed = False
+                            failed.add(key)
         sys.exit(0 if passed else 1)

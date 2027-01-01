@@ -8,6 +8,7 @@ const E=[['subl','Sublime Text','ST'],['zed','Zed','Z'],['codium','VSCodium','VC
 const labels=[["128 MiB","One edit, 128-byte lines"],["128 MiB, 10 edits","Spread through the file"],["128 MiB dense","One edit, 8-byte lines"],["65,536 edits","2 MiB file"],["262,144 edits","8 MiB file"],["32 MiB","Single line"]]
 const rows=n=>read(n).split(/\r?\n/).map(x=>JSON.parse(x))
 const trials=rows('results.jsonl').filter(t=>!t.superseded)
+assert(trials.every(t=>!t.timeline||['save8k','save8m'].includes(t.case)))
 const median=l=>{l=[...l].sort((a,b)=>a-b);return l[(l.length-1)/2]}
 const cell=(disk,id,editor)=>{
  const list=trials.filter(t=>t.storage==disk&&t.case==ids[id]&&t.editor==editor)
@@ -43,10 +44,29 @@ const overall=E.map((_,j)=>{
 })
 const total=startup.length+ram.length+ssd.length
 console.log('Overall',overall,'of',total)
+// These paired saves are separate from the 14 baseline speedups.
+const editors=[['quack','Quack'],...E]
+const saves=[['save8k','8 KiB',8192],['save8m','8 MiB',8388608]].map(([id,size,bytes])=>{
+ const times=editors.map(([editor])=>{
+  const supported=editor==='quack'||editor==='codium'
+  return [false,true].map(on=>{
+   const list=trials.filter(t=>t.case===id&&t.editor===editor&&t.timeline===on&&t.storage==='SSD')
+   if(on&&!supported){assert.equal(list.length,0);return null}
+   assert.equal(list.length,3,editor+' '+id+' timeline='+on)
+   for(const t of list){
+    assert(t.ok&&t.alive&&t.ms>0&&t.size===bytes+1)
+    if(supported)assert(t.history_verified)
+   }
+   return median(list.map(t=>t.ms))
+  })
+ })
+ console.log(size,times)
+ return {size,times}
+})
 const QV=process.argv[2]
 assert(QV,'Pass the Quack version to print')
 let els=[]
-const W=1560,SH=330,H=2370+36+SH+150+55,M=68,R=W-M
+const W=1560,SH=330,historyHeight=532,H=historyHeight+2370+36+SH+150+55,M=68,R=W-M
 let bg='#10141d',fg='#f7f8fb',light='#d1d9e7',sub='#a5b3c9',grid='#304053',gold='#ffd356',blue='#6bd9f4',purple='#c0a3ff',pink='#ff9cc8',green='#62e0b0',red='#ff9387'
 const font='Inter',display='Inter Display',mono='JetBrains Mono'
 function out(s){els.push(s)}
@@ -78,7 +98,7 @@ for(let i=0;i<13;i++){
 out('<g transform="translate('+(M-2)+' 38) scale(.076) translate(0 -16)">'+wordmark+'</g>')
 over(R,85,"LINUX   /   EDITOR STRESS TEST",light,'end',23)
 text(M,208,'Overall speedup',73,fg,790,'start',display,-2)
-text(M,266,'Average of '+total+' benchmarks: startup, RAM and SSD',27,light,500,'start',display,-.2)
+text(M,266,''+total+' benchmarks with local history off',27,light,500,'start',display,-.2)
 text(M,306,'Geometric mean of completed tests  •  SSD times include the flush',19.5,light,500,'start',display)
 line(690,149,690,299,'#425168',1.8)
 E.forEach(([,name],i)=>{const x=[832,1100,1366][i]
@@ -115,11 +135,11 @@ text(M+211,460,'=',26,sub,500)
 text(M+245,460,'other editor’s time ÷ Quack’s time',27,light,450,'start',display)
 E.forEach(([,name],i)=>label([866,1140,1280][i],460,(i?'':'vs ')+name,cols[i],26))
 const FOOT='Each tick doubles the speedup. Zed’s split-into-lines action has no default Linux shortcut, so we bound one.'
-const base=530,pitch=85,X=r=>base+pitch*Math.log2(r)
+const base=530,pitch=78,X=r=>base+pitch*Math.log2(r)
 over(M,524,'WORKLOAD')
 over(488,524,'QUACK',gold,'end')
 const top=546,rowH=150,bottom=top+rowH*6
-for(let pow=0;pow<=8;pow++){
+for(let pow=0;pow<=9;pow++){
  const x=X(2**pow)
  text(x,524,2**pow+'×',22,pow?sub:gold,600,'middle',mono)
  line(x,top,x,bottom,pow?'#324254':gold,pow?1.4:2.6,pow?.95:.65,pow?'4 6':'')
@@ -177,8 +197,34 @@ ssd.forEach(({label:[t1],q,flushed,o},i)=>{
 for(const x of sx)line(x,1295,x,1666,'#364357',1.6)
 text(M,1713,'Ratios compare when the save was on disk. Sublime Text and VSCodium flush before their time stops, so they need no extra column.',24,sub,470,'start',display)
 text(M,1747,'Quack puts large files in place, then flushes them. Zed doesn’t flush, so we did it right after each of its saves.',24,sub,470,'start',display)
-out('<g transform="translate(0 135)">')
-heading(1710,'04','File and display checks','No editor crashes observed')
+out('<g transform="translate(0 1783)">')
+heading(70,'04','Timeline saves','SSD   •   One edit   •   Median of 3 runs')
+text(M,118,'Time from typing to file close or rename. We checked local history separately after the editor quit.',26,light,470,'start',display)
+over(M,182,'FILE')
+over(278,182,'HISTORY')
+const centers=[633,870,1110,1360]
+editors.forEach(([,name],j)=>text(centers[j],182,name,28,[gold,...cols][j],650,'middle',display))
+rule(203)
+saves.forEach(({size,times},i)=>{
+ const y=246+i*121
+ text(M,y+28,size,32,fg,650,'start',display)
+ for(let k=0;k<2;k++){
+  const baseline=y+k*52
+  rect(278,baseline-24,54,28,k?green:grid,14)
+  circ(k?318:292,baseline-10,10,k?bg:light)
+  text(350,baseline,k?'On':'Off',26,k?green:light,600,'start',display)
+  times.forEach((pair,j)=>{
+   const ms=pair[k]
+   if(ms===null)text(centers[j],baseline,'Unsupported',23,sub,500,'middle',display)
+   else text(centers[j],baseline,fmt(ms),28,j?light:gold,620,'middle',mono,-.8)
+  })
+ }
+ rule(y+78)
+})
+text(M,490,'Quack and VSCodium used a 16 MiB history limit. Sublime Text and Zed have no built-in local save history.',24,sub,470,'start',display)
+out('</g>')
+out('<g transform="translate(0 '+(135+historyHeight)+')">')
+heading(1710,'05','File and display checks','No editor crashes observed')
 const checks=JSON.parse(read('checks.json'))
 for(let part=0;part<2;part++){
  const x=M+part*745
@@ -191,14 +237,14 @@ for(let part=0;part<2;part++){
   vals.forEach((v,j)=>icon(x+430+j*72,y-6,v))
  }
 }
-rect(0,1970,W,H-dy-135-SH-1970,'#1b2432')
+rect(0,1970,W,H-historyHeight-dy-135-SH-1970,'#1b2432')
 text(M,2018,'Q  Quack '+QV,24,gold,650,'start',display)
 text(330,2018,'ST  Sublime Text 4215',24,blue,650,'start',display)
 text(610,2018,'Z  Zed 1.33.0',24,pink,650,'start',display)
 text(800,2018,'VC  VSCodium 1.143.17232',24,purple,650,'start',display)
 text(R,2018,'Core i7-6500U / Linux / Xvfb',23,light,530,'end',display)
 text(M,2064,'Fresh profiles and generated files. Edit times run from the first keystroke to file close or rename, excluding file opening.',24,light,450,'start',display)
-text(M,2104,'Only byte-verified saves count. All editors reran the first SSD row, with Quack c63f560.',24,light,450,'start',display)
+text(M,2104,'Only byte-verified saves count. The overall comparison excludes Timeline saves.',24,light,450,'start',display)
 text(R,2104,'github.com/QuackEditor/Quack',24,gold,630,'end',display)
 out('</g></g></g>')
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><title>Quack, Sublime Text, Zed and VSCodium on Linux</title>'+els.join('\n')+'</svg>'

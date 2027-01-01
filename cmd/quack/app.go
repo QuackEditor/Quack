@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	shared         *sharedSession
 	nextWorkspace  string
 	passive        *editorGroup
 	scopeHits      []scopeHit
@@ -1236,6 +1237,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.session != nil && a.shareStart != nil {
+		a.pollShared()
+	}
 	if a.session != nil && a.offlineWarning.Swap(false) {
 		a.notify(iconWarning, "Could not cache open SSH files for offline use")
 	}

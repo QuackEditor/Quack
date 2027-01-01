@@ -609,27 +609,29 @@ func (t *tab) loadSource(root string, remote *sshProject, name string) error {
 }
 
 type session struct {
-	offlineWarning  atomic.Bool
-	workspace       *workspace
-	FolderKeys      map[string]string `json:",omitempty"`
-	WorkspaceSSH    map[string]bool   `json:",omitempty"`
-	WorkspaceLayout *workspaceFile    `json:",omitempty"`
-	timeline        *timelineWriter
-	lastTaskKey     string
-	lastTask        buildTask
-	Groups          *savedGroup `json:",omitempty"`
-	groups          *editorGroups
-	peers           chan syncPeer
-	Window          windowGeometry
-	Wraps           map[string]bool        `json:",omitempty"`
-	Indents         map[string]indentation `json:",omitempty"`
-	Languages       map[string]string      `json:",omitempty"`
-	QuickFiles      []string               `json:",omitempty"`
-	Tabs            []*tab
-	Active          int
-	Expanded        map[string]bool
-	TreeRow         position
-	Width           int
+	updateAnnouncement func()
+	shareStart         chan struct{}
+	offlineWarning     atomic.Bool
+	workspace          *workspace
+	FolderKeys         map[string]string `json:",omitempty"`
+	WorkspaceSSH       map[string]bool   `json:",omitempty"`
+	WorkspaceLayout    *workspaceFile    `json:",omitempty"`
+	timeline           *timelineWriter
+	lastTaskKey        string
+	lastTask           buildTask
+	Groups             *savedGroup `json:",omitempty"`
+	groups             *editorGroups
+	peers              chan syncPeer
+	Window             windowGeometry
+	Wraps              map[string]bool        `json:",omitempty"`
+	Indents            map[string]indentation `json:",omitempty"`
+	Languages          map[string]string      `json:",omitempty"`
+	QuickFiles         []string               `json:",omitempty"`
+	Tabs               []*tab
+	Active             int
+	Expanded           map[string]bool
+	TreeRow            position
+	Width              int
 
 	LeftSidebarHidden  bool `json:",omitempty"`
 	EmptyRightSidebar  bool `json:",omitempty"`
@@ -987,6 +989,7 @@ func (s *session) renamed(old, next string) error {
 		}
 		t.Name = changePath(t.Name)
 		if t.doc != nil {
+			t.doc.sharedPath = ""
 			root, rel, r, err := s.fileTarget(t.Name)
 			if err != nil {
 				continue

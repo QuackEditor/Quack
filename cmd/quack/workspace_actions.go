@@ -233,6 +233,9 @@ func (a *app) updateWorkspace(config workspaceFile) error {
 		}
 	}
 	a.WorkspaceLayout = &config
+	if a.updateAnnouncement != nil {
+		a.updateAnnouncement()
+	}
 	a.rebuild()
 	if a.search.text != "" {
 		a.scheduleSearch()
@@ -248,6 +251,9 @@ func (a *app) connectFolder(f *workspaceFolder) {
 		f.ssh.multiplex()
 	}
 	a.WorkspaceSSH[f.Path] = true
+	if a.updateAnnouncement != nil {
+		a.updateAnnouncement()
+	}
 	a.Expanded[f.key] = true
 	f.failure = ""
 	a.rebuild()
@@ -301,4 +307,34 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 		choice(iconClipboard, "Copy Path", func() { a.copyWithNotice(f.Path, "Path copied", "path") }),
 		choice(iconCollapseAll, "Remove Folder from Workspace", func() { a.removeWorkspaceFolder(f) }))
 	a.showRevisionMenu(e, items...)
+}
+
+// An explicit second window gets its own view checkpoint, never a second
+// writer to the source window's session.json.
+func (a *app) openFolderWindow() {
+	if a.workspace != nil {
+		f := a.activeFolder()
+		if _, _, _, err := a.fileTarget(f.key); err != nil {
+			a.message(err.Error())
+			return
+		}
+		a.launchFolderView(f.Path)
+		return
+	}
+	file, err := a.newWorkspace(a.workspaceConfig())
+	if err != nil {
+		a.message(err.Error())
+		return
+	}
+	a.launchFolderView(file)
+}
+func (a *app) launchFolderView(path string) {
+	a.asyncScan(func(ctx context.Context) func() {
+		err := launchWindow(ctx, []string{path})
+		return func() {
+			if err != nil {
+				a.notify(iconWarning, err.Error())
+			}
+		}
+	})
 }

@@ -54,6 +54,9 @@ func (a *app) busy(t *tab) bool {
 }
 func (a *app) saveFiles(all bool) bool {
 	if all {
+		if a.shared != nil {
+			a.shared.send(sharedMessage{Op: "save-all", Roots: a.sharedRoots()})
+		}
 		return a.queueSave(nil, nil, true)
 	}
 	if a.current() == nil {
@@ -83,6 +86,12 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 	for _, t := range a.Tabs {
 		if t.Untitled || target != nil && target != t || include != nil && !include(t) || !t.dirty() && !a.busy(t) {
 			continue
+		}
+		if a.shared != nil && t.doc != nil {
+			if v := a.shared.views[t.doc.sharedPath]; v != nil && v.blocked {
+				a.notify(iconWarning, "Resolve the other window’s draft before saving "+t.Name)
+				continue
+			}
 		}
 		item := saveItem{tab: t, err: a.loadTab(t)}
 		if item.err == nil {

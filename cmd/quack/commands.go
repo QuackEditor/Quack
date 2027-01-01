@@ -58,6 +58,7 @@ const (
 	addWorkspaceRoot
 	openWorkspaceFile
 	exportWorkspaceFile
+	sharedWindow
 	openFolder
 	copyPath
 	closeSaved
@@ -250,6 +251,7 @@ var commands = []command{
 	{"Add Folder to Workspace...", "", 0, addWorkspaceRoot},
 	{"Open Workspace...", "", 0, openWorkspaceFile},
 	{"Save Workspace As...", "", 0, exportWorkspaceFile},
+	{"Open Folder in New Window", "", 0, sharedWindow},
 	{"New Window", "", 0, openNewWindow},
 	{"Reopen Window", "", 0, reopenWindow},
 	{"Restart Quack", "", 0, restartQuack},
@@ -412,7 +414,7 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
-	if c.id >= addWorkspaceRoot && c.id <= exportWorkspaceFile {
+	if c.id >= addWorkspaceRoot && c.id <= sharedWindow {
 		return a.session != nil && a.state != ""
 	}
 	if c.id == recoverDeleted {
@@ -842,6 +844,8 @@ func (a *app) runCommand(c command) {
 		a.toggleGitView()
 	case nextChangedFile, prevChangedFile:
 		a.stepChangedFile(c.id == prevChangedFile)
+	case sharedWindow:
+		a.openFolderWindow()
 	case addWorkspaceRoot:
 		a.askAddFolder()
 	case openWorkspaceFile:

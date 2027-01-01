@@ -25,6 +25,9 @@ var appVersion = "dev"
 var traceOut = os.Stderr
 
 func run(ready *os.File) (err error) {
+	if len(os.Args) == 2 && os.Args[1] == "-document-hub" {
+		return runDocumentHub()
+	}
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the Quack version and exit")
 	restart := flag.Bool("restart", false, "restart every open window with this executable and exit")
@@ -275,6 +278,12 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			defer os.Remove(p)
 		}
 	}
+	s.shareStart = make(chan struct{}, 1)
+	defer func() {
+		if a.shared != nil {
+			a.shared.stop()
+		}
+	}()
 	if stopListening, err := s.listenForRaise(postRaise); err == nil {
 		defer stopListening()
 	} else {

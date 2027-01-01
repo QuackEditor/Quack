@@ -117,6 +117,11 @@ func (s *session) handleActivation(ctx context.Context, conn net.Conn, post func
 		return
 	}
 	file := request[:len(request)-1]
+	if file == shareHandshake && s.shareStart != nil {
+		s.signalShare()
+		conn.Write([]byte{activationAck(file)})
+		return
+	}
 	if file == syncHandshake && s.peers != nil {
 		s.holdWindow(ctx, conn)
 		return
@@ -134,13 +139,23 @@ func (s *session) handleActivation(ctx context.Context, conn net.Conn, post func
 }
 
 func (s *session) listenForRaise(post func(string) bool) (func(), error) {
+	var withdraw func()
 	return listenLocal("quack-window-", func(path string) error {
 		if err := s.lock.Truncate(1); err != nil {
 			return err
 		}
 		_, err := s.lock.WriteAt([]byte(path), 1)
+		if err == nil && s.shareStart != nil {
+			withdraw = s.announceFolders(path)
+			s.updateAnnouncement = func() { withdraw(); withdraw = s.announceFolders(path) }
+		}
 		return err
-	}, func() { s.lock.Truncate(1) }, func(ctx context.Context, conn net.Conn) {
+	}, func() {
+		if withdraw != nil {
+			withdraw()
+		}
+		s.lock.Truncate(1)
+	}, func(ctx context.Context, conn net.Conn) {
 		s.handleActivation(ctx, conn, post)
 	})
 }

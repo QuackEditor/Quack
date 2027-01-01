@@ -54,6 +54,7 @@ const (
 	prevChangedFile
 	newFile
 	newFolder
+	recoverDeleted
 	openFolder
 	copyPath
 	closeSaved
@@ -242,6 +243,7 @@ var commands = []command{
 	{"Join All Editor Groups", "", 0, joinEditors},
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
+	{"Recover Deleted File...", "", 0, recoverDeleted},
 	{"New Window", "", 0, openNewWindow},
 	{"Reopen Window", "", 0, reopenWindow},
 	{"Restart Quack", "", 0, restartQuack},
@@ -404,6 +406,9 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id == recoverDeleted {
+		return a.session != nil && a.state != "" && a.remote == nil
+	}
 	if c.id >= foldBlock && c.id <= unfoldAll {
 		return a.canFold()
 	}
@@ -828,6 +833,8 @@ func (a *app) runCommand(c command) {
 		a.toggleGitView()
 	case nextChangedFile, prevChangedFile:
 		a.stepChangedFile(c.id == prevChangedFile)
+	case recoverDeleted:
+		a.recoverDeletedFiles("")
 	case newFile, newFolder:
 		a.newEntry(c.id == newFolder)
 	case openFolder:

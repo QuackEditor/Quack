@@ -64,10 +64,18 @@ func (a *app) promptTrash(item entry) {
 	a.paint = true
 }
 
-func (t *trashRequest) move(root string) error {
+func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) error {
+	root := s.root
 	path, current, err := trashTarget(root, t.name)
 	if err != nil || !os.SameFile(t.info, current) {
 		return errors.New("The item changed while the dialog was open")
+	}
+	if writer != nil {
+		captureDeleted(s, p, writer, t.name)
+		_, current, err = trashTarget(root, t.name)
+		if err != nil || !os.SameFile(t.info, current) {
+			return errors.New("The item changed before it could be moved to Trash")
+		}
 	}
 	// The desktop handles mount-specific Trash locations and restore metadata.
 	// Never fall back to unlinking a file when trashing is unavailable.

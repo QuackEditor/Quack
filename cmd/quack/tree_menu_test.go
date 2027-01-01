@@ -135,7 +135,7 @@ func TestTreeMenuTargetAndDismissal(t *testing.T) {
 		t.Fatal("dismissal click opened a file")
 	}
 	a.mouse(event{kind: evDown, x: 75, y: a.contentBottom() - 2, button: 3})
-	if a.treeMenu == nil || a.treeMenu.count() != 3 || a.treeMenu.action(2).mode != "collapseAll" {
+	if a.treeMenu == nil || a.treeMenu.count() != 4 || a.treeMenu.action(2).mode != "recoverDeleted" || a.treeMenu.action(3).mode != "collapseAll" {
 		t.Fatal("empty space should offer creation and Collapse all")
 	}
 	if b := a.treeMenuLayout().panel; b.y+b.h > a.h {
@@ -365,7 +365,7 @@ func TestInlineCreationAndCancel(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")
 	treeContext(t, a, "")
-	if a.treeMenu.count() != 3 || a.treeMenu.item.name != "" {
+	if a.treeMenu.count() != 4 || a.treeMenu.item.name != "" {
 		t.Fatal("padding selected first file")
 	}
 	clickTreeAction(t, a, 1)
@@ -456,7 +456,7 @@ func TestCopyDoesNotOverwriteLateArrival(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(root, "original"), []byte("file"), 0600))
 	target := filepath.Join(root, "destination")
 	must(t, os.WriteFile(target, []byte("keep"), 0600))
-	job := copyJob{"original", "destination", "staging", make(chan error, 1)}
+	job := copyJob{source: "original", target: "destination", stage: "staging", done: make(chan error, 1)}
 	job.run(root)
 	if err := <-job.done; !os.IsExist(err) {
 		t.Fatalf("publish should fail on collision, got %v", err)

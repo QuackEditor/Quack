@@ -338,7 +338,7 @@ func (a *app) finishCommands(run bool) {
 	if run && len(p.matches) > 0 {
 		c := p.matches[p.selected]
 		switch c.id {
-		case newFile, newFolder, switchProject, reopenWindow, restartQuack:
+		case newFile, newFolder, recoverDeleted, switchProject, reopenWindow, restartQuack:
 			// Keep the original focus for the file dialog or saved session.
 		default:
 			if c.id != existingKey || c.key != "Q" {

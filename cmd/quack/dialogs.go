@@ -324,7 +324,11 @@ func (a *app) dialogAction(id dialogPart) {
 		case moveToTrash:
 			t := a.trash
 			t.done = make(chan error, 1)
-			go func(root string) { t.done <- t.move(root) }(a.root)
+			var writer *timelineWriter
+			if a.state != "" {
+				writer = a.timelineWriter()
+			}
+			go func(s *session, p preferences) { t.done <- t.move(s, p, writer) }(a.session, a.prefs)
 		}
 		return
 	}

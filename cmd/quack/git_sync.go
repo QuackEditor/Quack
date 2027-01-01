@@ -69,6 +69,9 @@ func (s syncSnapshot) targets(name string) (pull, push syncTarget) {
 func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot, error) {
 	var s syncSnapshot
 	out, err := gitRun(ctx, root, "", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--git-dir")
+	if errors.Is(err, errGitProgram) {
+		return s, err
+	}
 	paths := strings.Split(out, "\n")
 	if err != nil || len(paths) != 3 {
 		return s, errors.New("Cannot locate Git working tree")

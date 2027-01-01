@@ -52,7 +52,7 @@ You need Git. For a private repository, it uses your credential helper or SSH ke
 
 If another extension with the same ID comes from a different address, uninstall the old one first. It doesn't get its permissions or logins.
 
-To use an extension from a folder instead, choose **Extensions: Load Folder** and pick the folder, or put it in the `extensions` folder beside `settings.json`. **Unload** keeps the files.
+To use an extension from a folder instead, choose **Extensions: Load Folder** and pick the folder, or put it in the `extensions` folder beside `settings.json`. **Unload** asks before removing the extension’s stored data and logins. It keeps the source files. A different folder needs a new approval even when its extension ID matches.
 
 ### Themes and snippets
 

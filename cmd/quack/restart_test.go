@@ -20,6 +20,9 @@ func TestRestartWindows(t *testing.T) {
 	requests := make(chan os.Signal, 1)
 	stop, err := listenForRestart(requests)
 	must(t, err)
+	if restartWindows(filepath.Join(dir, "other")) == nil || len(requests) != 0 {
+		t.Fatal("accepted foreign restart path")
+	}
 	must(t, restartWindows(exe))
 	a := &app{}
 	a.quitFor(<-requests)

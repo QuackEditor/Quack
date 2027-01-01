@@ -41,6 +41,7 @@ type document struct {
 	autoPair         int
 	cursorView       cursorIndex
 	path             string
+	projectRoot      string
 	src              *source
 	disk             os.FileInfo
 	root, saved      *tree
@@ -106,12 +107,18 @@ func loadDocument(path string, forceBinary bool) (*document, error) {
 	return loadNamedDocument(path, path, forceBinary)
 }
 func loadNamedDocument(path, name string, forceBinary bool) (*document, error) {
-	s, info, e := openSource(path, forceBinary)
+	return loadSourceDocument("", path, name, forceBinary)
+}
+
+func loadSourceDocument(root, path, name string, forceBinary bool) (*document, error) {
+	s, info, e := openSource(root, path, forceBinary)
 	if e != nil {
 		return nil, e
 	}
 	openReaders.Store(s.file, info)
-	return sourceDocument(s, name, info), nil
+	d := sourceDocument(s, name, info)
+	d.projectRoot = root
+	return d, nil
 }
 
 // Disk files, empty drafts and read-only revisions start with the same

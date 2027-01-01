@@ -67,6 +67,7 @@ type server struct {
 	command        string // logical name, independent of the path used for argv[0]
 	tools          toolpath.Lookup
 	location       toolpath.Location
+	node           toolpath.Location
 	cmd            *exec.Cmd
 	stderr         startupLog
 	in             io.WriteCloser

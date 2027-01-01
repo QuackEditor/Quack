@@ -192,8 +192,9 @@ func TestSyncRestoreLineEndings(t *testing.T) {
 
 func TestCheckedOutFilterError(t *testing.T) {
 	root, run := syncFixture(t)
-	run("config", "filter.broken.smudge", "false")
-	run("config", "filter.broken.required", "true")
+	fixtureHooks(t, run)
+	run("config", "--global", "filter.broken.smudge", "false")
+	run("config", "--global", "filter.broken.required", "true")
 	must(t, os.WriteFile(filepath.Join(root, ".gitattributes"), []byte("a filter=broken\n"), 0644))
 	_, e := syncFile{"100644", []byte("base\n")}.checkedOut(context.Background(), root, "a")
 	if e == nil || !strings.Contains(e.Error(), "smudge filter broken failed") {

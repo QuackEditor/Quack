@@ -1,9 +1,12 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 const restrictedNotice = "Restricted project · Change this in Preferences → Git & tools"
@@ -18,7 +21,7 @@ func openRestrictedProject(arg string) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := filepath.EvalSymlinks(path)
+	root, err := toolpath.Canonical(path)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +40,37 @@ func openRestrictedProject(arg string) (*session, error) {
 		return nil, err
 	}
 	s.Restricted = true
+	s.inheritedRestriction = false
+	if err := s.persist(); err != nil {
+		s.close()
+		return nil, err
+	}
 	return s, nil
+}
+
+// Check ancestor sessions without acquiring their locks or restoring tabs.
+func restrictedParent(base, root string) (string, error) {
+	if !filepath.IsAbs(root) {
+		return "", nil
+	}
+	for dir := filepath.Dir(root); dir != root; dir = filepath.Dir(dir) {
+		root = dir
+		var flags struct{ Restricted bool }
+		data, err := os.ReadFile(filepath.Join(sessionDir(base, dir), "session.json"))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if err = json.Unmarshal(data, &flags); err != nil {
+			return "", err
+		}
+		if flags.Restricted {
+			return dir, nil
+		}
+	}
+	return "", nil
 }
 
 func (a *app) restricted() bool { return a.session != nil && a.Restricted }
@@ -59,6 +92,10 @@ func (a *app) reviewRestrictions() {
 		return
 	}
 	s := a.session
+	if s.inheritedRestriction {
+		a.message("Allow tools in the restricted parent project first")
+		return
+	}
 	restrict := !s.Restricted
 	title, action, detail := "Restrict this project?", "Restrict project", "Stops extension jobs, WebViews, language servers and all terminal tabs."
 	if !restrict {

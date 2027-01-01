@@ -45,6 +45,7 @@ func TypeScriptCommand(root string, lookup toolpath.Lookup) string {
 
 type Request struct {
 	Lookup             toolpath.Lookup   `json:",omitzero"`
+	Node               toolpath.Location `json:",omitzero"`
 	Approved           toolpath.Location `json:",omitzero"`
 	Action, Name, Text string
 	Offset             int               // byte offset in the current draft

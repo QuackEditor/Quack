@@ -32,6 +32,15 @@ func gitFixture(t *testing.T) (string, func(...string)) {
 	return root, run
 }
 
+// Exercise user-installed hooks and filters in an isolated global config.
+func fixtureHooks(t *testing.T, run func(...string)) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	run("config", "--global", "core.hooksPath", dir)
+	return dir
+}
+
 func TestGitStatus(t *testing.T) {
 	root, run := gitFixture(t)
 	write := func(name, data string) {

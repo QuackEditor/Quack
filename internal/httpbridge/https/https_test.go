@@ -11,12 +11,14 @@ import (
 )
 
 func TestMarkdownAddress(t *testing.T) {
-	for _, address := range []string{"127.0.0.1:443", "[::1]:443", "[::ffff:10.0.0.1]:443", "169.254.1.1:443", "[fc00::1]:443", "bad"} {
-		if publicAddress("", address, nil) == nil {
+	for _, address := range []string{"127.0.0.1:443", "[::1]:443", "[::ffff:10.0.0.1]:443", "169.254.1.1:443", "[fc00::1]:443", "bad", "100.64.1.1:443", "0.1.2.3:443", "198.19.1.1:443", "240.0.0.1:443", "[64:ff9b::a00:1]:443",
+		"192.0.0.1:443", "192.0.2.1:443", "198.51.100.1:443", "203.0.113.1:443",
+		"[100::1]:443", "[2001:db8::1]:443", "[::ffff:192.0.2.1]:443", "[64:ff9b:1::1]:443"} {
+		if PublicAddress("", address, nil) == nil {
 			t.Errorf("allowed %s", address)
 		}
 	}
-	if err := publicAddress("", "1.1.1.1:443", nil); err != nil {
+	if err := PublicAddress("", "1.1.1.1:443", nil); err != nil {
 		t.Fatal(err)
 	}
 }

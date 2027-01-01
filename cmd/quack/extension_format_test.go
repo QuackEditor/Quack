@@ -506,3 +506,19 @@ func TestTargetProjectFile(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityProjectFormatterOptOut(t *testing.T) {
+	a, _ := formatApp(t)
+	a.FormatOnSave = nil
+	must(t, os.WriteFile(filepath.Join(a.root, ".editorconfig"), []byte("[*]\nformat_on_save = test.ext\n"), 0600))
+	a.reloadProjectSettings()
+	d := a.doc()
+	if d.rules.get("format_on_save") != "test.ext" {
+		t.Fatal(d.rules)
+	}
+	d.typeText("edit ", true)
+	want := contents(d.root)
+	if !a.saveFiles(false) || !a.finishSave(true) || contents(d.root) != want {
+		t.Fatal(a.notice, contents(d.root))
+	}
+}

@@ -12,7 +12,7 @@ import (
 // working tree covers only the open project. Use one patch for tracked
 // files, including the two different sides of a partly staged file.
 func (g gitStatus) changesOverview(ctx context.Context, root string, staged bool) ([]overviewFile, error) {
-	args := []string{"diff", "--no-abbrev", "--no-ext-diff", "--ignore-submodules=none", "--diff-filter=u"}
+	args := []string{"diff", "--no-abbrev", "--no-ext-diff", "--ignore-submodules=dirty", "--diff-filter=u"}
 	if staged {
 		args = append(args, "--cached", "--no-relative", "--find-renames")
 	} else {

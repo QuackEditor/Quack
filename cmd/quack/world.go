@@ -259,7 +259,16 @@ func (a *app) restoreWorld(w *world) {
 		a.quick = s.Quick
 		a.quickSymbols = s.Quick && s.ProjectSymbols
 		a.options = s.Options
-		if folder := string(s.Folder); folder != "" && filepath.IsLocal(folder) {
+		a.options.Folder = ""
+		folder := string(s.Folder)
+		if folder != "" && a.remote == nil {
+			if _, err := a.resolveProjectPath(folder); err != nil {
+				// Don't expand a search to the whole project if its scope vanished.
+				a.search.restore("")
+				folder = ""
+			}
+		}
+		if folder != "" && filepath.IsLocal(folder) {
 			row := a.TreeRow
 			a.setSearchFolder(folder)
 			a.TreeRow = row

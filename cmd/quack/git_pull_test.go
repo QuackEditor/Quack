@@ -158,7 +158,7 @@ func TestSyncMergeMessage(t *testing.T) {
 			must(t, os.WriteFile(filepath.Join(root, "a"), []byte("both\n"), 0644))
 			run("add", "a")
 			if c.name == "rejected" {
-				hook := filepath.Join(root, ".git", "hooks", "commit-msg")
+				hook := filepath.Join(fixtureHooks(t, run), "commit-msg")
 				must(t, os.MkdirAll(filepath.Dir(hook), 0700))
 				must(t, os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0700))
 			}
@@ -197,19 +197,18 @@ func TestSyncPullNotStarted(t *testing.T) {
 			run("commit", "-qam", "remote")
 			run("push", "-q")
 			run("reset", "-q", "--hard", "HEAD~")
-			strategy, block := "ff", filepath.Join(".git", "index.lock")
+			strategy, block := "ff", filepath.Join(root, ".git", "index.lock")
 			if kind != "index.lock" {
-				strategy, block = "rebase", filepath.Join(".git", "hooks", "pre-rebase")
+				strategy, block = "rebase", filepath.Join(fixtureHooks(t, run), "pre-rebase")
 				put("b", "local\n")
 				run("add", "b")
 				run("commit", "-qm", "local")
-				must(t, os.MkdirAll(filepath.Join(root, ".git", "hooks"), 0700))
 			}
 			stash := kind == "hook after stash"
 			if stash {
 				put("b", "edited\n")
 			}
-			put(block, "#!/bin/sh\nexit 1\n")
+			must(t, os.WriteFile(block, []byte("#!/bin/sh\nexit 1\n"), 0700))
 
 			a := historyApp(t, root)
 			s := snapshotFor(t, root)
@@ -236,7 +235,7 @@ func TestSyncPullNotStarted(t *testing.T) {
 			if r != nil {
 				t.Error("kept a record without files", r.Phase)
 			}
-			must(t, os.Remove(filepath.Join(root, block)))
+			must(t, os.Remove(block))
 			a.startPull(p, nil)
 			waitSync(t, a)
 			if now := snapshotFor(t, root); now.Head == s.Head || now.Pull.Count != 0 {

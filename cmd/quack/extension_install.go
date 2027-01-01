@@ -381,12 +381,21 @@ func uninstallPackage(id string) error {
 	if err != nil {
 		return err
 	}
+	if err := forgetExtension(id); err != nil {
+		return err
+	}
+	return removePackageFiles(id, base)
+}
+
+func forgetExtension(id string) error {
 	// Another extension with this ID must not find its logins.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if _, err := extensionTool(ctx, "forget", id); err != nil {
-		return err
-	}
+	_, err := extensionTool(ctx, "forget", id)
+	return err
+}
+
+func removePackageFiles(id, base string) error {
 	return saveExtensionConfig(func(config *extensionConfig) error {
 		if _, ok := config.Installed[id]; !ok {
 			return errors.New(id + " was not installed from Git")

@@ -130,7 +130,7 @@ func waitExtensions(t testing.TB, a *app, what string, done func() bool) {
 
 func (a *app) allowTestExtension() {
 	c := a.extensions.commands[0]
-	a.Extensions = map[string]string{c.ext.ID: c.ext.Permissions.Digest()}
+	a.Extensions = map[string]string{c.ext.ID: c.ext.grant()}
 }
 
 func TestExtensionNeverBlocks(t *testing.T) {
@@ -697,7 +697,7 @@ func TestExtensionHost(t *testing.T) {
 		t.Fatal(a.notice)
 	}
 	c := a.extensions.commands[i]
-	a.Extensions = map[string]string{c.ext.ID: c.ext.Permissions.Digest()}
+	a.Extensions = map[string]string{c.ext.ID: c.ext.grant()}
 	for _, kind := range []string{"first run", "second run"} {
 		a.notice = ""
 		start := time.Now()

@@ -128,6 +128,10 @@ func (t *terminalPanel) connect() error {
 		return errors.New("install the matching helper beside Quack")
 	}
 	cmd := backgroundCommand(context.Background(), exe, "--stdio")
+	// The requested working directory belongs to the PTY child only.
+	if runtime.GOOS == "windows" {
+		cmd.Dir = filepath.Dir(exe)
+	}
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {

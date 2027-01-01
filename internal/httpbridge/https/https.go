@@ -19,9 +19,24 @@ import (
 
 // Markdown may come from an untrusted repository. Check the actual dial
 // target after DNS resolution and bypass proxies and redirects.
-func publicAddress(_, address string, _ syscall.RawConn) error {
+var reserved = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("100::/64"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"),
+}
+
+// PublicAddress checks the resolved destination at dial time.
+func PublicAddress(_, address string, _ syscall.RawConn) error {
 	endpoint, err := netip.ParseAddrPort(address)
 	ip := endpoint.Addr().Unmap()
+	for _, prefix := range reserved {
+		if prefix.Contains(ip) {
+			return errors.New("non-public address")
+		}
+	}
 	if err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() {
 		return errors.New("non-public image address")
 	}
@@ -70,7 +85,7 @@ func Serve(ctx context.Context, q httpbridge.Request, out io.Writer, transport h
 		if !registry.WebLink(q.URL) || u.Port() != "" && u.Port() != "443" {
 			return errors.New("invalid image address")
 		}
-		client.Transport = &http.Transport{DialContext: (&net.Dialer{Control: publicAddress}).DialContext}
+		client.Transport = &http.Transport{DialContext: (&net.Dialer{Control: PublicAddress}).DialContext}
 	default:
 		return errors.New("unknown download")
 	}

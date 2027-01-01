@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/registry"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 const appName = "Quack"
@@ -520,7 +521,7 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 		if err != nil {
 			return projectResult{err: err}
 		}
-		path, err = filepath.EvalSymlinks(path)
+		path, err = toolpath.Canonical(path)
 		if err != nil {
 			return projectResult{err: err}
 		}

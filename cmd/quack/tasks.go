@@ -35,7 +35,7 @@ var makeTarget = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
 func discoverTasks(root string) []buildTask {
 	var tasks []buildTask
 	add := func(name string, args ...string) {
-		if len(args) == 0 || args[0] == "" || len(tasks) >= 1500 {
+		if len(args) > 256 || len(args) == 0 || args[0] == "" || len(tasks) >= 1500 {
 			return
 		}
 		for _, v := range append([]string{name}, args...) {
@@ -146,11 +146,8 @@ func (a *app) taskCommand(id commandID) {
 	}
 	a.choices("Run Task", names, func(i int) {
 		task := tasks[i]
-		a.choices("Run in project terminal?", []string{"Run " + task.command(), "Cancel"}, func(i int) {
-			if i == 0 {
-				a.startTask(task)
-			}
-		})
+		a.askMenu(choice(iconWarning, "Run in project terminal?", nil), cancelChoice(),
+			choice(iconWarning, task.command(), nil), choice(iconCheck, "Run", func() { a.startTask(task) }))
 	})
 }
 

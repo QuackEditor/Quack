@@ -37,7 +37,7 @@ type hintChoices struct {
 }
 
 func (a *app) hintEligible(d *document) bool {
-	return a.session != nil && !a.Restricted && a.HintProvider != "" && a.prefs.InlineHints && d != nil &&
+	return a.session != nil && !a.Restricted && a.HintProvider != "" && !a.privateToolFile() && a.prefs.InlineHints && d != nil &&
 		a.focus == "code" && a.undisturbed() && !a.popupOpen() && !a.gitPreviewOpen() && a.changes.open == nil &&
 		!d.readOnly && !d.binary() && (d.src == nil || d.src.ready == nil) && d.snippet == nil &&
 		len(d.carets) == 1 && d.main().empty() && (a.prefs.KeyboardMode != vimMode || a.keys.vim.mode == insert)

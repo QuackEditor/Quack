@@ -68,6 +68,11 @@ func listenForRestart(requests chan<- os.Signal) (func(), error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
+	// Pin the launch path before a rebuild replaces the running binary.
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
 	entry := filepath.Join(dir, strconv.Itoa(os.Getpid()))
 	return listenLocal("quack-restart-", func(path string) error {
 		return os.WriteFile(entry, []byte(path), 0600)
@@ -78,8 +83,7 @@ func listenForRestart(requests chan<- os.Signal) (func(), error) {
 		if err != nil {
 			return
 		}
-		exe := request[:len(request)-1]
-		if !filepath.IsAbs(exe) {
+		if request[:len(request)-1] != exe {
 			return
 		}
 		select {

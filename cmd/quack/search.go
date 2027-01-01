@@ -290,7 +290,7 @@ func visitTrackedFiles(ctx context.Context, folder string, files map[string]bool
 			return
 		}
 		path := filepath.Join(base, name)
-		if resolved, err := filepath.EvalSymlinks(path); err != nil || resolved != path || regularSize(path) < 0 {
+		if resolved, err := resolveProjectPath(base, name); err != nil || resolved != path || regularSize(path) < 0 {
 			continue
 		}
 		if !each(name) {
@@ -422,10 +422,11 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 	}
 	folder := root
 	if o.Folder != "" {
-		if !filepath.IsLocal(o.Folder) {
+		resolved, err := resolveProjectPath(root, o.Folder)
+		if err != nil {
 			return
 		}
-		folder = filepath.Join(root, o.Folder)
+		folder = resolved
 	}
 	// Sorting keeps the order the same each time. It also decides which files
 	// fit within maxResults, so the rows can't just be sorted on arrival.
@@ -484,7 +485,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		name := filepath.Join(o.Folder, rgName(s))
 		if shortlist {
 			if _, ok := dirty[name]; !ok && o.scoped(name) {
-				file, e := openShared(filepath.Join(root, name))
+				file, e := openProjectFile(root, name)
 				if e == nil {
 					if info, e := file.Stat(); e == nil {
 						skip := fileBOM(file)
@@ -523,7 +524,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 			}
 			last = name
 			base, end = 0, 0
-			f, _ = openShared(filepath.Join(root, name))
+			f, _ = openProjectFile(root, name)
 			if f != nil {
 				skip = fileBOM(f)
 			}
@@ -564,7 +565,7 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if size <= limit {
 			return true
 		}
-		file, e := openShared(path)
+		file, e := openProjectFile(root, name)
 		if e != nil {
 			return true
 		}

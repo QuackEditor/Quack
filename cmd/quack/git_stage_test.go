@@ -276,6 +276,7 @@ func TestGitCommitFooter(t *testing.T) {
 			t.Fatal(a.notice, a.commit.text)
 		}
 		must(t, os.Remove(hook))
+		run("config", "--unset", "core.hooksPath")
 	}
 	a.focus = "commit"
 	press(a, "Return", ctrl)

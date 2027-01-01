@@ -109,7 +109,7 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 }
 
 func diffTree(output ...string) []string {
-	return append([]string{"diff-tree", "--root", "--no-commit-id", "-r", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none"}, output...)
+	return append([]string{"diff-tree", "--root", "--no-commit-id", "-r", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=dirty"}, output...)
 }
 
 func (c *commitDetails) loadChanges(ctx context.Context, root string, ids []string) error {

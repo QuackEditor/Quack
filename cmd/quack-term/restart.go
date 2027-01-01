@@ -17,7 +17,11 @@ import (
 func reconnect(out *gob.Encoder) (*net.UnixConn, *gob.Decoder, *gob.Encoder, error) {
 	base := "/tmp"
 	if runtime.GOOS == "windows" {
-		base = os.TempDir()
+		home, err := os.UserCacheDir()
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		base = home
 	}
 	dir, err := os.MkdirTemp(base, "quack-term-")
 	if err != nil {

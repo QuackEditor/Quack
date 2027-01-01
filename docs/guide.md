@@ -1071,7 +1071,7 @@ For project and language overrides, create `.quack/settings.json`. For example
 }
 ```
 
-Use the editor's language names. The editor block overrides EditorConfig, language rules override that block, and explicit file indentation and wrapping choices win. Set `format_on_save` to an approved formatter extension ID, or use false to disable it. The exclude list applies to project text searches. Run **Reload Project Settings** after changing these files and **Show Effective File Settings** to inspect values and sources for the current file.
+Use the editor's language names. The editor block overrides EditorConfig, language rules override that block, and explicit file indentation and wrapping choices win. Set `format_on_save` to false to disable formatting or specify an extension ID to allow only that formatter. Enable it for the file type in Quack first. The exclude list applies to project text searches. Run **Reload Project Settings** after changing these files and **Show Effective File Settings** to inspect values and sources for the current file.
 
 ## Scaling and fonts
 

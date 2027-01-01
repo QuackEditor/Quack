@@ -253,6 +253,9 @@ func (a *app) nameTab(t *tab, name string) error {
 	t.Untitled, t.logged = false, nil
 	t.Title, t.titled = "", nil
 	d.path, d.disk = path, disk
+	if a.remote == nil {
+		d.projectRoot = a.root
+	}
 	d.saved, d.savedBOM = d.root, d.bom
 	d.lastType = time.Time{}
 	return nil

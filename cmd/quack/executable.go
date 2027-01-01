@@ -16,6 +16,7 @@ var builtinTools = map[string]string{"go": "gopls", "rust": "rust-analyzer", "py
 type toolGrant struct {
 	Project, Extension, Source, Rights, Name, Scope string
 	Location                                        toolpath.Location
+	Node                                            toolpath.Location `json:",omitzero"`
 }
 
 // Workers only see immutable snapshots. Keep dynamic arguments separate
@@ -25,6 +26,7 @@ type toolRequest struct {
 	root, name, scope string
 	lookup            toolpath.Lookup
 	approved          toolpath.Location
+	node              toolpath.Location
 }
 
 func (a *app) globalTools() toolpath.Settings {
@@ -74,7 +76,8 @@ func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 		g := toolGrant{Project: r.root, Name: r.name, Scope: r.scope, Location: loc}
 		if r.usesProjectCompiler(loc) {
 			// Earlier approvals covered only the bridge's own compiler.
-			g.Rights = "project-typescript"
+			g.Rights = "project-typescript-node"
+			g.Node = r.node
 		}
 		return g
 	}
@@ -82,13 +85,15 @@ func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 	if source == "" {
 		source = r.ext.dir
 	}
-	return toolGrant{r.root, r.ext.ID, source, r.ext.grant(), r.name, r.scope, loc}
+	return toolGrant{r.root, r.ext.ID, source, r.ext.grant(), r.name, r.scope, loc, toolpath.Location{}}
 }
 
 func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 	r := toolRequest{ext: x, root: a.root, name: name, scope: scope}
 	r.lookup = a.lookup(r.extensionID(), r.group(), name)
-	if g, ok := a.ToolGrants[r.key()]; !a.restricted() && ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
+	g, ok := a.ToolGrants[r.key()]
+	r.node = g.Node
+	if !a.restricted() && ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
 		r.approved = g.Location
 	}
 	return r
@@ -116,6 +121,7 @@ func (r toolRequest) authorized() (string, error) {
 // Called on every frame. The helper verifies the actual path before use.
 func (a *app) hasServerGrant(r toolRequest) bool {
 	g, ok := a.ToolGrants[r.key()]
+	r.node = g.Node
 	return !a.restricted() && ok && g == r.grant(g.Location)
 }
 
@@ -162,6 +168,9 @@ func (a *app) reviewTool(r toolRequest, done func(bool)) {
 	cancel := func() { done(false) }
 	a.toolWork(func() func() {
 		loc, local, err := r.discover(r.group() != "")
+		if r.usesProjectCompiler(loc) {
+			r.node, _ = r.lookup.Node(r.root)
+		}
 		return func() { a.askTool(r, loc, local, err, done) }
 	}, cancel)
 }
@@ -185,7 +194,7 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Loc
 	// A user can edit a different override back to the approved executable.
 	// Still confirm and save that choice before retrying the launch.
 	current := a.tool(r.ext, r.name, r.scope)
-	if len(local) == 0 && err == nil && current.approved == loc && current.lookup.Override == r.lookup.Override {
+	if len(local) == 0 && err == nil && current.approved == loc && current.node == r.node && current.lookup.Override == r.lookup.Override {
 		done(true)
 		return
 	}
@@ -257,6 +266,12 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Loc
 		warning = "This server can run code from this project. Only allow projects you trust."
 	}
 	if err == nil && r.usesProjectCompiler(loc) {
+		if r.node.Path != "" {
+			list = append(list, section("Node for whole project diagnostics", choice(iconRight, r.node.Path, nil))...)
+			if r.node.Target != r.node.Path {
+				list = append(list, choice(iconRight, r.node.Target, nil))
+			}
+		}
 		warning += " Whole project diagnostics can also run this project's node_modules/typescript/lib/typescript.js."
 	}
 	list = append(list, section("Runs with your full access", choice(iconWarning, warning, deny))...)
@@ -327,14 +342,23 @@ func (a *app) privateToolPath(name string) bool {
 		path = resolved
 	}
 	base := strings.ToLower(filepath.Base(path))
-	if base != "settings.json" && base != "session.json" && base != "extensions.json" {
-		return false
-	}
 	cfg, _ := settingsPath()
 	state, _ := localfile.StateHome()
 	dir := filepath.Dir(path)
 	for _, appName := range stateNames {
 		parent := filepath.Join(filepath.Dir(filepath.Dir(cfg)), appName)
+		for _, home := range []string{parent, filepath.Join(state, appName)} {
+			private := filepath.Join(home, "extensions")
+			if real, err := filepath.EvalSymlinks(private); err == nil {
+				private = real
+			}
+			if rel, err := filepath.Rel(strings.ToLower(private), strings.ToLower(path)); err == nil && filepath.IsLocal(rel) {
+				return true
+			}
+		}
+		if base != "settings.json" && base != "session.json" && base != "extensions.json" {
+			continue
+		}
 		if base == "session.json" {
 			if len(filepath.Base(dir)) != sessionIDLength {
 				continue

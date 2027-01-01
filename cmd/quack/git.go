@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -246,9 +248,92 @@ func parseGitStatus(data, prefix string) gitStatus {
 	return g
 }
 
+var errGitProgram = errors.New("Git rejected unsafe repository settings · review local Git configuration")
+
+// Parse the same local and worktree configuration as Git, without
+// following repository includes. Reject command settings even on reads.
+// Silently stripping required filters could corrupt a checkout.
+func gitHooks(ctx context.Context, root string) (string, error) {
+	probe := backgroundCommand(ctx, "git", "--no-pager", "-c", "safe.bareRepository=explicit", "config", "--no-includes", "--show-scope", "--null", "--list")
+	probe.Dir = root
+	probe.WaitDelay = time.Second
+	data, err := probe.Output()
+	if err != nil {
+		return "", err
+	}
+	hooks := os.DevNull
+	for len(data) > 0 {
+		scope, rest, ok := bytes.Cut(data, []byte{0})
+		entry, tail, found := bytes.Cut(rest, []byte{0})
+		if !ok || !found {
+			return "", errors.New("invalid Git configuration response")
+		}
+		data = tail
+		name, value, _ := bytes.Cut(entry, []byte{'\n'})
+		key := strings.ToLower(string(name))
+		switch string(scope) {
+		case "system", "global", "command":
+			// Only explicit absolute user hook directories can replace
+			// the default. Never run a repository's .git/hooks.
+			if key == "core.hookspath" {
+				hooks = os.DevNull
+				if filepath.IsAbs(string(value)) {
+					hooks = string(value)
+				}
+			}
+		case "local", "worktree":
+			if gitProgramSetting(key) {
+				return "", errGitProgram
+			}
+		default:
+			return "", errors.New("unknown Git configuration scope")
+		}
+	}
+	return hooks, nil
+}
+
+func gitProgramSetting(key string) bool {
+	section, _, _ := strings.Cut(key, ".")
+	option := key[strings.LastIndexByte(key, '.')+1:]
+	switch section {
+	case "filter", "gpg", "credential", "difftool", "mergetool", "include", "includeif", "protocol", "interactive":
+		return true
+	case "http":
+		// Match both [http] and URL-specific [http "..."] settings.
+		if strings.HasPrefix(option, "ssl") || strings.HasPrefix(option, "proxy") {
+			return true
+		}
+		switch option {
+		case "pinnedpubkey", "extraheader", "cookiefile", "savecookies", "followredirects":
+			return true
+		}
+	case "remote":
+		switch option {
+		case "uploadpack", "receivepack", "vcs", "proxy", "proxyauthmethod", "proxycommand":
+			return true
+		}
+	case "merge", "diff":
+		switch option {
+		case "driver", "command", "textconv", "external", "tool", "guitool":
+			return true
+		}
+	}
+	switch key {
+	case "core.hookspath", "core.sshcommand", "core.gitproxy", "core.askpass", "core.editor", "core.pager", "core.alternaterefscommand", "sequence.editor", "commit.gpgsign", "tag.gpgsign", "tag.forcesignannotated", "uploadpack.packobjectshook", "tar.tar.gz.command", "ssh.variant":
+		return true
+	}
+	return false
+}
+
 func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
-	cmd := backgroundCommand(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	hooks, err := gitHooks(ctx, root)
+	options := []string{"--no-optional-locks", "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + hooks,
+		"-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=dirty", "-c", "protocol.ext.allow=never"}
+	cmd := backgroundCommand(ctx, "git", append(options, args...)...)
 	cmd.Dir = root
+	if cmd.Err == nil {
+		cmd.Err = err
+	}
 	cmd.WaitDelay = time.Second
 	if ctx.Value(gitJobKey{}) != nil {
 		stopGitJob(cmd)
@@ -322,7 +407,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 	if err != nil {
 		return gitStatus{}
 	}
-	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--ignore-submodules=none", "--untracked-files=all", "--ignored=matching", "--", ".").Output()
+	data, err := gitCommand(ctx, root, "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--ignore-submodules=dirty", "--untracked-files=all", "--ignored=matching", "--", ".").Output()
 	if err != nil {
 		return gitStatus{}
 	}
@@ -332,7 +417,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 	sub := strings.TrimSuffix(string(prefix), "\n")
 	var all []byte
 	if sub != "" {
-		all, err = gitCommand(ctx, root, "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=none").Output()
+		all, err = gitCommand(ctx, root, "diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=dirty").Output()
 		if err != nil {
 			return gitStatus{}
 		}

@@ -268,10 +268,8 @@ func (s *server) legacyTypeScript(ctx context.Context, root string, disk diskFil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	lookup := s.tools
-	lookup.Override = ""
-	node, err := lookup.Resolve(root, "node")
-	if err != nil {
+	node, err := s.tools.Node(root)
+	if err != nil || node != s.node {
 		return
 	}
 	cmd := exec.CommandContext(ctx, node.Path, "-e", legacyCompiler, filepath.Dir(s.location.Target), s.command)

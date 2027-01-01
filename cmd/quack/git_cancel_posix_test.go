@@ -22,7 +22,7 @@ func TestCancelGitJob(t *testing.T) {
 		// Hold a commit in its hook and a checkout in its filter.
 		pidFile := filepath.Join(t.TempDir(), "pid")
 		slow := "#!/bin/sh\nsleep 60 &\necho $! > '" + pidFile + ".new'\nmv '" + pidFile + ".new' '" + pidFile + "'\nwait\n"
-		script := filepath.Join(root, ".git", "hooks", kind)
+		script := filepath.Join(fixtureHooks(t, run), kind)
 		must(t, os.MkdirAll(filepath.Dir(script), 0700))
 		must(t, os.WriteFile(filepath.Join(root, "file"), []byte("one"), 0600))
 		run("add", ".")
@@ -32,7 +32,7 @@ func TestCancelGitJob(t *testing.T) {
 			must(t, os.WriteFile(filepath.Join(root, "file"), []byte("two"), 0600))
 			must(t, os.WriteFile(filepath.Join(root, ".git", "info", "attributes"), []byte("file filter=slow\n"), 0600))
 			run("commit", "-qam", "two")
-			run("config", "filter.slow.smudge", "'"+script+"'")
+			run("config", "--global", "filter.slow.smudge", "'"+script+"'")
 		} else {
 			must(t, os.WriteFile(filepath.Join(root, "new"), []byte("data"), 0600))
 			run("add", ".")
@@ -144,7 +144,7 @@ func TestCommitBackgroundHook(t *testing.T) {
 			root, run := gitFixture(t)
 			run("config", "user.name", "Test")
 			run("config", "user.email", "test@example.com")
-			hooks, pidFile := filepath.Join(root, ".git", "hooks"), filepath.Join(t.TempDir(), "pid")
+			hooks, pidFile := fixtureHooks(t, run), filepath.Join(t.TempDir(), "pid")
 			must(t, os.MkdirAll(hooks, 0700))
 			must(t, os.WriteFile(filepath.Join(hooks, tc.hook), []byte("#!/bin/sh\nsleep 60 &\necho $! > '"+pidFile+"'\n"+tc.script), 0700))
 			must(t, os.WriteFile(filepath.Join(root, "new"), []byte("data"), 0600))
@@ -181,15 +181,16 @@ func TestCancelSync(t *testing.T) {
 			slow := "#!/bin/sh\n"
 			switch kind {
 			case "pull":
+				fixtureHooks(t, run)
 				// Hold the update of the working tree in a filter.
 				must(t, os.WriteFile(filepath.Join(root, "a"), []byte("updated\n"), 0600))
 				run("commit", "-qam", "remote")
 				run("push", "-q")
 				run("reset", "-q", "--hard", "HEAD~")
 				must(t, os.WriteFile(filepath.Join(root, ".git", "info", "attributes"), []byte("a filter=slow\n"), 0600))
-				run("config", "filter.slow.smudge", "'"+script+"'")
+				run("config", "--global", "filter.slow.smudge", "'"+script+"'")
 			case "branch":
-				script = filepath.Join(root, ".git", "hooks", "reference-transaction")
+				script = filepath.Join(fixtureHooks(t, run), "reference-transaction")
 				lock = filepath.Join(root, ".git", "refs", "heads", "new.lock")
 				slow += "[ \"$1\" = prepared ] || exit 0\n"
 			case "fetch":

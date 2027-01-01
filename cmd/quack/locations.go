@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -194,13 +195,68 @@ func parseLocation(text string) (string, jumpTarget, bool) {
 func (a *app) resolveProjectPath(name string) (string, error) {
 	return resolveProjectPath(a.root, name)
 }
-func resolveProjectPath(dir, name string) (string, error) {
-	if !filepath.IsLocal(name) {
-		return "", errors.New("path outside project")
+func checkRegular(path string) error {
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
 	}
+	if !st.Mode().IsRegular() {
+		return errors.New("only regular files can be opened")
+	}
+	return nil
+}
+
+// Resolve absolute in-project links first, then confine the actual open
+// in case a parent directory was replaced after resolution.
+func openProjectFile(dir, name string) (*os.File, error) {
+	root, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, err
+	}
+	path, err := resolveInRoot(root, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkRegular(path); err != nil {
+		return nil, err
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.OpenInRoot(root, rel)
+	if err != nil {
+		return nil, err
+	}
+	if runtime.GOOS != "windows" {
+		return f, nil
+	}
+	// The long-lived reader must allow rename/delete on Windows.
+	defer f.Close()
+	shared, err := openShared(path)
+	if err != nil {
+		return nil, err
+	}
+	a, e1 := f.Stat()
+	b, e2 := shared.Stat()
+	if e1 != nil || e2 != nil || !os.SameFile(a, b) {
+		shared.Close()
+		return nil, errFileChanged
+	}
+	return shared, nil
+}
+
+func resolveProjectPath(dir, name string) (string, error) {
 	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", err
+	}
+	return resolveInRoot(root, name)
+}
+
+func resolveInRoot(root, name string) (string, error) {
+	if !filepath.IsLocal(name) {
+		return "", errors.New("path outside project")
 	}
 	path, err := filepath.EvalSymlinks(filepath.Join(root, name))
 	if err != nil {

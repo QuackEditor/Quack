@@ -36,7 +36,8 @@ type workspace struct {
 	byKey       map[string]*workspaceFolder
 }
 type workspaceFolder struct {
-	restricted bool
+	branchBadge box
+	restricted  bool
 	workspaceLocation
 	key     string
 	ssh     *sshProject

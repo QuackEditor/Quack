@@ -115,14 +115,18 @@ func (f *folderRepo) readStatus(ctx context.Context) {
 	f.status = readGitStatus(ctx, f.root, gitStatus{})
 }
 
+func (f *folderRepo) repoID() string {
+	if f.server != nil {
+		return f.root
+	}
+	return f.snapshot.Root
+}
+
 func distinctRepos(folders []folderRepo) []folderRepo {
 	seen := map[string]bool{}
 	var repos []folderRepo
 	for _, f := range folders {
-		id := f.snapshot.Root
-		if f.server != nil {
-			id = f.root
-		}
+		id := f.repoID()
 		if f.status.branch == "" || seen[id] {
 			continue
 		}

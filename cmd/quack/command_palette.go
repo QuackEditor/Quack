@@ -388,7 +388,29 @@ func (a *app) commandLayout() commandLayout {
 		head = top + 8
 	}
 	rows := max(1, min(limit, (a.h-y-24-head)/stride, len(p.matches)))
-	w := min(558, a.w-32)
+	w := 558
+	// Measure dialog content only. Results lists can have thousands of rows.
+	if !p.compact && p.anchor.w == 0 && a.ui.Face != nil {
+		if p.title.label != "" {
+			w = max(w, menuText+16+a.actionWidth(&a.ui, p.title))
+		}
+		if p.submit != nil {
+			w = max(w, 40+a.width(&a.ui, a.emptyPickerMessage()), menuText+76+a.width(&a.files, p.prompt))
+			if p.auth == nil {
+				w = max(w, menuText+76+a.width(&a.files, p.field.text))
+			}
+		}
+		if p.brief && len(p.menu) <= 8 {
+			for _, item := range p.menu {
+				need := menuText + 36 + a.actionWidth(&a.ui, item)
+				if item.note != "" {
+					need += 10 + a.width(&a.small, item.note)
+				}
+				w = max(w, need)
+			}
+		}
+	}
+	w = min(w, a.w-32)
 	if p.compact {
 		w = min(w, max(280, a.Width))
 	}

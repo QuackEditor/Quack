@@ -7,6 +7,13 @@ func (a *app) drawRemoteDialog() {
 	a.badge(b.x+36, b.y+31, 15, iconQuickOpen, a.teal)
 	a.label(&a.dialogTitle, b.x+61, b.y+37, "Open remote", a.fg)
 	a.dialogField(l, queryField, "ssh://user@host/path/to/project")
+	hint, color, label := a.remotePrompt()
+	a.note(b.x+23, b.y+b.h-76, a.fitName(&a.small, hint, b.w-46), color)
+	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
+	a.dialogButton(connectRemote, l.parts[connectRemote], label)
+}
+
+func (a *app) remotePrompt() (string, ink, string) {
 	hint, color := "Use your SSH key or agent and an absolute folder path.", a.dim
 	label := "Open"
 	if a.welcome.pending != nil {
@@ -14,9 +21,7 @@ func (a *app) drawRemoteDialog() {
 	} else if a.welcome.message != "" {
 		hint, color = a.welcome.message, a.red
 	}
-	a.note(b.x+23, b.y+b.h-76, a.fitName(&a.small, hint, b.w-46), color)
-	a.dialogButton(closeCancel, l.parts[closeCancel], "Cancel")
-	a.dialogButton(connectRemote, l.parts[connectRemote], label)
+	return hint, color, label
 }
 
 func (a *app) dismissRemote() {

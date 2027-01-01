@@ -255,7 +255,7 @@ func (a *app) recoverVersion(file deletedFile) {
 	var items []menuAction
 	for i, v := range file.versions {
 		label := "Restore · " + savedAt(v)
-		item := choice(iconRestore, label, func() {
+		item := choice(iconUndo, label, func() {
 			if a.copying != nil || a.saving != nil || a.moving != nil || a.trash != nil || a.gitJob != nil {
 				a.message("Wait for the file operation to finish")
 				return

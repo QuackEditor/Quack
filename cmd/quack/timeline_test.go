@@ -81,7 +81,7 @@ func TestTimelineLocal(t *testing.T) {
 	}
 	rows, err := localTimeline(a.timelineDir(name), name)
 	must(t, err)
-	if len(rows) != 4 || rows[0].subject != "Restored" {
+	if len(rows) != 4 || rows[0].subject != "Restored" || rows[2].subject != "Saved" {
 		t.Fatal(rows)
 	}
 	press(a, "Z", ctrl)

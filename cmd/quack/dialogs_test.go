@@ -532,7 +532,7 @@ func TestRestoreDialogOverRightSidebar(t *testing.T) {
 	prepareStatusPainter(a)
 	overviewGlyphs(a)
 	a.panelShadow = box{1, 1, 160, 160}
-	a.icons[iconRestore] = box{w: 20, h: 20}
+	a.icons[iconUndo] = box{w: 20, h: 20}
 	for i := range a.disks {
 		a.disks[i] = box{w: 2 * i, h: 2 * i}
 	}

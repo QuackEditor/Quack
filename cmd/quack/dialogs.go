@@ -685,7 +685,7 @@ func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, 
 	if a.dialog == "restoreRevision" {
 		prefix, name, suffix = a.restoreTitle()
 		hint = "Replace local edits and save this file. Undo is available."
-		id, accent = iconRestore, a.gold
+		id, accent = iconUndo, a.gold
 	}
 	if a.dialog == "switch" {
 		name = a.checkout.target()

@@ -99,7 +99,7 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 			f.plus = v.lines
 			f.minus = 0
 		}
-		label := "File saved"
+		label := "Saved"
 		if v.original != 0 && previous == "" {
 			f.original = true
 			label = "Original version"
@@ -281,7 +281,7 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 	case timelineDelete:
 		glyph = iconTrash
 	case timelineRestore:
-		glyph = iconRestore
+		glyph = iconUndo
 	default:
 		if !f.local {
 			glyph, tint = iconTimelineCommit, a.laneColor(c.lane)

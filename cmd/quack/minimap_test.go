@@ -712,6 +712,37 @@ func TestWrappedSplitScrollbarMarkersStable(t *testing.T) {
 	}
 	for _, past := range []bool{false, true} {
 		a.prefs.ScrollPastEnd = past
+		s := a.editorList()
+		start := s.pad + w.index.view(84)*s.stride
+		end := s.pad + w.index.view(116)*s.stride
+		for _, dpi := range []scale{1, 1.5, 163.0 / 96, 2} {
+			a.scale = dpi
+			a.full()
+			for _, delta := range []int{-s.stride, 0, s.stride} {
+				for _, entering := range []bool{true, false} {
+					offset := end + delta
+					if entering {
+						offset = start - s.height + delta
+					}
+					s.moveTo(offset)
+					a.list = nil
+					a.drawScrollbar(s, a.editorEdge(), false)
+					top, cap := a.list[0], a.list[2]
+					a.list = nil
+					a.drawSplitMarks(s, p)
+					mark := a.list[0]
+					gap := int(top.y) - int(mark.y+mark.h)
+					if entering {
+						gap = int(cap.y+cap.h) - int(mark.y)
+					}
+					// A row smaller than a device pixel may round to the same edge.
+					resolved := a.px(s.height-2*s.arrowHeight())*s.stride >= s.height+s.limit()
+					if delta == 0 && gap != 0 || delta*gap < 0 || resolved && delta != 0 && gap == 0 {
+						t.Fatalf("dpi=%g past=%v entering=%v offset=%d delta=%d gap=%d thumb=%d..%d marker=%+v", dpi, past, entering, offset, delta, gap, top.y, cap.y+cap.h, mark)
+					}
+				}
+			}
+		}
 		var first quad
 		for i, line := range []int{0, 60, 100, 160, 240, 40, 0} {
 			p.row = position(line)

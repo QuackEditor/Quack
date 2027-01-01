@@ -56,7 +56,7 @@ func readRebase(ctx context.Context, s syncSnapshot, base string) ([]rebaseCommi
 		span = append(span, "^"+base)
 	}
 	// Ask for one extra commit to distinguish the limit from an exact fit.
-	args := []string{"log", "-z", "-n" + strconv.Itoa(maxRebase+1), "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-color", "--format=%H%x00%P%x00%an%x00%ae%x00%ct%x00%B"}
+	args := []string{"log", "-z", "-n" + strconv.Itoa(maxRebase+1), "--reverse", "--topo-order", "--no-show-signature", "--no-notes", "--no-color", "--format=%H%x00%P%x00%aN%x00%aE%x00%ct%x00%B"}
 	out, err := gitCommand(ctx, s.Root, append(append(args, span...), "--")...).Output()
 	if err != nil {
 		return nil, err

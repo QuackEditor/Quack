@@ -378,6 +378,7 @@ func (a *app) drawButtonHint() {
 		a.drawCommitHint(h)
 		return
 	}
+	const hintHeight = 30
 	label, shortcut := "", ""
 	commit := -1
 	button := a.strip.buttons[a.saveHover]
@@ -520,12 +521,16 @@ func (a *app) drawButtonHint() {
 		button = a.status.git
 		y = button.y - 34
 	case a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "" && len(a.blame.hits) > 0 && a.historyAt(a.mx, a.my) < 0:
-		if hit := a.blameAt(a.mx, a.my); hit.id != "" {
-			label = authorLabel(hit.author, hit.email)
+		if hit := a.blameHitAt(a.mx, a.my); hit.entry.id != "" {
+			label = a.fitName(&a.small, authorLabel(hit.entry.author, hit.entry.email), a.w-36)
+			button = box{x: a.mx, y: a.my}
+			// Follow the pointer while keeping the entire annotation clear.
+			const gap = 6
+			y = max(8, a.my-hit.h-hintHeight-gap)
+			if hit.y < 8+hintHeight+gap {
+				y = min(a.h-hintHeight-8, a.my+hit.h+gap)
+			}
 		}
-		button = box{x: a.mx, y: a.my}
-		y = clamp(a.my-36, 8, a.h-38)
-		label = a.fitName(&a.small, label, a.w-36)
 	case a.commits() != nil && a.focused && !a.popupOpen() && a.dialog == "" && a.drag == "":
 		if i := a.historyAt(a.mx, a.my); i >= 0 {
 			commit = i
@@ -547,12 +552,12 @@ func (a *app) drawButtonHint() {
 		return
 	}
 	shortcut = a.shortcutLabel(shortcut)
-	w, h, keys := a.width(&a.small, label)+20, 30, a.shortcutWidth(shortcut)
+	w, h, keys := a.width(&a.small, label)+20, hintHeight, a.shortcutWidth(shortcut)
 	if shortcut != "" {
 		w += keys + 8
 		h = keyRow + 2
 		if y < button.y {
-			y -= h - 30 // grow away from the button
+			y -= h - hintHeight // grow away from the button
 		}
 	}
 	a.clipWindow()

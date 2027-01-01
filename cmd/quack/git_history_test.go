@@ -1066,3 +1066,38 @@ func TestHistoryRecordBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHistoryMailmap(t *testing.T) {
+	root, run, git := rebaseFixture(t)
+	const name, email = "Mapped Author", "mapped@example.org"
+	mapping := name + " <" + email + "> Quack <test@example.com>\n"
+	must(t, os.WriteFile(filepath.Join(root, ".mailmap"), []byte(mapping), 0644))
+	run("config", "log.mailmap", "false")
+	ctx := context.Background()
+	s := snapshotFor(t, root)
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	row := a.history.rows[historyIndex(t, a, "four")]
+	if row.author != name || row.email != email {
+		t.Errorf("history: %s <%s>", row.author, row.email)
+	}
+	details, err := readCommit(ctx, root, s.Head, 0)
+	must(t, err)
+	if details.byline != name || details.identity.email != email {
+		t.Errorf("inspector: %v", details.identity)
+	}
+	list, err := readRebase(ctx, s, s.Pull.ID)
+	must(t, err)
+	if list[0].author != name || list[0].email != email {
+		t.Errorf("rebase: %v", list[0])
+	}
+	resolver := avatarResolver{root: root, remote: "origin"}
+	if got := resolver.publishedCommit(ctx, email); got != s.Pull.ID {
+		t.Errorf("avatar commit: got %q, want %q", got, s.Pull.ID)
+	}
+	runRebase(t, s, rebaseGoal(t, s, s.Pull.ID, "pick one", "pick two", "pick three", "reword four:4"))
+	if got := git("log", "-1", "--format=%an <%ae>"); got != "Quack <test@example.com>" {
+		t.Fatalf("reword changed author to %q", got)
+	}
+}

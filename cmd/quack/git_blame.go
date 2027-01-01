@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,9 +20,9 @@ type attribution struct {
 	original                         int
 }
 type blameKey struct {
-	name, path, head string
-	root             *tree
-	uncommitted, bom bool
+	name, path, head       string
+	root                   *tree
+	uncommitted, bom, file bool
 }
 type blameResult struct {
 	first, end int
@@ -36,11 +37,11 @@ type blameHit struct {
 type blameTracker struct {
 	key blameKey
 	blameResult
-	hits                   []blameHit
-	due                    time.Time
-	firstWanted, endWanted int
-	pending                <-chan blameResult
-	cancel                 context.CancelFunc
+	hits        []blameHit
+	due         time.Time
+	firstWanted int
+	pending     <-chan blameResult
+	cancel      context.CancelFunc
 }
 
 func (b *blameTracker) stop() {
@@ -64,14 +65,18 @@ func (a *app) blameKey() blameKey {
 	if f, ok := a.git.staged[path]; ok && f.kind == gitRenamed {
 		path = f.from
 	}
-	return blameKey{name, path, a.git.head, d.root, m.kind == gitUntracked || m.kind == gitAdded || a.git.head == "(initial)", d.hasBOM()}
+	return blameKey{name, path, a.git.head, d.root, m.kind == gitUntracked || m.kind == gitAdded || a.git.head == "(initial)", d.hasBOM(), a.prefs.FileBlame}
 }
 
 func (a *app) tickBlame(now time.Time) {
 	b := &a.blame
 	key := a.blameKey()
 	if key != b.key {
+		editing := key.path == b.key.path && key.root != b.key.root && b.key.root != nil
 		b.stop()
+		if editing && key.file {
+			b.due = now.Add(160 * time.Millisecond)
+		}
 		b.key = key
 		a.paint = true
 	}
@@ -99,7 +104,17 @@ func (a *app) tickBlame(now time.Time) {
 		case result := <-b.pending:
 			b.cancel()
 			b.pending, b.cancel = nil, nil
-			b.blameResult = result
+			if key.file {
+				// A failed prefetch must not erase already visible authors.
+				b.err = result.err
+				if result.err == nil {
+					b.cachePages(result)
+				} else {
+					b.first, b.end = result.first, result.end
+				}
+			} else {
+				b.blameResult = result
+			}
 			if result.err != nil {
 				a.message("Git blame unavailable · " + result.err.Error())
 			}
@@ -107,31 +122,43 @@ func (a *app) tickBlame(now time.Time) {
 		default:
 		}
 	}
-	if end <= first || first >= b.first && end <= b.end {
+	if end <= first {
 		b.due = time.Time{}
 		return
 	}
-	if b.pending != nil && first >= b.firstWanted && end <= b.endWanted {
-		return
-	}
-	if b.due.IsZero() || first != b.firstWanted || end != b.endWanted {
-		if b.cancel != nil {
-			b.cancel()
-			b.cancel, b.pending = nil, nil
+	if key.file {
+		// Let one request finish while scrolling. The next tick uses the
+		// latest viewport, without queuing intermediate scroll positions.
+		if b.pending != nil || now.Before(b.due) {
+			return
 		}
-		b.firstWanted, b.endWanted = first, end
-		b.due = now.Add(160 * time.Millisecond)
-		return
+		b.due = time.Time{}
+		first, end = b.missingPages(first, end, count)
+		if end <= first || b.err != nil && first == b.first && end == b.end {
+			return
+		}
+	} else {
+		if first >= b.first && end <= b.end {
+			b.due = time.Time{}
+			return
+		}
+		if b.pending != nil && first == b.firstWanted {
+			return
+		}
+		if b.due.IsZero() || first != b.firstWanted {
+			if b.cancel != nil {
+				b.cancel()
+				b.cancel, b.pending = nil, nil
+			}
+			b.firstWanted = first
+			b.due = now.Add(160 * time.Millisecond)
+			return
+		}
+		if now.Before(b.due) {
+			return
+		}
+		b.due = time.Time{}
 	}
-	if now.Before(b.due) {
-		return
-	}
-	b.due = time.Time{}
-	if a.prefs.FileBlame {
-		margin := max(32, end-first)
-		first, end = max(0, first-margin), min(count, end+margin)
-	}
-	b.firstWanted, b.endWanted = first, end
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	ch := make(chan blameResult, 1)
 	b.cancel, b.pending = cancel, ch
@@ -143,6 +170,48 @@ func (a *app) tickBlame(now time.Time) {
 		result.err = result.read(ctx, repo, key)
 		ch <- result
 	}()
+}
+
+// A page amortizes Git's history walk across many scroll events. Start
+// the next page while there is still room to scroll in either direction.
+const blamePage = 512
+
+func (b *blameTracker) missingPages(first, end, count int) (int, int) {
+	margin := max(96, end-first)
+	start := max(0, first-margin) / blamePage * blamePage
+	limit := min(count, end+margin)
+	for start < limit {
+		if _, cached := b.rows[start]; !cached {
+			stop := start + blamePage
+			for stop < limit {
+				if _, cached := b.rows[stop]; cached {
+					break
+				}
+				stop += blamePage
+			}
+			return start, min(count, stop)
+		}
+		start += blamePage
+	}
+	return 0, 0
+}
+
+func (b *blameTracker) cachePages(r blameResult) {
+	// Only complete pages enter this cache. Keep nearby pages for reversals
+	// and prune whole pages on large files, never on a scroll event.
+	if b.rows == nil {
+		b.rows = r.rows
+	} else {
+		maps.Copy(b.rows, r.rows)
+	}
+	b.data = r.data
+	if len(b.rows) > 8*blamePage {
+		for line := range b.rows {
+			if line < r.first-3*blamePage || line >= r.end+3*blamePage {
+				delete(b.rows, line)
+			}
+		}
+	}
 }
 
 func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
@@ -215,7 +284,32 @@ func (r *blameResult) read(ctx context.Context, repo string, k blameKey) error {
 			r.rows[dst-1+i] = entry
 		}
 	}
-	return scan.Err()
+	if err := scan.Err(); err != nil {
+		return err
+	}
+	if len(r.rows) != r.end-r.first {
+		return fmt.Errorf("incomplete blame range")
+	}
+	return nil
+}
+
+// Use the commit itself, independent of the visible range or history lanes.
+func (a *app) drawBlameHash(id string, edge, right, y, space int) int {
+	if len(id) < 7 {
+		return 0
+	}
+	short := id[:7]
+	n, _ := strconv.ParseUint(short, 16, 28)
+	color := a.laneColor(int(n))
+	// Keep an author readable even when the gutter is too narrow for a hash.
+	width := a.width(&a.small, short)
+	column := width + 8
+	if space < column+a.width(&a.small, "Author") {
+		a.fill(edge+1, y, 3, a.lh, color)
+		return 0
+	}
+	a.note(right-width, y+a.lh/2+4, short, color)
+	return column
 }
 
 func (a *app) blameWidth(d *document) int {
@@ -226,7 +320,7 @@ func (a *app) blameWidth(d *document) int {
 	if p := a.revision; p != nil && p.split && !p.stacked {
 		w /= 2
 	}
-	return min(156, max(66, w/4))
+	return min(212, max(66, w/4))
 }
 
 const (
@@ -271,6 +365,15 @@ func (a *app) inlineBlameColumns(d *document, space int) int {
 	return end + min((width+a.cw-1)/a.cw, space/a.cw-1)
 }
 
+func (a *app) registerBlameHit(bounds box, entry attribution) bool {
+	if entry.id == "" {
+		return false
+	}
+	a.blame.hits = append(a.blame.hits, blameHit{bounds, entry})
+	return a.focused && a.drag == "" && bounds.has(a.mx, a.my) &&
+		a.my >= a.editorList().top() && a.my < a.editorBottom()
+}
+
 func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool) {
 	b := &a.blame
 	if d.readOnly || b.key.root != d.root {
@@ -283,6 +386,11 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if width := a.blameWidth(d); width > 0 {
 		label, age := entry.authorAge()
 		x := edge + 7
+		color := a.dim
+		if a.registerBlameHit(box{x, y, width - 14, a.lh}, entry) {
+			a.fill(edge, y, width, a.lh, a.hover)
+			color = a.fg
+		}
 		a.rightLine(edge+width, y, a.lh, a.border)
 		size := width - 14
 		if age != "" {
@@ -291,11 +399,9 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 			a.note(x+size+6, y+a.lh/2+4, age, a.dim)
 		}
 		textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
+		size -= a.drawBlameHash(entry.id, edge, x+size, y, size-(textX-x))
 		if size > textX-x {
-			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), a.dim)
-		}
-		if entry.id != "" {
-			b.hits = append(b.hits, blameHit{box{x, y, width - 14, a.lh}, entry})
+			a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, size-(textX-x)), color)
 		}
 	}
 	if !inline {
@@ -306,22 +412,38 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 		return
 	}
 	textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
-	x1 := a.note(textX, y+a.lh/2+4, a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad), a.dim)
-	if entry.id != "" && x1 > x {
-		b.hits = append(b.hits, blameHit{box{x, y, x1 - x, a.lh}, entry})
+	label := a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad)
+	if label == "" {
+		return
 	}
+	if !a.registerBlameHit(box{x, y, textX + a.width(&a.small, label) - x, a.lh}, entry) {
+		a.note(textX, y+a.lh/2+4, label, a.dim)
+		return
+	}
+	// Middle truncation can cut the name before the age and subject.
+	name := authorName(entry.author, entry.email)
+	if !strings.HasPrefix(label, name) {
+		name, _, _ = strings.Cut(label, "…")
+	}
+	baseline := a.drawY(y + a.lh/2 + 4)
+	pen := a.labelFrom(&a.small, textX, 0, baseline, name, a.fg)
+	a.labelFrom(&a.small, textX, pen, baseline, label[len(name):], a.dim)
 }
 
 func (a *app) blameAt(x, y int) attribution {
+	return a.blameHitAt(x, y).entry
+}
+
+func (a *app) blameHitAt(x, y int) blameHit {
 	if len(a.blame.hits) == 0 || a.blame.key != a.blameKey() || y < a.editorList().top() || y >= a.editorBottom() {
-		return attribution{}
+		return blameHit{}
 	}
 	for _, hit := range a.blame.hits {
 		if hit.has(x, y) {
-			return hit.entry
+			return hit
 		}
 	}
-	return attribution{}
+	return blameHit{}
 }
 
 func (a *app) openAttribution(entry attribution) {

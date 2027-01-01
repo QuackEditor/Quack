@@ -250,3 +250,36 @@ func TestTimelineSections(t *testing.T) {
 		}
 	}
 }
+
+func TestTimelineGraphColors(t *testing.T) {
+	root, run := gitFixture(t)
+	write := func(text string) {
+		must(t, os.WriteFile(filepath.Join(root, "note.txt"), []byte(text), 0600))
+		run("add", "note.txt")
+		run("commit", "-qm", text)
+	}
+	write("root")
+	run("branch", "topic")
+	run("commit", "--allow-empty", "-qm", "main")
+	run("switch", "-q", "topic")
+	write("side")
+	run("switch", "-q", "test/main")
+	run("merge", "--no-ff", "-qm", "merge", "topic")
+	a := historyApp(t, root)
+	a.toggleHistory()
+	waitHistory(t, a)
+	lanes := map[string]int{}
+	for _, c := range a.history.rows {
+		lanes[c.id] = c.lane
+	}
+	a.loadHistory("note.txt")
+	waitHistory(t, a)
+	if len(a.history.rows) != 2 {
+		t.Fatal(a.history.rows)
+	}
+	for _, c := range a.history.rows {
+		if lane, ok := lanes[c.id]; !ok || c.lane != lane || c.subject == "side" && lane == 0 {
+			t.Fatal(c.subject, c.lane, lane)
+		}
+	}
+}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"context"
 	"io"
 	"strconv"
 	"strings"
@@ -68,4 +70,50 @@ func (a *app) revisionMenu(e event, i int) {
 		actions = append(actions, section("compare", a.compareActions(h, historyTarget{id: c.id, file: c.file})...)...)
 	}
 	a.showRevisionMenu(e, actions...)
+}
+
+// --follow omits unrelated branches and rewrites parents. Replay only IDs
+// and parents in graph order, stopping once every file commit has a lane.
+func resolveTimelineLanes(ctx context.Context, root, head string, lanes map[string]int) {
+	refs, err := historyRefs(ctx, root)
+	if err != nil {
+		return
+	}
+	source := historySource{refs: refs, ready: make(chan struct{})}
+	close(source.ready)
+	tips, err := source.revisions(ctx, head)
+	if err != nil || tips == "" {
+		return
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := gitCommand(ctx, root, "rev-list", "--date-order", "--parents", "--stdin")
+	cmd.Stdin = strings.NewReader(tips)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return
+	}
+	if cmd.Start() != nil {
+		out.Close()
+		return
+	}
+	var graph historyGraph
+	left := len(lanes)
+	r := bufio.NewReader(out)
+	for left > 0 {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		id, parents, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		c := historyCommit{id: id}
+		graph.connect(&c, parents)
+		if _, ok := lanes[id]; ok {
+			lanes[id] = c.lane
+			left--
+		}
+	}
+	cancel()
+	out.Close()
+	cmd.Wait()
 }

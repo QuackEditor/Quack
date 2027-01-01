@@ -116,6 +116,7 @@ func (g *historyGraph) connect(c *historyCommit, parents string) {
 }
 
 type historyBatch struct {
+	lanes   map[string]int
 	rows    []historyCommit
 	columns int
 	done    bool
@@ -239,7 +240,23 @@ func (s *historySource) revisions(ctx context.Context, head string) (string, err
 }
 
 func (h *gitHistory) walk(ctx context.Context, root, path string, q *historyQuery, count chan<- int) {
-	last, err := h.stream(ctx, root, path, q, count)
+	var lanes map[string]int
+	if h.file != "" {
+		lanes = make(map[string]int)
+	}
+	last, err := h.stream(ctx, root, path, q, count, lanes)
+	if err == nil && len(lanes) > 0 {
+		// Publish the file history before resolving the repository-wide colors.
+		if len(last.rows) > 0 {
+			select {
+			case h.result <- last:
+			case <-ctx.Done():
+				return
+			}
+		}
+		resolveTimelineLanes(ctx, root, h.head, lanes)
+		last = historyBatch{lanes: lanes}
+	}
 	last.done, last.err = true, err
 	select {
 	case h.result <- last:
@@ -249,7 +266,7 @@ func (h *gitHistory) walk(ctx context.Context, root, path string, q *historyQuer
 
 // A graph or search waits at page boundaries. File history follows renames
 // to the end and gets its count from that same walk.
-func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQuery, count chan<- int) (batch historyBatch, err error) {
+func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQuery, count chan<- int, lanes map[string]int) (batch historyBatch, err error) {
 	args := []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z"}
 	format := "--format=%H%x00%ct%x00%aN%x00%aE%x00%s"
 	var revisions string
@@ -303,6 +320,7 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 		}
 		if h.file != "" {
 			r.fileChange(&c)
+			lanes[c.id] = 0
 		} else {
 			parents := r.field()
 			c.refs = h.source.refs[c.id]
@@ -640,6 +658,12 @@ func (a *app) readHistory(h *gitHistory) bool {
 		first := len(h.rows)
 		if h.file != "" {
 			h.timelineRows = append(h.timelineRows, b.rows...)
+			if b.lanes != nil {
+				for i := range h.timelineRows {
+					c := &h.timelineRows[i]
+					c.lane = b.lanes[c.id]
+				}
+			}
 			h.filterTimeline()
 			if b.err != nil && !b.done {
 				a.notify(iconWarning, b.err.Error())

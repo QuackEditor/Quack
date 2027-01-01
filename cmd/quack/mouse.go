@@ -1221,6 +1221,12 @@ func (a *app) mouse(e event) {
 			return
 		}
 		item := a.entries[i]
+		if e.button == 1 && item.dir && item.depth == 0 && a.workspace != nil && a.gitView == nil {
+			if f := a.workspace.byKey[item.name]; f != nil && f.branchBadge.has(x, y) {
+				a.selectFolderGraph(item.name)
+				return
+			}
+		}
 		if e.button == 1 && a.canStageRow(item) && a.stageBox(s, i-p.first).has(x, y) {
 			// The row moves away at once. Don't stage whatever replaces it.
 			if !doubleClick {

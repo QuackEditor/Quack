@@ -188,6 +188,29 @@ func (a *app) applyRepositories(repos []folderRepo) {
 	a.paint = true
 }
 
+// Multiple workspace folders can share one entry in the repository picker.
+func (a *app) selectFolderGraph(key string) {
+	p := &a.git.panel
+	folder := p.byKey[key]
+	if folder == nil || folder.status.branch == "" {
+		return
+	}
+	// A folder can finish scanning while the picker still awaits other hosts.
+	if p.results != nil {
+		a.applyRepositories(distinctRepos(p.folders))
+	}
+	for i := range p.repos {
+		r := &p.repos[i]
+		if r.repoID() == folder.repoID() {
+			a.selectRepo(r.key)
+			if a.GitFolder == r.key && !a.graphPanelOpen() {
+				a.toggleBranchPanel()
+			}
+			return
+		}
+	}
+}
+
 // One selection drives the status bar, the branch panel and the full
 // search. A manual selection is saved by stable folder key, not by index.
 func (a *app) selectRepo(key string) {
@@ -444,4 +467,33 @@ func (a *app) pickStatusBranch() {
 		return
 	}
 	a.pickBranch()
+}
+
+// Return the folder label that fits beside the branch, leaving room for SSH hosts.
+func (a *app) drawFolderBranch(f *workspaceFolder, left, mid, available, height int, bg ink) string {
+	name := f.shortName()
+	r := a.git.panel.byKey[f.key]
+	if r == nil || r.status.branch == "" || a.restricted() || f.restricted {
+		return name
+	}
+	if f.ssh != nil {
+		available -= available / 3
+	}
+	const gap = 7
+	font := a.graphFont()
+	// Keep at least half the available space for long folder names.
+	space := available - min(a.width(&a.files, name), available/2) - gap
+	branch := a.fitName(font, r.status.branch, space-2*historyBadgePad)
+	if branch == "" || branch == "…" {
+		return name
+	}
+	w := a.width(font, branch) + 2*historyBadgePad
+	name = a.fitName(&a.files, name, available-gap-w)
+	x := left + a.width(&a.files, name) + gap
+	h := min(height, a.graphPx(18))
+	f.branchBadge = box{x, mid - h/2, w, h}
+	tint := a.laneColor(0)
+	a.historyBadge(x, mid, w, h, bg, tint, true)
+	a.graphNote(x+historyBadgePad, mid+a.graphPx(4), branch, tint)
+	return name
 }

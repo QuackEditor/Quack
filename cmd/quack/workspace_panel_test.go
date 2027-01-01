@@ -234,3 +234,50 @@ func TestWorkspaceTreeGitColors(t *testing.T) {
 	waitRepoPanel(t, a)
 	check(0, "src/data.txt", false, gitClean, a.fg)
 }
+
+func TestWorkspaceBranchBadges(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	left, _ := syncFixture(t)
+	right, gitRight := syncFixture(t)
+	gitRight("switch", "-qc", "develop")
+	gitRight("commit", "-qm", "server", "--allow-empty")
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: left, Name: "Website"}, {Path: right, Name: "Backend"}, {Path: t.TempDir(), Name: "Notes"}}}))
+	a.w, a.h = 1240, 700
+	prepareStatusPainter(a)
+	a.files = a.small
+	a.icons[iconRight] = box{w: 20, h: 20}
+	clear(a.Expanded)
+	a.focused = true
+	a.rebuild()
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	folders := a.workspace.folders
+	click := func(i int, branch string) {
+		t.Helper()
+		p, _ := a.sidebarPanes()
+		a.drawSidebarPane(p)
+		if folders[2].branchBadge.w != 0 {
+			t.Fatal("badge on plain folder")
+		}
+		b := folders[i].branchBadge
+		if b.x != 36+a.width(&a.files, folders[i].shortName())+7 || b.w != a.width(a.graphFont(), branch)+2*historyBadgePad {
+			t.Fatalf("unexpected %s badge %v", branch, b)
+		}
+		clickAt(a, b.x+b.w/2, b.y+b.h/2)
+		waitRepoPanel(t, a)
+		if a.GitFolder != folders[i].key || a.graph == nil || a.graph.branch != branch || a.Expanded[folders[i].key] {
+			t.Fatalf("click on %s selected %q, expanded %v", branch, a.GitFolder, a.Expanded)
+		}
+	}
+	click(1, "develop")
+	if a.graph.rows[0].subject != "server" {
+		t.Fatal("wrong commit graph")
+	}
+	click(0, "test/main")
+	b := folders[0].branchBadge
+	clickAt(a, 40, b.y+b.h/2)
+	if !a.Expanded[folders[0].key] {
+		t.Fatal("folder label did not expand")
+	}
+}

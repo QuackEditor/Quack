@@ -137,7 +137,6 @@ func (a *app) drawStart() {
 		b.x += 3
 		b.w -= 3
 		a.inputBox(&a.startName, b, "", true)
-		a.bottomLine(l.title.x, l.title.y+l.title.h, l.title.w, a.blue)
 	} else if l.showName {
 		project := filepath.Base(a.root)
 		if a.workspace != nil {

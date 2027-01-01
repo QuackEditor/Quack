@@ -568,3 +568,28 @@ func TestWorkspaceStartRename(t *testing.T) {
 		t.Fatal("rename failed", a.title(), a.notice)
 	}
 }
+
+func TestWorkspaceStartTitleStaysCentered(t *testing.T) {
+	a := workspaceFixture(t)
+	a.w, a.h = 1190, 790
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	a.focus = startNameFocus
+	f := &a.startName
+	f.set("Quack")
+	b := a.startLayout().title
+	b.x += 3
+	b.w -= 3
+	for _, key := range []string{"End", "Home", "Right", "Left", "End"} {
+		f.key(event{key: key})
+		a.inputBox(f, b, "", true)
+		if f.scroll != 0 || a.fieldMotion.pos == &f.scroll {
+			t.Fatal("title moved", key, f.scroll)
+		}
+	}
+	f.scroll = 20
+	a.inputBox(f, b, "", true)
+	if f.scroll != 0 {
+		t.Fatal("stale scroll after shortening title")
+	}
+}

@@ -113,9 +113,25 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	// Only the focused field can move its caret. Hit testing uses the
 	// same intermediate offset as the text being drawn.
 	if focused {
-		width := at + a.width(font, f.text[f.at:]) + 6
-		s := scrollList{pos: &f.scroll, stride: 1, height: r.w, count: width, motion: &a.fieldMotion}
-		a.revealRange(s, max(0, at-2), at+6, 0)
+		pad := 6
+		var width int
+		if f == &a.startName {
+			// The centered heading leaves four pixels after the text.
+			// Measure it as one run so moving the caret can't change its extent.
+			pad = 4
+			width = a.width(font, f.text)
+		} else {
+			width = at + a.width(font, f.text[f.at:])
+		}
+		s := scrollList{pos: &f.scroll, stride: 1, height: r.w, count: width + pad, motion: &a.fieldMotion}
+		if f == &a.startName && s.limit() == 0 {
+			f.scroll = 0
+			if a.fieldMotion.pos == s.pos {
+				a.fieldMotion = wheelMotion{}
+			}
+		} else {
+			a.revealRange(s, max(0, at-2), at+pad, 0)
+		}
 	}
 	x -= f.scroll.pixels(1)
 	if focused && f.at != f.anchor {

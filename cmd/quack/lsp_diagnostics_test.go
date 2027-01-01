@@ -279,3 +279,44 @@ func TestInitialDiagnosticSync(t *testing.T) {
 		t.Fatal("editing lost its debounce")
 	}
 }
+
+func TestDiagnosticOpenReportedFile(t *testing.T) {
+	a := scrollApp()
+	a.prefs.EnableLSP, a.prefs.WholeProjectDiagnostics = true, true
+	c := a.languageClient()
+	defer a.stopLSP()
+	now := time.Now()
+	bad := problemAtLine(lspbridge.Error, 2, 8, "undefined: x")
+	c.project.add(&lspbridge.ProjectReport{Group: "go", Files: map[string][]lspbridge.Diagnostic{"other.go": {bad}}})
+	a.tickDiagnostics(now)
+
+	root := tiny("package p\n\nvar _ = x\n")
+	doc := &document{root: root, saved: root}
+	a.Tabs = append(a.Tabs, &tab{Name: "other.go", doc: doc})
+	a.Active = 1
+	a.tickDiagnostics(now)
+	d := a.paneDiagnostics(doc)
+	row := d.visible(0, 3, 4)[2]
+	if row == nil || len(row.spans) != 1 || row.spans[0].start != 8 || row.spans[0].item.Message != bad.Message {
+		t.Fatal("opening a reported file lost the squiggle and lens")
+	}
+	// A project update can arrive while the first draft check is pending.
+	bad.Message = "new message"
+	c.project.add(&lspbridge.ProjectReport{Group: "go", Files: map[string][]lspbridge.Diagnostic{"other.go": {bad}}})
+	a.tickDiagnostics(now)
+	if row := d.visible(0, 3, 4)[2]; row == nil || row.spans[0].item.Message != bad.Message {
+		t.Fatal("cached rows ignored an updated project report")
+	}
+	c.reports <- &lspbridge.DiagnosticReport{Revision: d.revision}
+	a.tickDiagnostics(now)
+	a.tickDiagnostics(now)
+	if len(d.visible(0, 3, 4)) != 0 {
+		t.Fatal("project report overrode a fresh empty report")
+	}
+	doc.root = tiny("package p\n")
+	doc.version++
+	a.tickDiagnostics(now)
+	if len(d.items) != 0 {
+		t.Fatal("reused project coordinates after editing")
+	}
+}

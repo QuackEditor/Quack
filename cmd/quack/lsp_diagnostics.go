@@ -26,6 +26,7 @@ type diagnosticState struct {
 	saved             bool
 	pending           chan diagnosticSync
 	publications      uint64
+	useProject        bool
 	items             []lspbridge.Diagnostic
 
 	first, last, indent int
@@ -86,7 +87,8 @@ func (a *app) syncDiagnostics(now time.Time, delay time.Duration) {
 		*d = diagnosticState{
 			doc: doc, name: name, version: doc.version, revision: d.revision + 1,
 			pending: d.pending, due: now.Add(delay),
-			saved: d.doc == doc && d.saved && !doc.dirty(),
+			useProject: (d.doc != doc || d.name != name) && !doc.dirty(),
+			saved:      d.doc == doc && d.saved && !doc.dirty(),
 		}
 		a.paint = true
 	}
@@ -95,12 +97,21 @@ func (a *app) syncDiagnostics(now time.Time, delay time.Duration) {
 	case r := <-c.reports:
 		if r.Revision == d.revision {
 			d.publications++
+			d.useProject = false
 			d.items, d.rows = r.Items, nil
 			a.paint = true
 			// A diagnostic can arrive after the initial symbol hover.
 			c.hover.refresh = true
 		}
 	default:
+	}
+	// Push servers may have already reported this file before didOpen.
+	// Follow project updates until the first draft report, even an empty one.
+	if d.useProject {
+		items := a.session.problems.files[name]
+		if len(items) != len(d.items) || len(items) > 0 && &items[0] != &d.items[0] {
+			d.items, d.rows = items, nil
+		}
 	}
 	if d.pending != nil {
 		select {

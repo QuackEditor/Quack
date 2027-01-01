@@ -20,6 +20,9 @@ import (
 // and asks the owning window to perform saves through its normal save path.
 type sharedMessage struct {
 	Owners                    int
+	Content                   string
+	Resume                    uint64
+	Stable                    bool
 	Op, Path, Base            string
 	Revision                  uint64
 	Edits                     []delta
@@ -39,11 +42,15 @@ type hubDocument struct {
 	current sharedMessage
 	owners  map[*sharedPeer]bool
 	author  *sharedPeer
+	// During reattachment a surviving window can hold a newer acknowledged
+	// revision than the first window to reconnect.
+	resumed uint64
 }
 type documentHub struct {
 	sync.Mutex
 	docs    map[string]*hubDocument
 	clients int
+	journal *sharedJournal
 	last    time.Time
 }
 
@@ -97,12 +104,19 @@ func (d *hubDocument) announceOwners(path string) {
 		peer.send(sharedMessage{Op: "owners", Path: path, Owners: len(d.owners)})
 	}
 }
+func (h *documentHub) closeView(p *sharedPeer, path string) {
+	if d := h.docs[path]; d != nil && d.owners[p] && len(d.owners) == 1 && d.current.dirty() {
+		h.journal.record(d.current, true)
+	}
+	h.leave(p, path)
+}
+
 func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 	h.Lock()
 	defer h.Unlock()
 	if m.Op == "save-all" {
 		for name, d := range h.docs {
-			if d.owners[p] || len(d.current.Edits) == 0 {
+			if d.owners[p] || !d.current.dirty() {
 				continue
 			}
 			for _, root := range m.Roots {
@@ -117,8 +131,16 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 		}
 		return
 	}
+	if m.Op == "depart" {
+		for path, d := range h.docs {
+			if d.owners[p] {
+				h.closeView(p, path)
+			}
+		}
+		return
+	}
 	if m.Op == "close" {
-		h.leave(p, m.Path)
+		h.closeView(p, m.Path)
 		return
 	}
 	d := h.docs[m.Path]
@@ -126,7 +148,11 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 		if m.Op != "open" {
 			return
 		}
-		d = &hubDocument{owners: map[*sharedPeer]bool{}}
+		cached, err := h.journal.restore(m)
+		if err != nil {
+			p.send(sharedMessage{Op: "journal-error", Path: m.Path})
+		}
+		d = &hubDocument{owners: map[*sharedPeer]bool{}, current: cached, resumed: cached.Revision}
 		h.docs[m.Path] = d
 	}
 	if m.Op == "open" {
@@ -137,7 +163,12 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 		return
 	}
 	prev := d.current
-	if m.Op == "open" && prev.Revision > 0 && len(m.Edits) == 0 && m.Base == prev.Base {
+	if m.Op == "open" && prev.Revision > 0 && prev.Content != "" && m.Content != prev.Content {
+		p.send(sharedMessage{Op: "conflict", Path: m.Path})
+		return
+	}
+	newer := m.Op == "open" && d.resumed != 0 && (m.Resume > d.resumed || m.Resume == d.resumed && !m.Stable)
+	if m.Op == "open" && !newer && prev.Revision > 0 && m.Base == prev.Base && (!m.dirty() && m.Resume == 0 || m.Stable && m.Resume <= prev.Revision) {
 		prev.Reply = true
 		p.send(prev)
 		return
@@ -152,7 +183,7 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 			p.send(sharedMessage{Op: "conflict", Path: m.Path, Edits: prev.Edits})
 			return
 		}
-		if m.Revision != prev.Revision {
+		if !newer && m.Revision != prev.Revision {
 			joined, ok := combineDrafts(prev.Edits, m.Edits)
 			if !ok || m.BOM != prev.BOM {
 				prev.Op = "conflict"
@@ -167,7 +198,21 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 	if m.Op != "saved" {
 		m.Op = "update"
 	}
-	m.Revision = prev.Revision + 1
+	if m.Op == "update" && m.Content == "" {
+		m.Content = prev.Content
+	}
+	m.Revision = max(prev.Revision, m.Resume) + 1
+	d.resumed = 0
+	if m.Stable && !merged {
+		d.resumed = m.Resume
+	}
+	m.Resume, m.Stable = 0, false
+	if prev.dirty() && (!m.dirty() || prev.Content != m.Content) {
+		h.journal.record(prev, true)
+	}
+	if m.dirty() {
+		h.journal.record(m, false)
+	}
 	d.current = m
 	d.current.Written = nil // The next opener already reads the new file.
 	d.current.Prior = ""
@@ -240,6 +285,16 @@ func runDocumentHub() error {
 		return nil
 	}
 	h := &documentHub{docs: map[string]*hubDocument{}, last: time.Now()}
+	h.journal = startJournal(filepath.Join(dir, "drafts"), func() {
+		h.Lock()
+		defer h.Unlock()
+		for path, d := range h.docs {
+			for p := range d.owners {
+				p.send(sharedMessage{Op: "journal-error", Path: path})
+			}
+		}
+	})
+	defer h.journal.close()
 	endpoint := filepath.Join(dir, "endpoint")
 	stop, err := listenLocal("quack-session-", func(path string) error {
 		return os.WriteFile(endpoint, []byte(path), 0600)

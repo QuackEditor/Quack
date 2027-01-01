@@ -113,11 +113,13 @@ type sharedSession struct {
 	done, connected chan struct{}
 	tx, rx          chan sharedMessage
 	views           map[string]*sharedView
+	resume          map[string]*sharedView
+	departed        chan struct{}
 }
 
 func newSharedSession(connect func(context.Context) (net.Conn, error)) *sharedSession {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &sharedSession{cancel: cancel, done: make(chan struct{}), connected: make(chan struct{}), tx: make(chan sharedMessage, 128), rx: make(chan sharedMessage, 128), views: map[string]*sharedView{}}
+	c := &sharedSession{cancel: cancel, done: make(chan struct{}), departed: make(chan struct{}), connected: make(chan struct{}), tx: make(chan sharedMessage, 128), rx: make(chan sharedMessage, 128), views: map[string]*sharedView{}}
 	go func() {
 		defer close(c.done)
 		defer postWake()
@@ -139,6 +141,10 @@ func newSharedSession(connect func(context.Context) (net.Conn, error)) *sharedSe
 					conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 					if encode.Encode(m) != nil {
 						conn.Close()
+						return
+					}
+					if m.Op == "depart" {
+						close(c.departed)
 						return
 					}
 				case <-ctx.Done():
@@ -164,7 +170,17 @@ func newSharedSession(connect func(context.Context) (net.Conn, error)) *sharedSe
 	}()
 	return c
 }
-func (c *sharedSession) stop() { c.cancel(); <-c.done }
+func (c *sharedSession) stop() {
+	if c.send(sharedMessage{Op: "depart"}) {
+		select {
+		case <-c.departed:
+		case <-c.done:
+		case <-time.After(150 * time.Millisecond):
+		}
+	}
+	c.cancel()
+	<-c.done
+}
 func (c *sharedSession) send(m sharedMessage) bool {
 	select {
 	case c.tx <- m:
@@ -173,6 +189,18 @@ func (c *sharedSession) send(m sharedMessage) bool {
 		return false
 	}
 }
+
+// The encoder runs after the UI may have closed a mapped source.
+func sharedEdits(saved, root *tree) []delta {
+	edits := diff(saved, root)
+	for i := range edits {
+		e := &edits[i]
+		e.Before, e.Old, e.After = slices.Clone(e.Before), slices.Clone(e.Old), slices.Clone(e.After)
+		e.Add = slices.Clone(e.Add)
+	}
+	return edits
+}
+
 func sharedBase(d *document) string {
 	return sharedVersion(d.disk, d.saved, d.savedBOM)
 }
@@ -209,9 +237,25 @@ func (a *app) pollShared() {
 				return dialDocumentHub(ctx)
 			}
 		})
+		a.shared.resume = c.views
+		for path, v := range c.resume {
+			a.shared.resume[path] = v
+		}
 		a.notify(iconWarning, "Shared session reconnecting · local drafts kept")
 		return
 	default:
+	}
+	if len(c.resume) > 0 {
+		select {
+		case <-c.connected:
+		default:
+			return
+		}
+		for path, v := range c.resume {
+			if v.tab.doc != v.doc || !slices.Contains(a.Tabs, v.tab) {
+				delete(c.resume, path)
+			}
+		}
 	}
 	for len(c.rx) > 0 {
 		a.receiveShared(<-c.rx)
@@ -230,6 +274,7 @@ func (a *app) pollShared() {
 		if !v.present {
 			if c.send(sharedMessage{Op: "close", Path: path}) {
 				delete(c.views, path)
+				delete(c.resume, path)
 			}
 		}
 	}
@@ -264,9 +309,18 @@ func (a *app) pollShared() {
 		if op != "edit" {
 			base = sharedBase(d)
 		}
-		m := sharedMessage{Op: op, Path: path, Base: base, Revision: v.rev, Edits: diff(d.saved, d.root), BOM: d.bom, SavedBOM: d.savedBOM, Group: len(d.undo), History: d.sharedHistory}
+		m := sharedMessage{Op: op, Path: path, Base: base, Revision: v.rev, Edits: sharedEdits(d.saved, d.root), BOM: d.bom, SavedBOM: d.savedBOM, Group: len(d.undo), History: d.sharedHistory}
+		if op != "edit" {
+			m.Content = sharedContent(d, base)
+		}
+		if op == "open" {
+			if last := c.resume[path]; last != nil && last.doc == d && last.base == base {
+				m.Resume = last.rev
+				m.Stable = !last.pending && last.root == d.root && last.bom == d.bom
+			}
+		}
 		if op == "saved" {
-			m.Prior, m.Written = v.base, diff(v.saved, d.saved)
+			m.Prior, m.Written = v.base, sharedEdits(v.saved, d.saved)
 			m.Size, m.Mtime = d.disk.Size(), d.disk.ModTime().UnixNano()
 		}
 		if !c.send(m) {
@@ -284,6 +338,10 @@ func (a *app) receiveShared(m sharedMessage) {
 	}
 	t := v.tab
 	d := t.doc
+	if m.Op == "journal-error" {
+		a.notify(iconWarning, "Could not checkpoint the shared draft · "+t.Name)
+		return
+	}
 	if m.Op == "owners" {
 		v.owners = m.Owners
 		a.paint = true
@@ -296,6 +354,7 @@ func (a *app) receiveShared(m sharedMessage) {
 		return
 	}
 	if m.Op == "ack" {
+		delete(a.shared.resume, m.Path)
 		v.rev, v.pending = m.Revision, false
 		return
 	}
@@ -327,6 +386,7 @@ func (a *app) receiveShared(m sharedMessage) {
 		a.notify(iconWarning, "Divergent drafts · both kept · "+t.Name)
 	}
 	if m.Op == "conflict" {
+		delete(a.shared.resume, m.Path)
 		conflict()
 		return
 	}
@@ -385,6 +445,7 @@ func (a *app) receiveShared(m sharedMessage) {
 		return
 	}
 
+	delete(a.shared.resume, m.Path)
 	v.pending = false
 	v.rev, v.base, v.bom, v.saved, v.root = m.Revision, m.Base, d.bom, d.saved, d.root
 	if merged {

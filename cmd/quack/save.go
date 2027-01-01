@@ -94,6 +94,10 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 				a.notify(iconWarning, "Shared session reconnecting · save again when connected")
 				continue
 			}
+			if a.shared.resume[t.doc.sharedPath] != nil {
+				a.notify(iconWarning, "Checking the recovered draft · save again when connected")
+				continue
+			}
 			if v := a.shared.views[t.doc.sharedPath]; v != nil && v.blocked {
 				a.notify(iconWarning, "Resolve the other window’s draft before saving "+t.Name)
 				continue

@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -191,5 +192,114 @@ func TestSharedConflictingDrafts(t *testing.T) {
 	must(t, e)
 	if string(data) != "base" {
 		t.Fatal("wrote an unresolved conflict")
+	}
+}
+
+func TestSharedJournalRecovery(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "note.txt")
+	must(t, os.WriteFile(name, []byte("hello"), 0600))
+	d := historyApp(t, dir)
+	d.open("note.txt")
+	base := sharedBase(d.doc())
+	source := d.doc().root
+	data := filepath.Join(dir, "shared", "drafts")
+	incoming := sharedMessage{Op: "open", Path: name, Base: base, Content: sharedContent(d.doc(), base)}
+	start := func() *documentHub {
+		return &documentHub{docs: map[string]*hubDocument{}, journal: startJournal(data, func() { t.Error("could not write recovery data") })}
+	}
+	get := func(p *sharedPeer) sharedMessage {
+		t.Helper()
+		for len(p.queue) > 0 {
+			if m := <-p.queue; m.Op != "owners" {
+				return m
+			}
+		}
+		t.Fatal("no reply")
+		return sharedMessage{}
+	}
+	p := &sharedPeer{queue: make(chan sharedMessage, 30)}
+	h := start()
+	h.dispatch(p, incoming)
+	m := get(p)
+	for _, text := range []string{"old ", "latest "} {
+		h.dispatch(p, sharedMessage{Op: "edit", Path: name, Base: base, Revision: m.Revision, Edits: diff(source, source.replace(0, 0, text))})
+		m = get(p)
+	}
+	// Drop the transport without a clean departure. The old process's
+	// checkpoint must be sufficient to recover with no in-memory state.
+	h.leave(p, name)
+	h.journal.close()
+	checkpoint := h.journal.path(incoming)
+	info, err := os.Stat(checkpoint)
+	must(t, err)
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
+		t.Fatal("draft mode", info.Mode())
+	}
+	h = start()
+	other := incoming
+	other.Content = "different saved file"
+	if got, e := h.journal.restore(other); e != nil || got.Revision != 0 {
+		t.Fatal("unverified restore", got, e)
+	}
+	h.dispatch(p, incoming)
+	recovered := get(p)
+	result, ok := applyShared(source, recovered.Edits)
+	if !ok || !recovered.Reply || recovered.Revision != m.Revision || contents(result) != "latest hello" {
+		t.Fatal("lost draft", recovered)
+	}
+	b := &sharedPeer{queue: make(chan sharedMessage, 12)}
+	joint := incoming
+	joint.Edits = diff(source, source.replace(5, 5, "!"))
+	h.dispatch(b, joint)
+	joined := get(b)
+	result, ok = applyShared(source, joined.Edits)
+	if !ok || contents(result) != "latest hello!" {
+		t.Fatal("independent draft was lost", joined)
+	}
+	h.dispatch(b, sharedMessage{Op: "close", Path: name})
+	if got, e := h.journal.restore(incoming); e != nil || got.Revision != joined.Revision {
+		t.Fatal("first close dropped dirty draft", got, e)
+	}
+	h.dispatch(p, sharedMessage{Op: "saved", Path: name, Prior: base, Base: "new", Content: "new", Revision: joined.Revision, Written: joined.Edits})
+	h.journal.close()
+	if _, err := os.Stat(checkpoint); !os.IsNotExist(err) {
+		t.Fatal("saved draft survived", err)
+	}
+	raw, err := os.ReadFile(name)
+	must(t, err)
+	if string(raw) != "hello" {
+		t.Fatal("hub touched the source")
+	}
+}
+
+func TestSharedJournalReconnect(t *testing.T) {
+	dir := t.TempDir()
+	msg := sharedMessage{Op: "open", Path: "file", Base: "version", Content: "hash", Revision: 3, Edits: []delta{{At: 0, Add: []byte("stale")}}}
+	j := startJournal(dir, nil)
+	j.record(msg, false)
+	j.close()
+	h := &documentHub{docs: map[string]*hubDocument{}, journal: startJournal(dir, nil)}
+	p := &sharedPeer{queue: make(chan sharedMessage, 12)}
+	msg.Resume = 4
+	msg.Stable = true
+	msg.Revision = 0
+	msg.Edits = []delta{{At: 0, Add: []byte("newer")}}
+	h.dispatch(p, msg)
+	if got := h.docs[msg.Path].current; got.Revision <= 4 || string(got.Edits[0].Add) != "newer" {
+		t.Fatal("old checkpoint won", got)
+	}
+	q := &sharedPeer{queue: make(chan sharedMessage, 12)}
+	msg.Resume = 5
+	msg.Edits = []delta{{At: 0, Add: []byte("newest")}}
+	h.dispatch(q, msg)
+	if got := h.docs[msg.Path].current; string(got.Edits[0].Add) != "newest" {
+		t.Fatal("reconnect order changed result", got)
+	}
+	h.dispatch(q, sharedMessage{Op: "depart"})
+	h.dispatch(p, sharedMessage{Op: "depart"})
+	h.journal.close()
+	if _, err := os.Stat(j.path(msg)); !os.IsNotExist(err) {
+		t.Fatal("closed draft survived", err)
 	}
 }

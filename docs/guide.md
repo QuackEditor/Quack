@@ -186,6 +186,8 @@ Check the paths, SSH usernames and hostnames before sharing. Window layout, save
 
 Choose **Open Folder in New Window** for a second view. When two windows share a folder, a local session process synchronizes loaded text documents and their undo steps. Each window keeps its own tabs, selections and scroll positions. Closing the last dirty tab in a window still asks what to do. **Close Without Saving** leaves the draft in the other window.
 
+If the shared process stops, keep typing. The windows reconnect and check their acknowledged revisions against the last shared checkpoint. For text files up to 8 MiB, Quack keeps this additional recovery copy of the changes while sharing. Larger files use each window’s normal draft log. During reconnection, wait for the draft check to finish before saving.
+
 **Save All** includes edited files in this window and shared drafts in its folders, even if a draft is open only in the other window. Files from unrelated folders stay untouched. If edits overlap, use `Ctrl+Shift+R` to review unresolved changes. If Quack cannot verify a common version, preserve each draft separately before reopening the file.
 
 ### Working with multiple repositories

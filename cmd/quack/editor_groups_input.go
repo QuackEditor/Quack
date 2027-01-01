@@ -401,6 +401,10 @@ func (a *app) groupMouse(e event) bool {
 		case evMouse:
 			icon := cursorArrow
 			a.withGroup(g, func(*document) {
+				if h := a.scopeAt(e.x, e.y); h != nil && (h.line >= 0 || h.label != "") {
+					icon = cursorHand
+					return
+				}
 				switch a.editorRegion(e.x, e.y) {
 				case editorText:
 					if a.inGutter(e.x) && a.foldHit(e.x, e.y) >= 0 {

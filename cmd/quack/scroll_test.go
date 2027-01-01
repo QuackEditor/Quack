@@ -534,10 +534,11 @@ func TestFractionalScaleScroll(t *testing.T) {
 				if want.y >= uint16(dpi.px(a.contentBottom()-20)) || want.x >= uint16(dpi.px(a.codeRight())) {
 					continue
 				}
-				// The gutter shadow can add quads before the fixed minimap.
-				if want.h == uint16(dpi.px(a.contentBottom())-dpi.px(bar)) {
+				// The gutter shadow can add quads before the fixed breadcrumbs and minimap.
+				top := dpi.px(a.editorList().top())
+				if int(want.y) < top || want.h == uint16(dpi.px(a.contentBottom())-top) {
 					if a.list[len(a.list)-len(base)+j] != want {
-						t.Fatal("minimap shadow moved with text")
+						t.Fatal("fixed header or minimap moved with text")
 					}
 					continue
 				}

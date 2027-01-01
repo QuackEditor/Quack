@@ -11,7 +11,7 @@ import (
 )
 
 // Run against either build. Set QUACK_EDITOR_BENCH to plain, wrapped,
-// toggled, folding, timeline or timeline-large. Avoid the user's clipboard, preferences, sessions and repositories.
+// toggled, folding, scopes, timeline or timeline-large. Avoid the user's clipboard, preferences, sessions and repositories.
 func TestEditorPerformance(t *testing.T) {
 	mode := os.Getenv("QUACK_EDITOR_BENCH")
 	if mode == "" {
@@ -28,6 +28,10 @@ func TestEditorPerformance(t *testing.T) {
 	}
 	name := func(i int) string { return fmt.Sprintf("sample%02d.ts", i) }
 	lines := 240
+	if mode == "scopes" {
+		line = "export class Painter {\n  render() {\n    if (ready) {\n" + strings.Repeat("      paint(canvas, frame)\n", 80) + "    }\n  }\n}\n"
+		lines = 120
+	}
 	if mode == "timeline-large" {
 		lines = ((1 << 20) - 256) / len(line)
 	}
@@ -46,7 +50,7 @@ func TestEditorPerformance(t *testing.T) {
 	defer a.changes.stop()
 	defer a.git.stop()
 	a.render()
-	if mode == "timeline" || mode == "timeline-large" {
+	if mode == "scopes" || mode == "timeline" || mode == "timeline-large" {
 		t.Logf("startup %v", time.Since(startApp))
 	}
 	a.keepPreview()
@@ -67,6 +71,34 @@ func TestEditorPerformance(t *testing.T) {
 			v = append(v, time.Since(start))
 		}
 		t.Logf("case=%s n=%d median=%.3f p95=%.3f max=%.3f slow=%d fps=%.2f", label, n, v.percentile(50), v.percentile(95), v.percentile(100), v.slow(), v.fps())
+	}
+	if mode == "scopes" {
+		measure("open", 32, func(i int) { a.openMode(name(i+1), false) })
+		a.switchTab(0)
+		a.focus = "code"
+		a.doc().set(point(a.doc().root.start(8600+55) + 8))
+		a.editorList().moveTo(8620 * a.lh)
+		measure("typing", 80, func(i int) { a.typed("x"); a.tick() })
+		measure("scroll", 120, func(i int) { a.editorList().moveTo((8600 + i) * a.lh) })
+		measure("jump", 40, func(i int) { a.editorList().moveTo((i * 237) * a.lh) })
+		// Isolate CPU work from the graphics driver. Alternate which
+		// configuration sees each position first.
+		var frames [2]timings
+		for i := range 400 {
+			for j := range 2 {
+				k := (i + j) % 2
+				a.prefs.StickyScroll, a.prefs.Breadcrumbs = k == 1, k == 1
+				start := time.Now()
+				a.editorList().moveTo((8000 + i) * a.lh)
+				a.drawScene()
+				a.list = a.list[:0]
+				frames[k] = append(frames[k], time.Since(start))
+			}
+		}
+		for i, v := range frames {
+			t.Logf("case=draw scopes=%t median=%.3f p95=%.3f", i == 1, v.percentile(50), v.percentile(95))
+		}
+		return
 	}
 	if mode == "timeline" || mode == "timeline-large" {
 		measure("open", 48, func(i int) { a.openMode(name(i+1), false) })

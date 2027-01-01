@@ -2,7 +2,7 @@ package main
 
 // Paint only visible segments. Lex a short line with its full context so
 // a wrap in a string, identifier, or comment never starts a new token.
-func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int) {
+func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right, covered int) {
 	w := a.wrapGrid()
 	side := 0
 	p := a.revision
@@ -21,7 +21,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	}
 	a.shiftY = list.shift(a.scale)
 	origin := list.origin()
-	first, last := list.index(list.top()-1), min(list.count-1, list.index(list.top()+list.height))
+	first, last := list.index(list.top()+covered-1), min(list.count-1, list.index(list.top()+list.height))
 	kind, _ := d.languageFor(a.paneName(d))
 	var problems map[int]*diagnosticRow
 	var colors map[int]*semanticLine

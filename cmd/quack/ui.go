@@ -126,6 +126,11 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 }
 
 func (a *app) fileIcon(x, y int, name string) {
+	a.fileIconAt(x, y, y+4, name)
+}
+
+// Letter prefixes follow the label baseline. The fallback icon stays centered.
+func (a *app) fileIconAt(x, y, baseline int, name string) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
 	c := a.dim
 	switch ext {
@@ -147,7 +152,7 @@ func (a *app) fileIcon(x, y int, name string) {
 	if len(ext) > 2 || len(ext) == 0 {
 		a.icon(iconFile, x+7, y, c)
 	} else {
-		a.note(x, y+4, strings.ToUpper(ext), c)
+		a.note(x, baseline, strings.ToUpper(ext), c)
 	}
 }
 func (a *app) drawSearch() {

@@ -365,6 +365,18 @@ Click the four corners at the right of a tab bar to maximize that group and clic
 
 Quack remembers the layout when you reopen the project. Click the inward chevrons beside the panel buttons on the top row to bring everything back to a single tab bar. **Join All Editor Groups** also appears in the tab menu and command palette. Each file keeps one tab, with the focused view preserved.
 
+### Sticky scroll and breadcrumbs
+
+When you scroll past the start of a function or block, **Sticky scroll** keeps its opening line visible. Click a pinned line to jump back to it. Each split follows its own scroll position. Up to three lines stay pinned, using at most a quarter of the visible rows.
+
+**Breadcrumbs** start with the project name. Click it to browse the root folder from any file. In narrow panes, a folder icon takes its place.
+
+Click a folder to browse its contents, a filename to list symbols in the current draft, or a block to pick a line inside it. The list shows direct children, so you can jump to a method without scrolling through its body. If a declaration has no children, the picker lists the file's symbols.
+
+Type to filter the list. Use the arrow keys and Enter to choose an item, or press Esc to cancel. Ctrl-click (⌘-click on macOS) a symbol to jump straight to its declaration or a path to reveal it in the sidebar.
+
+Both features are on by default. Toggle them independently in **Settings → Preferences → Editor**. Zen mode hides both. Quack reuses available language server folding ranges and checks nearby code, so it can miss distant or unusually indented blocks.
+
 ### Code folding
 
 Move the pointer over the line numbers and click a down arrow to collapse a block. Click the right arrow to expand it. The label beside a collapsed line shows how many lines are hidden. Folding changes only the view. Each editor group remembers its own folds.

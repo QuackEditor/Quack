@@ -86,7 +86,7 @@ func (a *app) wrappedReveal() {
 	}
 	s := a.wrappedEditorList()
 	row, _ := a.wrapPosition(a.wrapGrid(), d.main().Head)
-	a.revealRow(s, row, 1)
+	a.revealCodeRow(s, row)
 }
 
 func (a *app) wrappedTypeText(d *document, text string) {

@@ -774,7 +774,7 @@ func (a *app) drawChoice(r box, v menuAction, i int) {
 	}
 	left := r.x - 8 // the edge of the panel
 	if v.filePrefix {
-		a.fileIcon(left+menuIcon-7, mid, v.label)
+		a.fileIconAt(left+menuIcon-7, mid, mid+menuLabelBaseline, v.label)
 	} else if !v.rest {
 		a.icon(v.icon, left+menuIcon, mid, glyph)
 	}

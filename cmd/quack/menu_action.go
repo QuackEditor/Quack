@@ -294,10 +294,12 @@ func (a *app) fitAction(font *face, v menuAction, width int) menuAction {
 	return v
 }
 
+const menuLabelBaseline = 5
+
 // Draw a label with its branches, tags and commit IDs, and return its end.
 func (a *app) drawAction(font *face, v menuAction, x, mid, width int, fg ink) int {
 	v = a.fitAction(font, v, width)
-	baseline, height := mid+5, 20
+	baseline, height := mid+menuLabelBaseline, 20
 	if font == &a.small {
 		baseline, height = mid+4, 18
 	}

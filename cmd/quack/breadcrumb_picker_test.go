@@ -199,8 +199,18 @@ func TestBreadcrumbFilePrefixes(t *testing.T) {
 		a.list = nil
 		a.fileIcon(r.x-8+menuIcon-7, r.y+r.h/2, item.label)
 		want := slices.Clone(a.list)
+		// The test faces have equal bearings. Prefix letters should share
+		// the filename baseline, while the LICENSE icon remains centered.
+		if item.label != "LICENSE" {
+			for j := range want {
+				want[j].y++
+			}
+		}
 		a.list = nil
 		a.drawChoice(r, item, i)
+		if item.label != "LICENSE" && len(a.list) > len(want) && a.list[0].y != a.list[len(want)].y {
+			t.Errorf("%s: prefix and label have different baselines", item.label)
+		}
 		if len(want) == 0 || len(a.list) < len(want) || !slices.Equal(a.list[:len(want)], want) {
 			t.Errorf("picker prefix differs from file tree for %s", item.label)
 		}

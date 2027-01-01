@@ -421,11 +421,12 @@ func (a *app) commandLayout() commandLayout {
 			}
 		}
 	}
-	w = min(w, a.w-32)
+	window := a.windowWidth()
+	w = min(w, window-32)
 	if p.compact {
 		w = min(w, max(280, a.Width))
 	}
-	b := box{(a.w - w) / 2, y, w, head + 8 + rows*stride}
+	b := box{(window - w) / 2, y, w, head + 8 + rows*stride}
 	if anchor := p.anchor; anchor.w > 0 {
 		// Let the list cross pane edges. Prefer below the control and flip
 		// above it for a lower split with more room above.
@@ -441,7 +442,7 @@ func (a *app) commandLayout() commandLayout {
 		rows = max(1, min(want, (available-head-8)/stride))
 		w = min(w, 400)
 		b.w, b.h = w, head+8+rows*stride
-		b.x = clamp(anchor.x, pad, a.w-pad-w)
+		b.x = clamp(anchor.x, pad, window-pad-w)
 		b.y = anchor.y + anchor.h + gap
 		if up {
 			b.y = anchor.y - gap - b.h
@@ -696,7 +697,8 @@ func (a *app) drawCommands() {
 		}
 	}
 	b := l.panel
-	a.full()
+	a.clipWindow()
+	defer a.full()
 	a.panel(b, 12)
 	if p.title.label != "" {
 		a.icon(p.title.icon, b.x+menuIcon, b.y+menuTitle/2, a.blue)
@@ -738,7 +740,7 @@ func (a *app) drawCommands() {
 		}
 	}
 	a.shiftY = scrollShift{}
-	a.full()
+	a.clipWindow()
 	a.drawScrollbar(l.scrollbar(), l.track.x+l.track.w, a.drag == "commands" || l.track.has(a.mx, a.my))
 }
 

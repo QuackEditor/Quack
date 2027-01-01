@@ -47,6 +47,34 @@ func TestCtrlDeleteWhitespace(t *testing.T) {
 	}
 }
 
+func TestPaletteCenteredWithRightSidebar(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h = 800, 560
+	prepareStatusPainter(a)
+	a.ui, a.files = a.small, a.small
+	a.scrollCap = box{w: 5, h: 5}
+	a.icons[iconScrollUp], a.icons[iconScrollDown] = a.icons[iconDown], a.icons[iconDown]
+	a.openCommands()
+	draw := func() []quad {
+		a.list = a.list[:0]
+		a.drawCommands()
+		return a.list
+	}
+	want := a.commandLayout().panel
+	closed := slices.Clone(draw())
+	a.EmptyRightSidebar = true
+	a.reserveWebSide()
+	if a.w >= want.x+want.w {
+		t.Fatal("expected palette to overlap the right sidebar")
+	}
+	if got := a.commandLayout().panel; got != want {
+		t.Fatalf("palette moved from %+v to %+v", want, got)
+	}
+	if !slices.Equal(closed, draw()) {
+		t.Fatal("right sidebar changed palette rendering")
+	}
+}
+
 func TestPaletteCapturesSidebarHover(t *testing.T) {
 	a := scrollApp()
 	a.w, a.h = 800, 560

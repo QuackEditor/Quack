@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -19,43 +20,67 @@ type workspaceGraph struct {
 }
 
 func (a *app) openWorkspaceGraph() {
+	if a.selectedRepo() != nil {
+		a.openHistorySearch()
+		return
+	}
 	a.workspaceRepos(func(repos []folderRepo) {
 		if len(repos) == 0 {
 			a.message("No available Git repositories")
 			return
 		}
-		a.showRepoGraph(workspaceGraph{repos: repos, repo: repos[0], follow: true}.active(a))
+		a.applyRepositories(repos)
+		a.showRepoGraph(a.git.panel.workspaceGraph)
 	})
 }
 
-func (g workspaceGraph) active(a *app) workspaceGraph {
-	if g.follow && a.workspace != nil {
-		if f, _ := a.folderFor(a.activeName()); f != nil {
-			for _, r := range g.repos {
-				if r.key == f.key {
-					g.repo = r
-					break
-				}
-			}
+// Only switch when the active file belongs to a different known root.
+// A terminal, untitled tab or folder outside Git keeps the previous choice.
+func (g *workspaceGraph) followFile(a *app) bool {
+	if !g.follow || a.workspace == nil {
+		return false
+	}
+	f, _ := a.folderFor(a.activeName())
+	if f == nil || f.key == g.repo.key {
+		return false
+	}
+	for i := range g.repos {
+		if g.repos[i].key == f.key {
+			g.repo = g.repos[i]
+			return true
 		}
 	}
-	return g
+	return false
 }
 
 func (a *app) showRepoGraph(g workspaceGraph) {
 	a.clearSearch()
 	a.closeHistory()
 	a.closeGitView()
-	h, ctx, _ := newHistoryWalk("")
-	h.workspaceGraph = &g
-	h.head, h.branch = g.repo.status.head, g.repo.label()+" · "+g.repo.status.branch
-	h.count, h.next = nil, nil
-	close(h.source.ready)
-	a.history = h
+	a.closeGraph()
+	if !g.follow && g.repo.key != "" {
+		a.GitFolder = g.repo.key
+		a.checkpointSoon()
+	}
+	if len(g.repos) == 0 {
+		g.repos = []folderRepo{g.repo}
+	}
+	a.applyRepositories(g.repos)
+	a.history = startRepoGraph(g)
+	a.history.fromPanel = a.prefs.GraphPanel
 	a.focus = "tree"
 	a.paint = true
+}
+
+func startRepoGraph(g workspaceGraph) *gitHistory {
+	h, ctx, _ := newHistoryWalk("")
+	h.workspaceGraph = &g
+	h.head, h.branch = g.repo.status.head, g.repo.status.branch
+	h.count, h.next = nil, nil
+	close(h.source.ready)
+	repo := g.repo
 	go func() {
-		b, err := readRepoGraph(ctx, g.repo)
+		b, err := readRepoGraph(ctx, repo)
 		b.done, b.err = true, err
 		select {
 		case h.result <- b:
@@ -63,13 +88,7 @@ func (a *app) showRepoGraph(g workspaceGraph) {
 		case <-ctx.Done():
 		}
 	}()
-}
-
-func (a *app) repoSelector() box {
-	if a.history == nil || a.history.workspaceGraph == nil || a.sidebarResults() != nil {
-		return box{}
-	}
-	return a.gitHeaderButton(a.commitPane().header)
+	return h
 }
 
 func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
@@ -89,25 +108,8 @@ func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
 	if g.repo.snapshot.Operation == "" || g.repo.snapshot.Operation == "Merge" {
 		actions = append(actions, a.mergeRepoAction(g.repo))
 	}
-	actions = append(actions, choice(iconBranch, "Refresh Graph", func() {
-		a.workspaceRepos(func(repos []folderRepo) {
-			for _, repo := range repos {
-				if repo.root == g.repo.root {
-					g.repo, g.repos = repo, repos
-					a.showRepoGraph(g.active(a))
-					return
-				}
-			}
-			a.message("Repository is unavailable")
-		})
-	}))
+	actions = append(actions, choice(iconBranch, "Refresh Graph", a.refreshRepoGraph))
 	rows = append(rows, section("Repository", actions...)...)
-	if len(g.repos) > 1 {
-		rows = append(rows, checkChoice(g.follow, "Follow Active File", func() { g.follow = !g.follow; a.showRepoGraph(g.active(a)) }))
-		for _, repo := range g.repos {
-			rows = append(rows, checkChoice(g.repo.root == repo.root, repo.label(), func() { g.follow = false; g.repo = repo; a.showRepoGraph(g) }).noted(repo.status.branch))
-		}
-	}
 	a.syncMenu(title, rows...)
 }
 
@@ -133,7 +135,29 @@ func readRepoGraph(ctx context.Context, repo folderRepo) (historyBatch, error) {
 	if err != nil {
 		return historyBatch{}, err
 	}
-	return parseRepoHistory(data, false)
+	b, err := parseRepoHistory(data, false)
+	if err != nil {
+		return b, err
+	}
+	var refs []gitRef
+	for name, id := range repo.snapshot.Refs {
+		refs = append(refs, gitRef{name: name, id: id})
+	}
+	if repo.server != nil {
+		raw, _ := repo.server.gitData(ctx, "MergeRefs", "")
+		for line := range strings.SplitSeq(string(raw), "\n") {
+			f := strings.Split(line, "\x00")
+			if len(f) == 4 && f[2] == "" {
+				refs = append(refs, gitRef{name: f[1], id: firstText(f[3], f[0])})
+			}
+		}
+	}
+	slices.SortFunc(refs, func(a, b gitRef) int { return strings.Compare(a.name, b.name) })
+	labels := groupHistoryRefs(refs)
+	for i := range b.rows {
+		b.rows[i].refs = labels[b.rows[i].id]
+	}
+	return b, nil
 }
 
 // The server uses the same NUL-delimited commit and file records as a

@@ -641,6 +641,7 @@ type session struct {
 	// The sidebar keeps this part of the window when its size changes.
 	SidebarShare  float64           `json:",omitempty"`
 	GraphShare    float64           `json:",omitempty"` // of the sidebar below its search field
+	GitFolder     string            `json:",omitempty"` // pinned workspace folder key, empty follows the active file
 	GitControls   bool              `json:",omitempty"` // unfolded behind the gear
 	StatusColor   *ink              `json:",omitempty"`
 	ProblemsPanel bool              `json:",omitempty"`

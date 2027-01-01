@@ -379,9 +379,6 @@ func (a *app) drawCommits(s scrollList) {
 	}
 	title := "HEAD → " + h.branch
 	if h.workspaceGraph != nil {
-		b := a.repoSelector()
-		a.gitHeaderIcon(b, iconBranch, false)
-		right = b.x - 4
 		title = h.branch
 	}
 	if strings.HasPrefix(h.branch, "HEAD ") {
@@ -428,7 +425,7 @@ func (a *app) drawCommits(s scrollList) {
 	end := a.note(labelX, heading.mid+4, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
-		if h.base == nil && h.graph == nil && label != "" {
+		if h.workspaceGraph == nil && h.base == nil && h.graph == nil && label != "" {
 			// The branch can lose its "HEAD →", but keeps some room.
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))

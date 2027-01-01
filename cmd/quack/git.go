@@ -393,6 +393,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 // The UI owns the last complete snapshot. Coalesce requests during a scan
 // and discard an outdated result if a save or rename overtook it.
 type gitTracker struct {
+	panel repoPanel
 	gitStatus
 	watch     *gitWatch
 	rows      []entry
@@ -406,6 +407,7 @@ type gitTracker struct {
 }
 
 func (g *gitTracker) stop() {
+	g.panel.stop()
 	if g.preload != nil {
 		g.preload.cancel()
 	}
@@ -416,8 +418,8 @@ func (g *gitTracker) stop() {
 }
 
 func (a *app) pollGit(now time.Time) {
-	if a.workspace != nil {
-		a.git.requested = false
+	if a.workspaceGitEnabled() {
+		a.pollRepoPanel(now)
 		return
 	}
 	if a.remote != nil {

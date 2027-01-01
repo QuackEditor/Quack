@@ -273,7 +273,9 @@ func (a *app) finishSave(wait bool) bool {
 	}
 	a.saving = nil
 	a.indexGoTypes(true)
-	a.git.requested = true
+	if a.workspace == nil {
+		a.git.requested = true
+	}
 	failures := batch.failures
 	a.extensions.programs.saved(len(failures) == 0)
 	for _, f := range batch.waiters {
@@ -329,6 +331,9 @@ func (batch *saveBatch) reconcile(a *app) {
 			continue
 		}
 		t.setFileError(nil)
+		if a.workspace != nil {
+			a.repoSaved(t.Name)
+		}
 		d := t.doc
 		d.disk, d.savedBOM = item.snapshot.disk, item.snapshot.bom
 		if d.version == item.snapshot.version {

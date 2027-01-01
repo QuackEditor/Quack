@@ -685,7 +685,7 @@ func (a *app) checkDisk() {
 	if a.history != nil && a.history.workspaceGraph == nil {
 		a.history.refresh = true
 	}
-	if a.graph != nil {
+	if a.graph != nil && a.graph.workspaceGraph == nil {
 		a.graph.refresh = true
 	}
 	stat := a.stat
@@ -1459,7 +1459,7 @@ func (a *app) wait() int {
 			return 12
 		}
 	}
-	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
+	if a.avatars.pending > 0 || a.syncUI.busy != nil || a.blame.pending != nil || !a.blame.due.IsZero() || a.revision.busy() || a.overview().busy() || a.history.busy() || a.graph.busy() || a.gitJob != nil || a.review != nil && a.review.loading != nil || a.git.result != nil || a.git.panel.results != nil || a.changes.result != nil || !a.changes.due.IsZero() || !a.minimap.due.IsZero() {
 		return 32
 	}
 	if a.loading.shown && a.focused {

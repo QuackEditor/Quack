@@ -356,6 +356,7 @@ func (a *app) initRemote(r *sshProject, ask bool) {
 				return
 			}
 			r.server = s
+			a.git.requested = true
 			if a.remote == r {
 				a.extensionsFound()
 			}

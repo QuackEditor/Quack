@@ -29,7 +29,7 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 		return
 	}
 	if h.workspaceGraph != nil {
-		h.selected, a.focus = i, "tree"
+		h.selected, a.focus = i, a.commitFocus()
 		a.workspaceCommit(*h.workspaceGraph, h.rows[i])
 		return
 	}

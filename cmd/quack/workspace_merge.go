@@ -310,16 +310,6 @@ func (a *app) finishWorkspaceMerge(v repositoryAction) {
 		} else {
 			a.message("Merged into " + r.status.branch + " · " + r.label())
 		}
-		if h := a.history; h != nil && h.workspaceGraph != nil && h.workspaceGraph.repo.root == r.root {
-			g := *h.workspaceGraph
-			g.repo = r
-			for i := range g.repos {
-				if g.repos[i].root == r.root {
-					g.repos[i] = r
-				}
-			}
-			a.showRepoGraph(g)
-		}
 		return
 	}
 	if j.request.Operation == "ResolveConflict" || j.request.Operation == "SaveConflict" {

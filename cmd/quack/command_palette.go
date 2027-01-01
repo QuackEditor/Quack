@@ -62,7 +62,9 @@ func (a *app) offers(c command) bool {
 		return a.conflictsShown() || a.workspaceGitEnabled() && !a.restricted()
 	case mergeOther:
 		return a.workspaceGitEnabled() && !a.restricted() || a.remote == nil && a.git.branch != ""
-	case checkoutBranch, toggleGraph, searchCommits, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
+	case checkoutBranch, toggleGraph, searchCommits:
+		return a.selectedRepo() != nil || a.remote == nil && a.git.branch != ""
+	case rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return a.remote == nil && a.git.branch != ""
 	case toggleSemantic:
 		return a.prefs.EnableLSP

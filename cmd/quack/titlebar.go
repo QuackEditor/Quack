@@ -478,6 +478,11 @@ func (a *app) drawButtonHint() {
 		}
 		state, _ := a.serverState(s)
 		label = name + " · " + state
+	case a.hoverStatusButton(a.status.repo) && a.selectedRepo() != nil:
+		r := a.selectedRepo()
+		label = "Select Git repository · " + a.fitName(&a.small, r.root, a.w/2)
+		button = a.status.repo
+		y = button.y - 34
 	case a.hoverStatusButton(a.status.branch):
 		label = "Show branch panel"
 		if a.graphPanelOpen() {
@@ -485,7 +490,7 @@ func (a *app) drawButtonHint() {
 		}
 		button = a.status.branch
 		if button.w == 30 {
-			label += " · " + a.fitName(&a.small, a.git.branch, a.w/2)
+			label += " · " + a.fitName(&a.small, a.statusGitState().branch, a.w/2)
 		}
 		y = button.y - 34
 	case a.hoverStatusButton(a.status.problems):
@@ -515,6 +520,9 @@ func (a *app) drawButtonHint() {
 		y = button.y - 34
 	case a.hoverStatusButton(a.status.git):
 		label, shortcut = "Show Git changes", "Ctrl+Shift+G"
+		if r := a.selectedRepo(); r != nil {
+			label, shortcut = "Show Git changes · "+a.fitName(&a.small, r.label(), a.w/2), ""
+		}
 		if a.gitView != nil {
 			label = "Show all files"
 		}

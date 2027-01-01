@@ -41,10 +41,23 @@ func (a *app) workspaceRepos(show func([]folderRepo)) {
 		a.message("Wait for the current Git operation")
 		return
 	}
-	var folders []folderRepo
 	if a.restricted() {
 		a.message(restrictedNotice)
 		return
+	}
+	folders := a.repoSources()
+	a.asyncScan(func(ctx context.Context) func() {
+		scanRepos(ctx, folders, func(i int, r folderRepo) { folders[i] = r })
+		repos := distinctRepos(folders)
+		return func() { show(repos) }
+	})
+}
+
+// Capture helper and folder identities on the UI thread, before starting Git.
+func (a *app) repoSources() []folderRepo {
+	var folders []folderRepo
+	if a.restricted() {
+		return nil
 	}
 	if a.workspace == nil {
 		if repo, ok := a.repoFor(nil); ok && repo.server != nil {
@@ -57,50 +70,67 @@ func (a *app) workspaceRepos(show func([]folderRepo)) {
 			}
 		}
 	}
-	a.asyncScan(func(ctx context.Context) func() {
-		var wg sync.WaitGroup
-		pool := make(chan struct{}, 3)
-		for i := range folders {
-			if ctx.Err() != nil {
-				break
-			}
-			pool <- struct{}{}
-			wg.Go(func() {
-				defer func() { <-pool }()
-				f := &folders[i]
-				if f.server != nil {
-					limit, cancel := context.WithTimeout(ctx, 10*time.Second)
-					defer cancel()
-					if f.readRemote(limit) != nil {
-						f.status = gitStatus{}
-					}
-					return
-				}
-				s, e := syncRead(ctx, f.root, syncSnapshot{})
-				if e != nil {
-					return
-				}
-				f.snapshot = s
-				f.status = readGitStatus(ctx, f.root, gitStatus{})
-			})
-		}
-		wg.Wait()
-		seen := map[string]bool{}
-		var repos []folderRepo
-		for _, f := range folders {
-			id := f.snapshot.Root
-			if f.server != nil {
-				id = f.root
-			}
-			if f.status.branch == "" || seen[id] {
-				continue
-			}
-			seen[id] = true
-			repos = append(repos, f)
-		}
-		return func() { show(repos) }
-	})
+	return folders
 }
+
+// Limit concurrent Git processes and SSH connections. The panel can show
+// local repositories while another machine is still answering.
+func scanRepos(ctx context.Context, folders []folderRepo, publish func(int, folderRepo)) {
+	var wg sync.WaitGroup
+	pool := make(chan struct{}, 3)
+	for i, repo := range folders {
+		select {
+		case <-ctx.Done():
+			wg.Wait()
+			return
+		case pool <- struct{}{}:
+		}
+		wg.Go(func() {
+			defer func() { <-pool }()
+			repo.readStatus(ctx)
+			publish(i, repo)
+		})
+	}
+	wg.Wait()
+}
+
+func (f *folderRepo) readStatus(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if f.server != nil {
+		if f.readRemote(ctx) != nil {
+			f.status = gitStatus{}
+		}
+		return
+	}
+	if folderRestricted(f.root) {
+		return
+	}
+	s, e := syncRead(ctx, f.root, syncSnapshot{})
+	if e != nil {
+		return
+	}
+	f.snapshot = s
+	f.status = readGitStatus(ctx, f.root, gitStatus{})
+}
+
+func distinctRepos(folders []folderRepo) []folderRepo {
+	seen := map[string]bool{}
+	var repos []folderRepo
+	for _, f := range folders {
+		id := f.snapshot.Root
+		if f.server != nil {
+			id = f.root
+		}
+		if f.status.branch == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		repos = append(repos, f)
+	}
+	return repos
+}
+
 func (a *app) showWorkspaceChanges(repos []folderRepo) {
 	if len(repos) == 0 {
 		a.message("No available Git repositories")
@@ -145,7 +175,9 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 	}
 	for _, repo := range repos {
 		label := repo.label() + " · " + repo.status.branch
-		rows := []menuAction{choice(iconBranch, "View Git Graph", func() { a.showRepoGraph(workspaceGraph{repo: repo, repos: repos}) })}
+		rows := []menuAction{choice(iconBranch, "View Git Graph", func() {
+			a.showRepoGraph(workspaceGraph{repo: repo, repos: repos})
+		})}
 		for _, name := range sortedPaths(repo.status.paths) {
 			m := repo.status.paths[name]
 			if m.kind <= gitIgnored {
@@ -451,6 +483,7 @@ func (a *app) pollRepoJob() {
 	case list := <-a.repoJob:
 		a.repoJob = nil
 		a.repoCancel = nil
+		a.git.requested = true
 		if a.remote != nil {
 			a.refreshRemote()
 		} else {

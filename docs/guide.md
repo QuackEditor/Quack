@@ -196,7 +196,11 @@ Press `Ctrl+Shift+G` for **Workspace Git Changes**. Review each repository’s b
 
 Operations finish independently. **Retry Failed** skips successful and uncertain operations. When an SSH push loses its reply, Quack checks the reviewed destination for the commit. If Quack cannot confirm the outcome, check the repository or destination before starting a new operation.
 
-Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions. Choose **Switch Branch…** from the graph or **Workspace Git Changes** to switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching.
+The folder name at the left of the status bar selects a Git repository. By default, Quack follows the active file. Click the folder name and type to filter the detected repositories by name or path. Each row shows the branch and any changed files. Choose a repository to keep it selected across tabs and sessions. Choose **Follow Active File** to switch automatically again.
+
+Click the branch name beside the folder to show or hide the Git panel below the file tree. The arrow beside the branch opens **Switch Branch…** for that repository. You can switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching. Click the change count to review files in the selected repository. The gear in the panel header reveals Git actions.
+
+Use the panel’s search button or **Workspace Git Graph** in the palette to search up to 500 recent commits by subject, author or commit ID. Changing repositories keeps the search text. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions.
 
 Extensions read Git status and request push or checkout reviews for the active file’s folder. Without an active file, Quack uses the first workspace folder. Check the folder, remote and ref before confirming a checkout. An existing branch can only be updated by fast-forward.
 

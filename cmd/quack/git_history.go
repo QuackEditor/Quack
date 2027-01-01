@@ -629,13 +629,6 @@ func (h *gitHistory) selectLoaded(first int, done bool) {
 
 func (a *app) pollHistory() {
 	a.pollTimeline()
-	if h := a.history; h != nil && h.workspaceGraph != nil && h.workspaceGraph.follow {
-		if next := h.workspaceGraph.active(a); next.repo.root != h.workspaceGraph.repo.root {
-			focus := a.focus
-			a.showRepoGraph(next)
-			a.focus = focus
-		}
-	}
 	a.pollGraph()
 	for _, h := range [...]*gitHistory{a.history, a.graph} {
 		if h != nil {

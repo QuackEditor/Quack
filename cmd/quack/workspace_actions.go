@@ -103,6 +103,7 @@ func (s *session) newWorkspace(config workspaceFile) (string, error) {
 	}
 	next.Window, next.Width, next.Font, next.FontBase = s.Window, s.Width, s.Font, s.FontBase
 	next.SidebarShare, next.LeftSidebarHidden, next.RightSidebarHidden = s.SidebarShare, s.LeftSidebarHidden, s.RightSidebarHidden
+	next.GitControls, next.GraphShare = s.GitControls, s.GraphShare
 	next.Restricted = s.Restricted
 	prefix := next.workspace.folders[0].key
 	for name, open := range s.Expanded {
@@ -252,6 +253,18 @@ func (a *app) updateWorkspace(config workspaceFile) error {
 		return err
 	}
 	w := a.workspace
+	a.git.panel.stop()
+	a.git.requested = true
+	if w.byKey[a.GitFolder] == nil {
+		a.GitFolder = ""
+	}
+	var retained []folderRepo
+	for _, r := range a.git.panel.repos {
+		if w.byKey[r.key] != nil {
+			retained = append(retained, r)
+		}
+	}
+	a.applyRepositories(retained)
 	for i, f := range w.folders {
 		if old := prev.byKey[f.key]; old != nil {
 			old.Name = f.Name

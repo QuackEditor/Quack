@@ -94,6 +94,7 @@ func (a *app) chooseHistory(i, ref int, hash bool) {
 	c := h.rows[i]
 	h.selected, a.focus = i, "tree"
 	if h.workspaceGraph != nil {
+		a.focus = a.commitFocus()
 		a.showWorkspacePatch(h.workspaceGraph.repo, "CommitPatch", c.id)
 		return
 	}

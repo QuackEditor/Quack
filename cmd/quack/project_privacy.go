@@ -124,6 +124,9 @@ func (a *app) setRestricted(on bool) {
 		return
 	}
 	a.Restricted = on
+	if a.workspaceGitEnabled() {
+		a.git.requested = true
+	}
 	if on {
 		if b := a.saving; b != nil {
 			if b.stopFormat != nil {

@@ -177,6 +177,26 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 	if len(graph.rows) != 2 || graph.rows[0].subject != "remote commit" {
 		t.Fatal("remote graph", graph.rows)
 	}
+	t.Run("repository selector", func(t *testing.T) {
+		local, _ := syncFixture(t)
+		a := historyApp(t, t.TempDir())
+		must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: r.url, Name: "Remote"}, {Path: local, Name: "Desktop"}}}))
+		f := a.workspace.folders[0]
+		f.ssh.server = server
+		a.prefs.GraphPanel, a.git.requested = true, true
+		waitRepoPanel(t, a)
+		if len(a.git.panel.repos) != 1 || a.selectedRepo().root != local {
+			t.Fatal("unapproved SSH folder in selector")
+		}
+		a.WorkspaceSSH = map[string]bool{f.Path: true}
+		a.git.requested = true
+		waitRepoPanel(t, a)
+		a.selectRepo(f.key)
+		waitRepoPanel(t, a)
+		if len(a.git.panel.repos) != 2 || a.selectedRepo().server != server || a.graph == nil || len(a.graph.rows) != 2 || a.graph.rows[0].subject != "remote commit" || len(a.graph.rows[0].refs) == 0 {
+			t.Fatal("wrong SSH selection or missing branch labels")
+		}
+	})
 	log, e := server.gitData(t.Context(), "Timeline", "go.mod")
 	must(t, e)
 	history, e := parseRepoHistory(log, true)

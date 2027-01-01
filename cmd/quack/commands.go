@@ -606,7 +606,7 @@ func (a *app) runCommand(c command) {
 	case reopenWindow, restartQuack:
 		a.restartFromPalette(c.id == restartQuack)
 	case checkoutBranch:
-		a.pickBranch()
+		a.pickStatusBranch()
 	case toggleGraph:
 		a.toggleBranchPanel()
 	case mergeOther:

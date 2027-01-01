@@ -226,6 +226,12 @@ const syncRow = toolHeight + 9 // a button with the space above and below it
 // The controls stay folded behind the gear in the header above them, except
 // when local work needs attention. A project without a remote has just a menu.
 func (a *app) syncHeight() int {
+	if a.repoControlsVisible() {
+		if a.GitControls {
+			return syncRow
+		}
+		return 0
+	}
 	u := &a.syncUI
 	resume := a.resumable()
 	if !a.syncReady() || a.compactGitActions() || !resume && (a.gitView != nil || !a.GitControls) {
@@ -268,6 +274,9 @@ func (a *app) gitHeaderButton(y int) box {
 }
 
 func (a *app) syncGear() box {
+	if a.repoControlsVisible() {
+		return a.gitHeaderButton(a.syncHeader())
+	}
 	if a.gitView != nil || !a.syncReady() {
 		return box{}
 	}
@@ -281,6 +290,12 @@ func (a *app) syncCanCancel() bool {
 }
 
 func (a *app) pressSyncGear() {
+	if a.repoControlsVisible() {
+		a.GitControls = !a.GitControls
+		a.paint = true
+		a.checkpointSoon()
+		return
+	}
 	u := &a.syncUI
 	switch {
 	case a.syncCanCancel():
@@ -529,6 +544,10 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		u.buttons = u.buttons[:0]
 		a.fill(0, top, a.Width, h, a.top)
 		a.bottomLine(0, top+h, a.Width, a.border)
+	}
+	if r := a.selectedRepo(); r != nil {
+		a.repoControls(*r, top, button)
+		return true
 	}
 	if a.resumable() {
 		button(box{5, top + h - toolHeight - 5, a.Width - 11, toolHeight + 1}, iconClock, "Resume local work…", false, func() { a.recoverMenu(s) })

@@ -1,4 +1,12 @@
 const guide = document.querySelector('.guide')
+// Let readers open a cropped screenshot at full resolution on small screens.
+for (const image of guide.querySelectorAll('p > img[src^="/docs/images/"]')) {
+  const link = document.createElement('a')
+  link.href = image.src
+  link.className = 'screenshot'
+  image.replaceWith(link)
+  link.append(image)
+}
 const jump = document.querySelector('.jump')
 if (jump) jump.addEventListener('click', event => {
   if (event.target.closest('a')) jump.open = false

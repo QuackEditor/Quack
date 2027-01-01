@@ -126,7 +126,7 @@ Five additional process pairs opened a small file in fresh profiles. After a 14-
 
 ## Reproduce
 
-Use the [fixture and editor tests](guide.md#verification) in separate clean profiles. Copy the same `editor_perf_test.go` into the original source before compiling the comparison binary. The standalone binaries used `make`. The test binaries used `go test -c`. With `QUACK_BENCH` set to the generated project, repeat the following commands in alternating build order.
+Use the [fixture and editor tests](contributing.md#verification) in separate clean profiles. Copy the same `editor_perf_test.go` into the original source before compiling the comparison binary. The standalone binaries used `make`. The test binaries used `go test -c`. With `QUACK_BENCH` set to the generated project, repeat the following commands in alternating build order.
 
 ```sh
 go test ./cmd/quack -run '^$' -bench '^BenchmarkScatteredEdits$' -benchtime=1x -benchmem

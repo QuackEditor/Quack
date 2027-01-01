@@ -118,3 +118,65 @@ func TestDeveloperDocs(t *testing.T) {
 		t.Error("stale search index survived rebuild")
 	}
 }
+
+func TestReleasedHandbook(t *testing.T) {
+	root := directoryRoot(t)
+	docs := filepath.Join("..", "..", "docs", "user")
+	if err := generateHandbook(root, docs, "v1.2.3"); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, "docs", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	split := read("split/index.html")
+	for _, want := range []string{`href="/docs/"`, `href="/docs/split/" aria-current="page"`, `src="/docs/images/split.png"`, `data-index="/docs/search.json?v=`, `href="https://github.com/QuackEditor/Quack/blob/v1.2.3/docs/user/split.md"`, `src="/docs/docs.js?v=`} {
+		if !strings.Contains(split, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if !strings.HasPrefix(read("images/split.png"), "\x89PNG") || !strings.Contains(read("search.json"), `"URL":"/docs/split/"`) {
+		t.Fatal("missing screenshot or search entry")
+	}
+	for _, anchor := range []string{"macos", "windows", "linux", "freebsd", "openbsd", "netbsd", "unix-install"} {
+		if !strings.Contains(read("install/index.html"), `id="`+anchor+`"`) {
+			t.Errorf("missing download link target %s", anchor)
+		}
+	}
+	// Scheduled registry refreshes must leave the published revision alone.
+	if err := generateSite(&registry.Index{Format: 1}, root, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if read("split/index.html") != split {
+		t.Fatal("directory changed released docs")
+	}
+	stale := filepath.Join(root, "docs", "old.html")
+	if err := os.WriteFile(stale, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := generateHandbook(root, docs, "v1.2.4"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("old page survived release")
+	}
+	if !strings.Contains(read("split/index.html"), "/blob/v1.2.4/") {
+		t.Fatal("stale revision")
+	}
+}
+
+func TestHandbookImageValidation(t *testing.T) {
+	dir := t.TempDir()
+	for _, image := range []string{"![Missing](images/no.png)", "![Outside](../preview.png)", "![Remote](https://example.com/image.png)"} {
+		if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("# Hello\n\n"+image), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readCollection(dir, "/docs/", ""); err == nil {
+			t.Errorf("accepted %s", image)
+		}
+	}
+}

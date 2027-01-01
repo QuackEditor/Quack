@@ -11,7 +11,7 @@
 
 Include your Quack version, operating system, steps to reproduce and what an attacker could access or do. Use fake secrets and sample files. If you’re unsure whether a permission boundary was crossed, report privately.
 
-See [Project permissions and privacy](docs/project-security.md) for what each approval covers, which programs can access files outside the project and what Quack saves locally.
+See [Project permissions and privacy](docs/user/privacy.md) for what each approval covers, which programs can access files outside the project and what Quack saves locally.
 
 ## Private pull requests and advisories
 

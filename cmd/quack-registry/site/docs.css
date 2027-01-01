@@ -166,3 +166,5 @@ aside a[aria-current] { color: var(--teal); background: color-mix(in srgb, var(-
   .overview h1 + p + p { margin-bottom: 32px }
   .handbook footer { font-size: 14px }
 }
+.guide .screenshot { display: block; cursor: zoom-in }
+.guide p img { display: block; max-width: 100%; height: auto; margin: 24px auto; border-radius: 10px; border: 1px solid var(--line) }

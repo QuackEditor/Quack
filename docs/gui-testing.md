@@ -71,11 +71,11 @@ Linux developers can exercise the fallback with `go test -race -tags bsdrename .
 
 Extract the Actions download, then extract the archive inside it. Use a graphical session with OpenGL 3.3 and a system monospace font. Install Git for repository status and diffs.
 
-- **macOS** includes native libraries and ripgrep. Gatekeeper may require [first-launch approval](install.md#macos). To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
+- **macOS** includes native libraries and ripgrep. Gatekeeper may require [first-launch approval](user/install.md#macos). To specify a folder, run `./Quack.app/Contents/MacOS/quack .` in Terminal.
 - **Windows** includes the matching DLLs and ripgrep. Keep them alongside the unsigned executable and run `.\quack\quack.exe .` from PowerShell.
-- **Ubuntu** uses system graphics and font libraries. The archive includes a shared SDL3 library for systems without one. Follow the [Linux installation instructions](install.md#linux) with the archive from Actions.
+- **Ubuntu** uses system graphics and font libraries. The archive includes a shared SDL3 library for systems without one. Follow the [Linux installation instructions](user/install.md#linux) with the archive from Actions.
 - **FreeBSD** uses system libraries. Install them with `pkg install sdl3 harfbuzz freetype2 mesa-libs mesa-dri libglvnd ripgrep dejavu fontconfig glib xdg-utils`, then run `./quack/quack .` in an X session.
-- **NetBSD and OpenBSD** use X11. The NetBSD archive includes SDL3 with OpenGL support. OpenBSD uses system SDL3. Follow the [NetBSD](install.md#netbsd) or [OpenBSD](install.md#openbsd) setup instructions.
+- **NetBSD and OpenBSD** use X11. The NetBSD archive includes SDL3 with OpenGL support. OpenBSD uses system SDL3. Follow the [NetBSD](user/install.md#netbsd) or [OpenBSD](user/install.md#openbsd) setup instructions.
 
 Manual runs produce temporary CI builds. [Build and release](https://github.com/QuackEditor/Quack/actions/workflows/release.yml) runs the same suite on all twelve versioned archives before publishing a release. A push to `main` supersedes older automatic builds. After Linux checks pass, the new build includes all changes since the last published release. If `main` advances during package upload, the workflow discards the unpublished draft. Manually pushed tags still produce drafts for review.
 

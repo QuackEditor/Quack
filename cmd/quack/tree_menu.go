@@ -1,7 +1,5 @@
 package main
 
-import "slices"
-
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
 	dropdown     *dropdown
@@ -60,30 +58,28 @@ type treeAction struct {
 	icon        symbol
 }
 
-var treeActions = []treeAction{
-	{"newFile", "New File", iconNewFile},
-	{"newFolder", "New Folder", iconNewFolder},
-	{"rename", "Rename", iconRename},
-	{"copyPath", "Copy Path", iconClipboard},
-	{"duplicate", "Duplicate", iconDuplicate},
-	{"delete", "Delete", iconTrash},
-}
-
-// Timeline follows the file actions. Delete always comes last.
 func (m *treeMenu) treeItems() []treeAction {
-	items := slices.Clone(treeActions[:2])
+	items := []treeAction{
+		{"newFile", "New File", iconNewFile},
+		{"newFolder", "New Folder", iconNewFolder},
+	}
 	if m.item.name != "" {
 		if m.item.dir {
 			items = append(items, treeAction{"search", "Search in Folder", iconSearch})
 		}
-		for _, action := range treeActions[2:] {
-			// Duplicate and Delete require a local filesystem.
-			if action.mode != "delete" && (action.mode != "duplicate" || !m.remote) {
-				items = append(items, action)
-			}
+		items = append(items, treeAction{"rename", "Rename", iconRename})
+		copyPath := treeAction{"copyPath", "Copy Path", iconClipboard}
+		if m.item.dir {
+			items = append(items, copyPath)
 		}
-		if m.fileHistory {
-			items = append(items, treeAction{"fileHistory", "Timeline", iconTimeline})
+		if !m.remote {
+			items = append(items, treeAction{"duplicate", "Duplicate", iconDuplicate})
+		}
+		if !m.item.dir {
+			if m.fileHistory {
+				items = append(items, treeAction{"fileHistory", "Timeline", iconTimeline})
+			}
+			items = append(items, copyPath)
 		}
 		items = append(items, treeAction{"terminal", "Open in Terminal", iconTerminal})
 	}
@@ -91,7 +87,7 @@ func (m *treeMenu) treeItems() []treeAction {
 		items = append(items, treeAction{"collapseAll", "Collapse All", iconCollapseAll})
 	}
 	if m.hasDelete() {
-		items = append(items, treeActions[len(treeActions)-1])
+		items = append(items, treeAction{"delete", "Delete", iconTrash})
 	}
 	return items
 }
@@ -349,7 +345,7 @@ func (m *treeMenu) divider(i int) bool {
 		return i > 0 && m.actions[i].section != m.actions[i-1].section
 	}
 	mode := m.action(i + m.gitOffset()).mode
-	return i == 2 || mode == "delete" || mode == "collapseAll"
+	return i == 2 || mode == "fileHistory" || mode == "delete" || mode == "collapseAll"
 }
 
 func (a *app) menuShortcut(i int) string {

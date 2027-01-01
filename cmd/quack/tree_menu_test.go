@@ -202,7 +202,7 @@ func TestTreeCollapseAll(t *testing.T) {
 				t.Fatal("F2 on empty space changed the tree")
 			}
 		case "a.go":
-			if m.action(4).mode != "duplicate" || m.action(5) != (treeAction{"fileHistory", "Timeline", iconTimeline}) {
+			if m.action(3).mode != "duplicate" || m.divider(3) || !m.divider(4) || m.action(4) != (treeAction{"fileHistory", "Timeline", iconTimeline}) || m.action(5).mode != "copyPath" || m.action(6).mode != "terminal" {
 				t.Fatal("missing file history")
 			}
 		case sub:
@@ -238,9 +238,9 @@ func TestTreeCopyPath(t *testing.T) {
 	for _, name := range []string{folder, file} {
 		treeContext(t, a, name)
 		m := a.treeMenu
-		i := 3
+		i := 5
 		if m.item.dir {
-			i++
+			i--
 		}
 		if m.action(i).mode != "copyPath" || m.action(i).label != "Copy Path" || a.absolutePath(m.item.name) != filepath.Join(a.root, name) {
 			t.Fatal("wrong path target", m.item)

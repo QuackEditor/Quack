@@ -52,10 +52,10 @@ func TestFileHistoryMenuAndRenames(t *testing.T) {
 	head := a.git.head
 	a.mouse(event{kind: evDown, button: 3, x: 48, y: a.sidebarList().origin() + 4})
 	m := a.treeMenu
-	if m == nil || m.action(5).label != "Timeline" || m.action(5).icon != iconTimeline || m.action(4).mode != "duplicate" || m.action(2).mode != "rename" {
+	if m == nil || m.action(4).label != "Timeline" || m.action(4).icon != iconTimeline || m.action(3).mode != "duplicate" || m.action(2).mode != "rename" {
 		t.Fatal(m)
 	}
-	a.chooseTreeAction(5)
+	a.chooseTreeAction(4)
 	waitHistory(t, a)
 	h := a.history
 	if h.file != name || h.total != 2 || h.rows[0].email != "test@example.com" || h.rows[1].file.path != "old.go" || h.rows[0].file.path != "nested/second.go" {
@@ -113,7 +113,7 @@ func TestFileHistoryArrowPreviews(t *testing.T) {
 	a := historyApp(t, root)
 	a.h = 600
 	a.mouse(event{kind: evDown, button: 3, x: 48, y: a.sidebarList().origin() + 4})
-	a.chooseTreeAction(5)
+	a.chooseTreeAction(4)
 	waitHistory(t, a)
 	check := func(i int) *revisionPreview {
 		t.Helper()

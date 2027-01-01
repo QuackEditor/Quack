@@ -1,5 +1,5 @@
 {
-    "version": "0.72.0",
+    "version": "0.73.0",
     "description": "A tiny, lightning-fast code editor",
     "homepage": "https://quackeditor.com/",
     "license": "MIT",
@@ -8,12 +8,12 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/QuackEditor/Quack/releases/download/v0.72.0/quack-windows-amd64.zip",
-            "hash": "2b3fee275c8f78f365cb5de94fcc549cdc8049eb3c4ffc5d66efd77c53ff2e60"
+            "url": "https://github.com/QuackEditor/Quack/releases/download/v0.73.0/quack-windows-amd64.zip",
+            "hash": "998a74d737afeafcbf135c7473094934aaa6fc66b26c7b39356326c99da52aab"
         },
         "arm64": {
-            "url": "https://github.com/QuackEditor/Quack/releases/download/v0.72.0/quack-windows-arm64.zip",
-            "hash": "5df90f26638fc6bab360e266d988c2179f917a62308c359ad7d202dd1b2d8d4b"
+            "url": "https://github.com/QuackEditor/Quack/releases/download/v0.73.0/quack-windows-arm64.zip",
+            "hash": "df3b2f4f77a81522c0e8828ae53c022bbf12d1a69fe490aee48547adadeab4fc"
         }
     },
     "extract_dir": "quack",

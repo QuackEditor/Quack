@@ -158,7 +158,8 @@ final class WindowFrames: NSObject, SCStreamOutput {
         if parts.count == 1 && cycle == 0 {
             activate()
         } else {
-            try await click(CGPoint(x:target.frame.minX+314, y:target.frame.minY+58), pid)
+            // Match FIRST_LINE_Y in suite.py below the breadcrumb bar.
+            try await click(CGPoint(x:target.frame.minX+314, y:target.frame.minY+87), pid)
         }
         try await Task.sleep(nanoseconds: 350_000_000)
     }

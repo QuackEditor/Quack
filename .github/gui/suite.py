@@ -32,6 +32,15 @@ def visible_text(image, region, minimum):
     return sum(levels[100:]) >= minimum and sum(levels[1:255]) >= minimum
 
 
+# At scale 1, the tab bar and breadcrumbs sit above the first source row.
+# Keep the focus clicks and pixel checks on the same row on every platform.
+FIRST_LINE_Y = 87
+
+
+def first_line(left, right):
+    return left, FIRST_LINE_Y - 13, right, FIRST_LINE_Y + 13
+
+
 def draft_visible(frame, prefix, source):
     # Under QEMU the session can be checkpointed while X11 still shows
     # only part of the edit. Wait for the final "e" of "package example"
@@ -40,7 +49,7 @@ def draft_visible(frame, prefix, source):
         return True
     columns = len(prefix) + len(source.splitlines()[0])
     right = text_left(frame.width) + columns * 10
-    return visible_text(frame, (right-6, 45, right+4, 82), 8)
+    return visible_text(frame, first_line(right-6, right+4), 8)
 
 
 def wait_for(predicate, description, *, retry_errors=()):
@@ -154,7 +163,7 @@ def welcome_visible(frame):
     # The pond itself may be animated, static or unavailable.
     w, h = frame.size
     x, y = w//2 - min(768, w-48)*35//100, h//2
-    return (visible_text(frame, (x-60, y+48, x+60, y+72), 1900) and
+    return (visible_text(frame, (x-60, y+34, x+60, y+58), 1900) and
             visible_text(frame, (w//2, y-74, w//2+240, y+20), 250))
 
 
@@ -180,7 +189,7 @@ def text_left(w):
 
 def test_mac_focus(d, rec, name, peer=None):
     # Keep the caret on the first line for both keyboard and mouse activation.
-    d.click(text_left(d.w), 58)
+    d.click(text_left(d.w), FIRST_LINE_Y)
     time.sleep(.4)
     baseline = None
     counts = [0, 0, 0]
@@ -484,7 +493,7 @@ def test(driver, exe, root, rec, log):
             w, h = d.w, d.h
             left = text_left(w)
             code = (left-19, 45, w-110, h-90)
-            line = (left-4, 45, w-110, 82)
+            line = first_line(left-4, w-110)
             screen = rec.snapshot
             # A mapped X11 window can precede the first GL swap on either launch.
             if driver is X11:
@@ -504,8 +513,8 @@ def test(driver, exe, root, rec, log):
 
                 if x11:
                     wait_for(lambda: source_visible(d.capture()), "tree click did not reveal source text")
-                # A slow Mac runner can take over a second to paint the first file.
-                opened = screen(d, "02-open", expect=source_visible, retry=mac,
+                # File loading can finish before the first source frame is painted.
+                opened = screen(d, "02-open", expect=source_visible, retry=True,
                                 reason="tree click did not reveal source text")
                 if driver is Mac:
                     test_mac_redraw(d, rec, opened)
@@ -538,7 +547,7 @@ def test(driver, exe, root, rec, log):
                     d.type(marker[len(prefix):])
                 else:
                     d.type(marker)
-                typed = screen(d, "03-typed", expect=lambda f: changed(opened, f, line), retry=mac,
+                typed = screen(d, "03-typed", expect=lambda f: changed(opened, f, line), retry=True,
                                reason="no visible typing")
                 d.key("ctrl+s")
                 saved = (marker + body).encode()
@@ -617,7 +626,7 @@ def test(driver, exe, root, rec, log):
                 require((d.w,d.h) == (w,h), "settings resized the editor")
                 theme = screen(d, "13-monokai", reason="theme did not render", retry=mac,
                                expect=lambda f: f.getpixel((w-145,h//2)) != hit.getpixel((w-145,h//2)))
-                d.click(left, 58)
+                d.click(left, FIRST_LINE_Y)
                 d.type(draft)
                 edited = screen(d, "14-unsaved", 1 if os.getenv("QUACK_EMULATED") else .5,
                                 expect=lambda f: changed(f, theme, line) and
@@ -632,7 +641,7 @@ def test(driver, exe, root, rec, log):
                     require(renamed.read_bytes() == other, "changing projects saved the draft to disk")
                     # Quit with a new edit that the earlier project switch
                     # could not have stored.
-                    d.click(left, 58)
+                    d.click(left, FIRST_LINE_Y)
                     d.type("z")
                     draft = "z" + draft
                     edited = screen(d, "14m-before-close", 0, retry=True,
@@ -647,7 +656,7 @@ def test(driver, exe, root, rec, log):
                 screen(d, "16-saved")
                 # Kill only after a fresh automatic checkpoint. No clean
                 # shutdown path can supply the bytes checked on restart.
-                d.click(left, 58)
+                d.click(left, FIRST_LINE_Y)
                 d.type(crash)
                 wait_for(lambda: checkpointed(session, renamed.name, crash),
                          "the running editor did not checkpoint the new edit")

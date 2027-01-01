@@ -248,6 +248,7 @@ func (a *app) preferenceRows() []preferenceRow {
 	category, section = interfaceTabs, "Interface"
 	add(scaleDown, "Interface scale", "", "zoom dpi ui appearance", false)
 	add(autoStatusColor, "Color status bar by project", "Use the project name to pick a color.", "", p.AutoStatusColor)
+	add(startupAnimation, "Startup animation", "Animate the pond on the welcome screen.", "splash", p.StartupAnimation)
 	section = "Tab shape"
 	add(slantSlider, "Slant angle", "", "appearance tabs square", false)
 	add(curveSlider, "Curve radius", "Set both values to zero for square tabs.", "appearance tabs corners", false)

@@ -843,7 +843,8 @@ func (a *app) waitForProject(ctx context.Context, cancel context.CancelFunc, sto
 		// The same window spans both event loops. A missed focus or restore
 		// event must not leave the visible pond paused until the next switch.
 		a.focused = a.win.foreground()
-		active := a.settings == nil && a.picker == nil && a.win.pondProgram != 0 && !a.win.softwareGL && a.focused && a.dialog == "" && w.pending == nil
+		active := a.prefs.StartupAnimation && a.win.pondProgram != 0 && !a.win.softwareGL &&
+			a.focused && a.settings == nil && a.picker == nil && a.dialog == "" && w.pending == nil
 		animate := w.pond.advance(now, active)
 		if animate && !a.paint && !a.splitFrame {
 			a.replayFrame()

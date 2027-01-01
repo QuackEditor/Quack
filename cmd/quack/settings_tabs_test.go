@@ -75,7 +75,7 @@ func TestSettingsGroups(t *testing.T) {
 		}
 		for id, want := range map[setting]preferenceCategory{
 			firstTheme: themeFonts, interfaceFamily: themeFonts, fontFamily: themeFonts, sizeUp: themeFonts, heightUp: themeFonts, fontLigatures: themeFonts,
-			slantSlider: interfaceTabs, curveSlider: interfaceTabs, firstLogoColor: themeFonts, autoStatusColor: interfaceTabs,
+			slantSlider: interfaceTabs, curveSlider: interfaceTabs, firstLogoColor: themeFonts, autoStatusColor: interfaceTabs, startupAnimation: interfaceTabs,
 			showNumbers: editorPreferences, showCurrent: editorPreferences, firstWordWrap: editorPreferences, indentGuides: editorPreferences, smoothCaretBlink: editorPreferences, hideFindOnBlur: editorPreferences, showMinimap: editorPreferences, mapWider: editorPreferences,
 			bounceEdges: editorPreferences, scrollPastEnd: editorPreferences, speedSlider: editorPreferences, smoothSlider: editorPreferences, powerSlider: editorPreferences,
 			openedFilesSetting: codeAssistance, wholeProjectSetting: codeAssistance, inlineHints: codeAssistance, hintProviderSetting: codeAssistance, enableLSP: codeAssistance, semanticHighlighting: codeAssistance,

@@ -93,7 +93,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=e0c75e11dbbdf076" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/extensions/docs/search.json?v=e08d4637e0497845" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -445,6 +445,8 @@ Attach and detach occur on each connection. A new editor can reconnect
 to the same project, extension, grant and program after a restart.</p>
 <h2 id="webprocess">WebProcess</h2>
 <pre class="chroma"><code><span class="line"><span class="cl"><span class="kr">interface</span> <span class="nx">WebProcess</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">  <span class="cm">/** Approved local workspace directories, working directory first. Empty outside workspaces. */</span>
+</span></span><span class="line"><span class="cl">  <span class="kr">readonly</span> <span class="nx">workspaceFolders?</span>: <span class="kt">readonly</span> <span class="kt">string</span><span class="p">[]</span>
 </span></span><span class="line"><span class="cl">  <span class="cm">/** Await sends to preserve order. One JSON value per line, up to 1 MiB. */</span>
 </span></span><span class="line"><span class="cl">  <span class="nx">send</span><span class="p">(</span><span class="nx">message</span>: <span class="kt">Json</span><span class="p">)</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>
 </span></span><span class="line"><span class="cl">  <span class="nx">stop</span><span class="p">()</span><span class="o">:</span> <span class="nx">Promise</span><span class="p">&lt;</span><span class="nt">void</span><span class="p">&gt;</span>

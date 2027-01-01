@@ -94,6 +94,8 @@ type app struct {
 	strip                      barLayout
 	pressed                    barButton
 	link                       editorLink
+	startFolders               position
+	copiedFolder               editorRegion
 	rootCopied                 time.Time // until when the start screen confirms it
 	tip                        int       // on the start screen
 	tipsLeft                   []int     // unseen tips in this shuffle

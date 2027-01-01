@@ -1062,6 +1062,11 @@ func (a *app) scrollAt(e event, now time.Time) {
 		s = a.reviewList()
 	case a.overview() != nil:
 		s = a.overviewList()
+	case a.workspace != nil && a.current() == nil && a.dialog == "":
+		s = a.startLayout().folders
+		if s.height == 0 || e.y < s.header || e.y >= s.header+s.height || s.limit() == 0 {
+			return
+		}
 	default:
 		d = a.doc()
 		if d == nil {

@@ -213,11 +213,15 @@ func (a *app) releaseLink(x, y int) {
 			}
 			return
 		}
+		if link.start >= editorFolderPath {
+			a.copyRoot(link.start)
+			return
+		}
 		switch link.start {
 		case editorDuck:
 			a.runCommand(command{id: switchProject})
 		case editorRootPath:
-			a.copyRoot()
+			a.copyRoot(link.start)
 		case editorOpenFile:
 			a.shortcutAction(event{key: "P", ctrl: true})
 		case editorSearchProject:
@@ -246,10 +250,12 @@ func (a *app) releaseLink(x, y int) {
 	}
 }
 
-type editorRegion uint8
+type editorRegion int
 
 // Whether a click does something while no file is open.
-func (r editorRegion) starts() bool { return r >= editorDuck && r <= editorTip }
+func (r editorRegion) starts() bool {
+	return r >= editorDuck && r <= editorTip || r >= editorFolderPath
+}
 
 const (
 	outsideEditor editorRegion = iota
@@ -265,6 +271,7 @@ const (
 	editorScrollbar
 	editorHexHeader
 	editorHexOpen
+	editorFolderPath // plus the workspace folder index
 )
 
 // Resize handles extend into the adjoining panes. They own the entire
@@ -305,6 +312,13 @@ func (a *app) editorRegion(x, y int) editorRegion {
 			}
 			if l.path.has(x, y) {
 				return editorRootPath
+			}
+			if s := l.folders; y >= s.header && y < s.header+s.height {
+				if i := s.index(y); i < s.count {
+					if b, _ := a.startFolderRow(s, i); b.has(x, y) {
+						return editorFolderPath + editorRegion(i)
+					}
+				}
 			}
 			if l.tip.has(x, y) {
 				return editorTip

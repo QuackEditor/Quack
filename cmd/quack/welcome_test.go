@@ -495,3 +495,45 @@ func TestWelcomeSettingsAndInstallLink(t *testing.T) {
 		t.Fatal("extension filter did not receive text")
 	}
 }
+
+func TestWorkspaceStartPaths(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{}
+	a.w, a.h = 1190, 790
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	a.workspace = &workspace{title: "Work"}
+	for _, path := range []string{"/home/me/site", "ssh://host/srv/api", strings.Repeat("/long", 90)} {
+		a.workspace.folders = append(a.workspace.folders, &workspaceFolder{workspaceLocation: workspaceLocation{Path: path}})
+	}
+	l := a.startLayout()
+	s := l.folders
+	if l.pathText != "" || s.count != 3 || s.height != 3*s.stride || s.header+s.height > l.actions[0].y {
+		t.Fatal("workspace paths overlap or show manifest")
+	}
+	for i := range s.count {
+		b, label := a.startFolderRow(s, i)
+		if i < 2 && label != a.workspace.folders[i].Path || b.x+b.w > a.w {
+			t.Fatal(label, b)
+		}
+		if a.editorRegion(b.x+b.w-2, b.y+12) != editorFolderPath+editorRegion(i) {
+			t.Fatal("wrong copy target", i)
+		}
+	}
+	first, _ := a.startFolderRow(s, 0)
+	second, _ := a.startFolderRow(s, 1)
+	a.mouse(event{kind: evDown, button: 1, x: first.x + 5, y: first.y + 12})
+	a.mouse(event{kind: evUp, button: 1, x: second.x + 5, y: second.y + 12})
+	if !a.rootCopied.IsZero() || a.notice != "" {
+		t.Fatal("released on another row")
+	}
+	for len(a.workspace.folders) < 40 {
+		a.workspace.folders = append(a.workspace.folders, a.workspace.folders[0])
+	}
+	s = a.startLayout().folders
+	s.moveTo(s.limit())
+	last, _ := a.startFolderRow(s, s.count-1)
+	if s.limit() == 0 || a.editorRegion(last.x+4, last.y+12) != editorFolderPath+39 {
+		t.Fatal("last folder not reachable", last)
+	}
+}

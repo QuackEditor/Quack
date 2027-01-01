@@ -1168,7 +1168,7 @@ func (a *app) mouse(e event) {
 			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
 			if y >= s.origin() && i < len(a.entries) {
 				m.item = a.entries[i]
-				m.fileHistory = m.fileTree && (!m.remote || a.prefs.TimelineSSH) && !m.item.dir && m.item.name != ""
+
 				if a.gitView != nil {
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return
@@ -1180,11 +1180,8 @@ func (a *app) mouse(e event) {
 				}
 			}
 			if m.fileTree && m.item.name != "" {
-				kind := "file"
-				if m.item.dir {
-					kind = "folder"
-				}
-				a.addExtensionMenu(m, kind, m.item.name, false)
+				a.showFileMenu(e, m.item)
+				return
 			}
 			a.treeMenu = m
 			return

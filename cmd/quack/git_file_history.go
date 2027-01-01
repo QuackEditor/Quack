@@ -10,11 +10,11 @@ import (
 
 // A path names the file at that commit, never the restore destination.
 type fileVersion struct {
-	path, blob      string
-	before, from    string
-	local, original bool
-	beforeCommit    string
-	plus, minus     int
+	path, blob               string
+	before, from             string
+	local, original, current bool
+	beforeCommit             string
+	plus, minus              int
 }
 
 // --follow can cross directories and omit parents. Read the resulting blob
@@ -53,6 +53,10 @@ func (a *app) revisionMenu(e event, i int) {
 	h := a.history
 	c := h.rows[i]
 	h.selected = i
+	if c.file.current {
+		a.showFileMenu(e, entry{name: h.file})
+		return
+	}
 	var actions []menuAction
 	if c.file.blob != "" {
 		actions = append(actions, menuAction{icon: iconUndo, label: "Restore and Save", run: func() {

@@ -32,6 +32,17 @@ type treeMenu struct {
 	pressed      menuPress
 }
 
+func (a *app) showFileMenu(e event, item entry) {
+	m := &treeMenu{x: e.x, y: e.y, selected: -1, fileTree: true, remote: a.remote != nil, item: item}
+	m.fileHistory = (!m.remote || a.prefs.TimelineSSH) && !item.dir
+	kind := "file"
+	if item.dir {
+		kind = "folder"
+	}
+	a.addExtensionMenu(m, kind, item.name, false)
+	a.treeMenu = m
+}
+
 func (a *app) openLogoMenu(x, y int) {
 	a.treeMenu = &treeMenu{logo: true, x: x, y: y, selected: -1}
 	a.paint = true

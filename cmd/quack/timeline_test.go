@@ -42,10 +42,19 @@ func TestTimelineLocal(t *testing.T) {
 	if len(h.rows) != 2 || h.rows[1].subject != "Original version" || h.rows[0].file.plus != 1 || h.rows[0].file.minus != 1 {
 		t.Fatal(h.rows)
 	}
-	a.chooseHistory(0, -1, false)
+	if h.rows[0].subject != "Current" {
+		t.Fatal(h.rows[0])
+	}
+	a.revisionMenu(event{}, 0)
+	if m := a.treeMenu; m == nil || !m.fileTree || m.item.name != name || m.action(5).label != "Timeline" {
+		t.Fatal(m)
+	}
+	a.treeMenu = nil
+	a.chooseHistory(1, -1, false)
 	p := waitRevision(t, a)
-	if !p.draft.readOnly || contents(p.old.root) != "original\n" || contents(p.draft.root) != "new original\n" {
-		t.Fatal("wrong historical diff")
+	a.chooseHistory(0, -1, false)
+	if a.revision != nil || a.doc() != d || a.focus != "code" {
+		t.Fatal("Current should open the live document")
 	}
 	a.chooseHistory(1, -1, false)
 	p = waitRevision(t, a)

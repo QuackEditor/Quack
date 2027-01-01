@@ -4,11 +4,51 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// Only the latest save can represent the editable file. Check its bytes on
+// the history worker because another tool or a checkout may have changed it.
+func loadTimeline(ctx context.Context, root string, remote *sshProject, dir, name string) ([]historyCommit, error) {
+	rows, err := localTimeline(dir, name)
+	if err == nil && len(rows) > 0 && !rows[0].file.original && matchesSavedFile(ctx, root, remote, rows[0].file) {
+		rows[0].file.current = true
+		rows[0].subject = "Current"
+	}
+	return rows, err
+}
+
+func matchesSavedFile(ctx context.Context, root string, remote *sshProject, f *fileVersion) bool {
+	saved, err := readSnapshot(f.blob)
+	if err != nil {
+		return false
+	}
+	if remote != nil {
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		var b bytes.Buffer
+		_, err := remote.receive(ctx, f.path, int64(len(saved)), &b)
+		return err == nil && bytes.Equal(saved, b.Bytes())
+	}
+	path := filepath.Join(root, f.path)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(saved)) {
+		return false
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, info.Size()+1))
+	return err == nil && bytes.Equal(saved, data)
+}
 
 func localTimeline(dir, name string) ([]historyCommit, error) {
 	list, err := snapshots(dir)
@@ -81,8 +121,9 @@ func (a *app) pollTimeline() {
 		}
 		h.localResult = make(chan historyBatch, 1)
 		result := h.localResult
+		root, remote := a.root, a.remote
 		go func() {
-			rows, err := localTimeline(dir, name)
+			rows, err := loadTimeline(context.Background(), root, remote, dir, name)
 			result <- historyBatch{rows: rows, err: err}
 			postWake()
 		}()

@@ -72,6 +72,7 @@ func (a *app) historyKey(e event) {
 			a.mx, a.my = -1, -1
 		}
 		a.chooseHistory(h.selected, -1, false)
+		a.focus = "tree"
 	}
 	// The lane scrollbar can appear with the row that needs it.
 	s := a.commitPane().scrollList

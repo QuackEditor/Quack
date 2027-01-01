@@ -466,13 +466,14 @@ func (a *app) startHistory(file string) *gitHistory {
 	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
 		path = staged.from
 	}
+	remote := a.remote
 	dir := ""
 	if file != "" && a.prefs.timelineEligible(file, a.remote != nil) {
 		dir = a.timelineDir(file)
 	}
 	go func(root string) {
 		if file != "" {
-			rows, err := localTimeline(dir, file)
+			rows, err := loadTimeline(ctx, root, remote, dir, file)
 			if err != nil || len(rows) > 0 {
 				select {
 				case h.result <- historyBatch{rows: rows, err: err}:

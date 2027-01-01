@@ -192,7 +192,11 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 		x = a.note(x, mid+4, c.id[:7], tint) + 5
 	}
 	if right > x {
-		a.note(x, mid+4, a.fitName(&a.small, title, right-x), a.fg)
+		at := ellipsisEnd
+		if f.local {
+			at = ellipsisMiddle
+		}
+		a.note(x, mid+4, a.fitLabel(&a.small, title, right-x, at), a.fg)
 	}
 }
 

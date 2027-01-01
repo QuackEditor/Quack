@@ -16,7 +16,18 @@ var startActions = [...]struct {
 	{editorCommands, iconQuickOpen, "Command palette", "Ctrl+Shift+P"},
 }
 
+const startNameFocus = "workspaceTitle"
+
+func (a *app) endStartName(save bool) {
+	a.focus = "code"
+	a.paint = true
+	if save && a.workspace != nil {
+		a.setWorkspaceName(a.startName.text)
+	}
+}
+
 type startLayout struct {
+	title           box
 	duck, path, tip box
 	showName        bool
 	pathText        string
@@ -82,6 +93,14 @@ func (a *app) startLayout() startLayout {
 		}
 	}
 	l.duck = box{x - projectDuckSize/2, y, projectDuckSize, projectDuckSize}
+	if l.showName && a.workspace != nil {
+		name := a.title()
+		if a.focus == startNameFocus {
+			name = a.startName.text
+		}
+		w := min(max(16, width-32), max(16, a.width(&a.heading, name)+8))
+		l.title = box{x - w/2, y + projectDuckSize + 5, w, 32}
+	}
 	l.folders.header = y + projectDuckSize + 38
 	if l.pathText != "" {
 		w := a.width(&a.ui, l.pathText)
@@ -99,6 +118,8 @@ func (a *app) startCursor() {
 	r := a.editorRegion(a.mx, a.my)
 	if r == editorEmpty {
 		a.win.pointer(cursorArrow)
+	} else if r == editorWorkspaceTitle {
+		a.win.pointer(cursorText)
 	} else if r.starts() {
 		a.win.pointer(cursorHand)
 	}
@@ -111,7 +132,13 @@ func (a *app) drawStart() {
 	if l.actions[0].h == 0 {
 		return
 	}
-	if l.showName {
+	if l.showName && a.focus == startNameFocus {
+		b := l.title
+		b.x += 3
+		b.w -= 3
+		a.inputBox(&a.startName, b, "", true)
+		a.bottomLine(l.title.x, l.title.y+l.title.h, l.title.w, a.blue)
+	} else if l.showName {
 		project := filepath.Base(a.root)
 		if a.workspace != nil {
 			project = a.title()

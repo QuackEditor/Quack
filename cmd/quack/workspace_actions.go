@@ -432,15 +432,17 @@ func (a *app) moveWorkspaceFolder(f *workspaceFolder, delta int) {
 	}
 }
 func (a *app) renameWorkspace() {
-	a.askText("Workspace name", a.workspace.title, func(name string) {
-		name = strings.TrimSpace(name)
-		if name == "" || strings.ContainsAny(name, "\r\n\x00") {
-			return
-		}
-		c := a.workspaceConfig()
-		c.Name = name
-		if err := a.updateWorkspace(c); err != nil {
-			a.message(err.Error())
-		}
-	})
+	a.askText("Workspace name", a.workspace.title, a.setWorkspaceName)
+}
+
+func (a *app) setWorkspaceName(name string) {
+	name = strings.TrimSpace(name)
+	if name == "" || name == a.workspace.title || strings.ContainsAny(name, "\r\n\x00") {
+		return
+	}
+	c := a.workspaceConfig()
+	c.Name = name
+	if err := a.updateWorkspace(c); err != nil {
+		a.message(err.Error())
+	}
 }

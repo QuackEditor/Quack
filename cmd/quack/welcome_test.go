@@ -537,3 +537,34 @@ func TestWorkspaceStartPaths(t *testing.T) {
 		t.Fatal("last folder not reachable", last)
 	}
 }
+
+func TestWorkspaceStartRename(t *testing.T) {
+	a := workspaceFixture(t)
+	a.w, a.h = 1190, 790
+	a.win = &window{}
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	b := a.startLayout().title
+	x, y := b.x+b.w/2, b.y+b.h/2
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	if a.win.cursor != cursorText {
+		t.Fatal("missing title text cursor")
+	}
+	original := a.title()
+	clickAt(a, x, y)
+	a.typed("Cancel")
+	if a.startName.text != "Cancel" || a.picker != nil {
+		t.Fatal("expected inline edit", a.focus)
+	}
+	a.key(event{key: "Escape"})
+	if a.title() != original {
+		t.Fatal("escape renamed workspace")
+	}
+	clickAt(a, x, y)
+	a.typed("New name")
+	a.win = nil
+	a.key(event{key: "Return"})
+	if a.title() != "New name" || a.WorkspaceLayout.Name != "New name" || a.focus == startNameFocus {
+		t.Fatal("rename failed", a.title(), a.notice)
+	}
+}

@@ -12,6 +12,8 @@ func (a *app) form() *input {
 		return f
 	}
 	switch a.focus {
+	case startNameFocus:
+		return &a.startName
 	case "historyQuery":
 		return a.historyField()
 	case "commit":

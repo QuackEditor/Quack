@@ -85,7 +85,7 @@ func (a *app) caretFocused() bool {
 
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	old := a.clip
-	if focused && a.prefs.KeyboardMode == vimMode && r.w >= 92 {
+	if focused && f != &a.startName && a.prefs.KeyboardMode == vimMode && r.w >= 92 {
 		mode := a.modeLabel()
 		if r.w < 146 {
 			mode = mode[:1]
@@ -96,6 +96,10 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	font := &a.files
 	mid := r.y + r.h/2
 	y, h := mid+a.fileBaseline, min(r.h, a.fieldLine())
+	if f == &a.startName {
+		font = &a.heading
+		y, h = mid+9, r.h-2
+	}
 	top := mid - h/2
 	x := r.x + 1
 	if len(f.text) == 0 {

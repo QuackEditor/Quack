@@ -94,6 +94,7 @@ type app struct {
 	strip                      barLayout
 	pressed                    barButton
 	link                       editorLink
+	startName                  input
 	startFolders               position
 	copiedFolder               editorRegion
 	rootCopied                 time.Time // until when the start screen confirms it

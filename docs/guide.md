@@ -192,11 +192,11 @@ If the shared process stops, keep typing. The windows reconnect and check their 
 
 ### Working with multiple repositories
 
-Press `Ctrl+Shift+G` for **Workspace Git Changes**. Review each repository’s branch and changed paths. Choose a file to open it, stage the saved version or unstage it. Choose **Commit**, **Fetch**, **Pull** or **Push** to review repositories together. Commits use staged changes and a shared message that you can override per repository. Pull uses fast-forward updates.
+Press `Ctrl+Shift+G` for **Workspace Git Changes**. Review each repository’s branch and changed paths. Choose a tracked file to view its staged or unstaged diff. You can also open a file, stage the saved version or unstage it. Choose **Commit**, **Fetch**, **Pull** or **Push** to review repositories together. Commits use staged changes and a shared message that you can override per repository. Pull uses fast-forward updates.
 
 Operations finish independently. **Retry Failed** skips successful and uncertain operations. When an SSH push loses its reply, Quack checks the reviewed destination for the commit. If Quack cannot confirm the outcome, check the repository or destination before starting a new operation.
 
-Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Choose **Switch Branch…** from the graph or **Workspace Git Changes** to switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching. Open a local repository on its own for merge tools.
+Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions. Choose **Switch Branch…** from the graph or **Workspace Git Changes** to switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching. Open a local repository on its own for merge tools.
 
 Extensions read Git status and request push or checkout reviews for the active file’s folder. Without an active file, Quack uses the first workspace folder. Check the folder, remote and ref before confirming a checkout. An existing branch can only be updated by fast-forward.
 

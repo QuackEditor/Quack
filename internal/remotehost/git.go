@@ -29,6 +29,10 @@ func GraphArgs() []string {
 	return []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "--max-count=500", "--date-order", "--all", "-z", "--format=%H%x00%ct%x00%aN%x00%aE%x00%s%x00%P"}
 }
 
+func patchOptions() []string {
+	return []string{"--raw", "-z", "--patch", "--unified=3", "--inter-hunk-context=0", "--no-textconv", "--no-color", "--submodule=short"}
+}
+
 type GitReply struct {
 	Extension                *extbridge.GitStatus `json:",omitempty"`
 	Data                     []byte               `json:",omitempty"`
@@ -117,12 +121,41 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		history = true
 		_, err = git("", "log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--max-count=500", "--follow", "--raw", "--numstat", "--no-abbrev", "--no-relative", "--format=%H%x00%ct%x00%aN%x00%aE%x00%s", "HEAD", "--", ":(top,literal)"+filepath.ToSlash(name))
 		return reply, err
-	case "Blob":
+	case "StagedPatch", "WorkingPatch":
+		name, e := nativeName(q.Name)
+		if e != nil {
+			return reply, e
+		}
+		args := []string{"diff", "--no-abbrev", "--no-ext-diff", "--no-relative", "--ignore-submodules=dirty"}
+		if q.Operation == "StagedPatch" {
+			args = append(args, "--cached")
+		}
+		args = append(args, patchOptions()...)
+		history = true
+		_, err = git("", append(args, "--", ":(top,literal)"+filepath.ToSlash(name))...)
+		return reply, err
+	case "CommitPatch", "Blob":
 		if len(q.Name) != 40 && len(q.Name) != 64 {
 			return reply, errors.New("Expected a complete Git object ID")
 		}
 		if _, e := hex.DecodeString(q.Name); e != nil {
 			return reply, e
+		}
+		if q.Operation == "CommitPatch" {
+			// A merge is compared with its actual first parent, not a lane from
+			// the graph or a commit inferred from display order.
+			raw, e := git("", "rev-list", "--parents", "-1", q.Name, "--")
+			ids := strings.Fields(raw)
+			if e != nil || len(ids) == 0 || ids[0] != q.Name {
+				return reply, errors.New("Invalid Git commit")
+			}
+			args := append([]string{"diff-tree", "--root", "--no-commit-id", "-r", "--no-abbrev", "--no-relative", "--find-renames", "--no-ext-diff", "--ignore-submodules=dirty"}, patchOptions()...)
+			if len(ids) > 1 {
+				args = append(args, ids[1])
+			}
+			history = true
+			_, err = git("", append(args, q.Name, "--")...)
+			return reply, err
 		}
 		history = true
 		_, err = git("", "cat-file", "blob", q.Name)

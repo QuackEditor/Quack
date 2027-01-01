@@ -158,9 +158,13 @@ func (a *app) workspaceGitFile(repo folderRepo, name string, m gitMark) {
 		choices = append(choices, choice(iconFile, "Open File", func() { a.open(path) }))
 	}
 	if m.unstaged && m.kind != gitConflict {
+		if m.work != gitUntracked {
+			choices = append(choices, choice(iconFile, "View Unstaged Changes", func() { a.showWorkspacePatch(repo, "WorkingPatch", name) }))
+		}
 		choices = append(choices, choice(iconBranch, "Stage Saved File", func() { a.runRepositories([]repositoryAction{{repo: repo, op: "Stage", stage: &entry{name: name}}}) }))
 	}
 	if m.staged {
+		choices = append(choices, choice(iconFile, "View Staged Changes", func() { a.showWorkspacePatch(repo, "StagedPatch", name) }))
 		choices = append(choices, choice(iconBranch, "Unstage File", func() {
 			a.runRepositories([]repositoryAction{{repo: repo, op: "Unstage", stage: &entry{name: repo.status.prefix + name, staged: true}}})
 		}))

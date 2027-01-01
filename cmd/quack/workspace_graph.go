@@ -77,7 +77,7 @@ func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
 	var rows []menuAction
 	if c.id != "" {
 		title = choice(iconBranch, c.subject, nil).noted(c.author)
-		rows = []menuAction{a.copyID(c.id), choice(iconClipboard, "Copy Subject", func() { a.copyWithNotice(c.subject, "Copied commit subject", "commit subject") })}
+		rows = []menuAction{choice(iconFile, "View Commit Changes", func() { a.showWorkspacePatch(g.repo, "CommitPatch", c.id) }), a.copyID(c.id), choice(iconClipboard, "Copy Subject", func() { a.copyWithNotice(c.subject, "Copied commit subject", "commit subject") })}
 	}
 	rows = append(rows, section("Repository", choice(iconBranch, "Workspace Git Changes", a.workspaceChanges), a.workspaceBranchMenu(g.repo), choice(iconBranch, "Refresh Graph", func() {
 		a.workspaceRepos(func(repos []folderRepo) {

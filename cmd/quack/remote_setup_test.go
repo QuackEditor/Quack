@@ -153,6 +153,11 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 	run("add", "go.mod")
 	repo := folderRepo{key: "repo", root: r.url, server: server}
 	must(t, repo.readRemote(t.Context()))
+	staged, e := repo.patch(t.Context(), "StagedPatch", "go.mod")
+	must(t, e)
+	if staged.count != 1 || staged.files[0].name != "go.mod" || staged.added != 1 {
+		t.Fatal("wrong staged preview", staged)
+	}
 	if len(repo.status.staged) != 1 {
 		t.Fatal("remote status", repo.status)
 	}
@@ -164,6 +169,11 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 	must(t, repo.readRemote(t.Context()))
 	graph, e := readRepoGraph(t.Context(), repo)
 	must(t, e)
+	o, e := repo.patch(t.Context(), "CommitPatch", repo.status.head)
+	must(t, e)
+	if o.count != 1 || o.files[0].name != "go.mod" || o.added != 1 || !o.external {
+		t.Fatal("bad remote commit diff", o)
+	}
 	if len(graph.rows) != 2 || graph.rows[0].subject != "remote commit" {
 		t.Fatal("remote graph", graph.rows)
 	}

@@ -119,3 +119,36 @@ func testRepoSwitch(t *testing.T, repo folderRepo, dir string, run func(...strin
 		t.Fatal("accepted wildcard ref")
 	}
 }
+
+func TestWorkspacePatches(t *testing.T) {
+	dir, run := syncFixture(t)
+	repo := folderRepo{root: dir, key: "repo"}
+	ctx := t.Context()
+	s := snapshotFor(t, dir)
+	check := func(op, name string, added, removed int) {
+		t.Helper()
+		o, e := repo.patch(ctx, op, name)
+		must(t, e)
+		if !o.external || o.count != 1 || o.files[0].name != "a" || o.added != added || o.removed != removed {
+			t.Fatalf("bad %s overview: %+v", op, o)
+		}
+	}
+	check("CommitPatch", s.Head, 1, 0)
+	path := filepath.Join(dir, "a")
+	must(t, os.WriteFile(path, []byte("stage\n"), 0600))
+	run("add", "a")
+	must(t, os.WriteFile(path, []byte("stage\nmore\n"), 0600))
+	check("StagedPatch", "a", 1, 1)
+	check("WorkingPatch", "a", 1, 0)
+	run("commit", "-qm", "staged only")
+	check("CommitPatch", snapshotFor(t, dir).Head, 1, 1)
+	if _, e := repo.patch(ctx, "CommitPatch", strings.Repeat("-", 40)); e == nil {
+		t.Fatal("accepted invalid object")
+	}
+	if _, e := repo.patch(ctx, "WorkingPatch", "../a"); e == nil {
+		t.Fatal("accepted non-project path")
+	}
+	if _, e := repo.patch(ctx, "Stage", "a"); e == nil {
+		t.Fatal("preview accepted mutation")
+	}
+}

@@ -189,12 +189,18 @@ func (src *extensionDiffFile) rows(f *overviewFile) error {
 
 func (a *app) showExtensionDiff(r *extensionRun, id string, o *commitOverview) error {
 	name := "\x00diff:" + r.ext.ID + ":" + id
+	return a.openReadOnlyDiff(name, o, r)
+}
+
+func (a *app) openReadOnlyDiff(name string, o *commitOverview, r *extensionRun) error {
 	i := slices.IndexFunc(a.Tabs, func(t *tab) bool { return t.Name == name })
 	if i < 0 {
-		if r.openedPage {
+		if r != nil && r.openedPage {
 			return extbridge.Errorf(extbridge.InvalidArgument, "Open only one new tab per command")
 		}
-		r.openedPage = true
+		if r != nil {
+			r.openedPage = true
+		}
 		i = len(a.Tabs)
 		a.Tabs = append(a.Tabs, &tab{Name: name, Untitled: true})
 	}

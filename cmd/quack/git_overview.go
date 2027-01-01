@@ -68,7 +68,7 @@ type overviewResult struct {
 }
 
 type commitOverview struct {
-	external       bool // read-only extension patch without a local commit
+	external       bool // read-only patch independent of the window’s local Git inspector
 	title          string
 	count          int
 	kept           bool // held by a tab

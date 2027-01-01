@@ -29,7 +29,8 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 		return
 	}
 	if h.workspaceGraph != nil {
-		a.chooseHistory(i, -1, false)
+		h.selected, a.focus = i, "tree"
+		a.workspaceCommit(*h.workspaceGraph, h.rows[i])
 		return
 	}
 	if h.file != "" {

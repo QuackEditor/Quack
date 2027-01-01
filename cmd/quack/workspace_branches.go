@@ -96,9 +96,7 @@ func (a *app) workspaceBranchMenu(repo folderRepo) menuAction {
 						items = append(items, choice(iconCheck, name, nil).noted("Current"))
 					} else {
 						items = append(items, choice(iconBranch, name, func() {
-							op := repositoryAction{op: "Switch", repo: repo, branch: remotehost.GitRequest{Name: name, Tip: tip}}
-							a.askMenu(choice(iconBranch, "Switch branch in "+repo.label()+"?", nil), cancelChoice(),
-								choice(iconBranch, repo.status.branch+" → "+name+" · "+tip[:7], func() { a.runRepositories([]repositoryAction{op}) }))
+							a.confirmWorkspaceSwitch(repo, name, tip)
 						}).noted(tip[:7]))
 					}
 				}
@@ -106,4 +104,10 @@ func (a *app) workspaceBranchMenu(repo folderRepo) menuAction {
 			}
 		})
 	})
+}
+
+func (a *app) confirmWorkspaceSwitch(repo folderRepo, name, tip string) {
+	op := repositoryAction{op: "Switch", repo: repo, branch: remotehost.GitRequest{Name: name, Tip: tip}}
+	a.askMenu(choice(iconBranch, "Switch branch in "+repo.label()+"?", nil), cancelChoice(),
+		choice(iconBranch, repo.status.branch+" → "+name+" · "+shortRef(tip), func() { a.runRepositories([]repositoryAction{op}) }))
 }

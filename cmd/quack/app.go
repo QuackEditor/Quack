@@ -1166,7 +1166,7 @@ func (a *app) openEntry(i int) {
 		}
 		a.focus = "tree"
 	} else if r := a.changesRepo(); r != nil {
-		a.openFolderChange(*r, e, false)
+		a.openFolderChange(*r, e, nil)
 	} else if e.staged || a.gitView != nil && a.git.mark(e.name).work == gitDeleted {
 		a.openReview(e)
 		a.focus = "tree"

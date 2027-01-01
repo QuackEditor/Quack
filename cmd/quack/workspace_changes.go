@@ -53,7 +53,7 @@ func (a *app) refreshFolderChanges() {
 	a.refreshReview()
 }
 
-func (a *app) openFolderChange(r folderRepo, e entry, menu bool) {
+func (a *app) openFolderChange(r folderRepo, e entry, menu *event) {
 	if !a.repoAvailable(r) {
 		a.message("Repository unavailable")
 		return
@@ -68,7 +68,11 @@ func (a *app) openFolderChange(r folderRepo, e entry, menu bool) {
 		}
 	}
 	m := r.status.paths[name]
-	if menu || m.kind == gitConflict {
+	if menu != nil {
+		a.showRevisionMenu(*menu, a.workspaceFileActions(r, name, m)...)
+		return
+	}
+	if m.kind == gitConflict {
 		a.workspaceGitFile(r, name, m)
 		return
 	}

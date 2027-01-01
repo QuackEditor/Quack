@@ -209,25 +209,33 @@ func (a *app) workspaceGitFile(repo folderRepo, name string, m gitMark) {
 		a.resumeWorkspaceMerge(repo, path)
 		return
 	}
+	a.syncMenu(choice(iconFile, path, nil), a.workspaceFileActions(repo, name, m)...)
+}
+
+func (a *app) workspaceFileActions(repo folderRepo, name string, m gitMark) []menuAction {
+	path := filepath.Join(repo.key, name)
+	if m.kind == gitConflict && repo.snapshot.Operation == "Merge" {
+		return []menuAction{choice(iconMerge, "Resume Merge…", func() { a.resumeWorkspaceMerge(repo, path) })}
+	}
 	var choices []menuAction
-	if m.work != gitDeleted {
+	if repo.status.workingFile(entry{name: name}) != "" {
 		choices = append(choices, choice(iconFile, "Open File", func() { a.open(path) }))
 	}
 	if m.unstaged && m.kind != gitConflict && repo.snapshot.Operation == "" {
 		if m.work != gitUntracked {
-			choices = append(choices, choice(iconFile, "View Unstaged Changes", func() { a.showWorkspacePatch(repo, "WorkingPatch", name) }))
+			choices = append(choices, choice(iconFile, "View Unstaged Changes", func() { a.showWorkspacePatch(repo, "WorkingPatch", repo.status.prefix+name) }))
 		}
 		choices = append(choices, choice(iconBranch, "Stage Saved File", func() { a.runRepositories([]repositoryAction{{repo: repo, op: "Stage", stage: &entry{name: name}}}) }))
 	}
 	if m.staged {
-		choices = append(choices, choice(iconFile, "View Staged Changes", func() { a.showWorkspacePatch(repo, "StagedPatch", name) }))
+		choices = append(choices, choice(iconFile, "View Staged Changes", func() { a.showWorkspacePatch(repo, "StagedPatch", repo.status.prefix+name) }))
 		if repo.snapshot.Operation == "" {
 			choices = append(choices, choice(iconBranch, "Unstage File", func() {
 				a.runRepositories([]repositoryAction{{repo: repo, op: "Unstage", stage: &entry{name: repo.status.prefix + name, staged: true}}})
 			}))
 		}
 	}
-	a.syncMenu(choice(iconFile, path, nil), choices...)
+	return choices
 }
 func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) {
 	if skip == nil {

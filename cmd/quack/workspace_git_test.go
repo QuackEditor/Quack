@@ -5,6 +5,7 @@ import (
 	"github.com/QuackEditor/Quack/internal/remotehost"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -146,6 +147,15 @@ func TestWorkspacePatches(t *testing.T) {
 	check("StagedPatch", "", 1, 1)
 	run("commit", "-qm", "staged only")
 	check("CommitPatch", snapshotFor(t, dir).Head, 1, 1)
+	tip := snapshotFor(t, dir).Head
+	check("RangePatch", s.Head+".."+tip, 1, 1)
+	for op, want := range map[string]string{"CommitMessage": "staged only", "FormatPatch": "diff --git a/a b/a"} {
+		out, err := repo.gitRequest(ctx, remotehost.GitRequest{Operation: op, Name: tip})
+		must(t, err)
+		if !strings.Contains(string(out.Data), want) {
+			t.Fatalf("%s: %q", op, out.Data)
+		}
+	}
 	if _, e := repo.patch(ctx, "CommitPatch", strings.Repeat("-", 40)); e == nil {
 		t.Fatal("accepted invalid object")
 	}
@@ -220,5 +230,62 @@ func testWorkspaceGraphPaging(t *testing.T, dir string, server *remoteServer) {
 		if c.subject != fmt.Sprintf("change-%04d", commits-i-1) {
 			t.Fatal(i, c.subject)
 		}
+	}
+}
+
+func TestWorkspaceGraphContextMenus(t *testing.T) {
+	dir, git := syncFixture(t)
+	other, _ := syncFixture(t)
+	git("branch", "topic")
+	git("tag", "v1")
+	git("commit", "--allow-empty", "-qm", "next")
+	must(t, os.WriteFile(filepath.Join(dir, "a"), []byte("changed\n"), 0600))
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: other}, {Path: dir}}}))
+	repo := folderRepo{key: a.workspace.folders[1].key, root: dir}
+	repo.readStatus(t.Context())
+	a.showRepoGraph(workspaceGraph{repo: repo})
+	waitHistory(t, a)
+	e := event{x: 55, y: 101, button: 3}
+	open := func(hit historyHit) {
+		t.Helper()
+		a.treeMenu = nil
+		a.historyMenu(e, 1, hit)
+		if a.treeMenu == nil || a.treeMenu.x != e.x || a.treeMenu.y != e.y || a.picker != nil {
+			t.Fatal("expected a context menu at the click", a.notice)
+		}
+	}
+	require := func(want ...string) {
+		t.Helper()
+		got := groupedMenu(t, a)
+		for _, label := range want {
+			if !slices.Contains(got, label) {
+				t.Fatalf("missing %q in %q", label, got)
+			}
+		}
+	}
+	c := a.history.rows[1]
+	open(historyHit{ref: -1})
+	require("View Commit Changes", "topic", "v1", "Compare with test/main", "Copy Commit ID", "Copy Subject", "Copy Message", "Copy as Patch", "Workspace Git Changes", "Switch Branch…", "Merge Branch…", "Refresh Graph")
+	chooseGraph(t, a, "Select for Comparison")
+	open(historyHit{more: true})
+	require("topic", "v1", "Commit "+shortRef(c.id))
+	chooseGraph(t, a, "topic")
+	require("Checkout topic", "Copy Branch Name", "Compare with Selected", "Merge topic into test/main")
+	chooseGraph(t, a, "Commit ")
+	require("View Commit Changes")
+	for i, r := range c.refs {
+		open(historyHit{ref: i})
+		if r.tag {
+			require("Copy Tag Name", "Merge v1 into test/main")
+		} else {
+			require("Copy Branch Name")
+		}
+	}
+	a.treeMenu = nil
+	a.openFolderChange(repo, entry{name: "a"}, &e)
+	require("Open File", "View Unstaged Changes", "Stage Saved File")
+	if a.treeMenu.x != e.x || a.treeMenu.y != e.y || a.picker != nil {
+		t.Fatal("wrong file menu")
 	}
 }

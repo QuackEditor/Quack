@@ -89,26 +89,76 @@ func startRepoGraph(g workspaceGraph) *gitHistory {
 	return h
 }
 
-func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
-	title := choice(iconBranch, g.repo.label(), nil).noted(g.repo.status.branch)
-	var rows []menuAction
-	if c.id != "" {
-		title = choice(iconBranch, c.subject, nil).noted(c.author)
-		rows = []menuAction{choice(iconFile, "View Commit Changes", func() { a.showWorkspacePatch(g.repo, "CommitPatch", c.id) }), a.copyID(c.id), choice(iconClipboard, "Copy Subject", func() { a.copyWithNotice(c.subject, "Copied commit subject", "commit subject") })}
+// Use the graph's hit targets and submenus, but keep Git operations on
+// the selected folder and its helper, never the workspace manifest.
+func (m graphMenu) workspaceActions(repo folderRepo, index int) []menuAction {
+	a, c := m.a, m.c
+	target := historyTarget{id: c.id}
+	ref, label, name := "", c.id, shortRef(c.id)
+	var list, copies []menuAction
+	if index >= 0 {
+		r := c.refs[index]
+		ref, label, name = r.full(), r.full(), r.name
+		target.branch = name
+		if r.branch() && name != m.h.branch && repo.snapshot.Operation == "" {
+			list = section("checkout", m.act(iconCheckout, "Checkout %s", func() {
+				if m.valid() {
+					a.workspaceGitRead(repo, remotehost.GitRequest{}, true, func(fresh folderRepo, _ remotehost.GitReply) {
+						if fresh.status.head != repo.status.head || fresh.status.branch != repo.status.branch {
+							a.message(errCheckoutMoved.Error())
+							return
+						}
+						a.confirmWorkspaceSwitch(fresh, name, c.id)
+					})
+				}
+			}, ref))
+		}
+		copies = m.refCopies(r, m.s.Refs[ref] == c.id)
+	} else {
+		list = section("view", choice(iconGitDiff, "View Commit Changes", func() { a.showWorkspacePatch(repo, "CommitPatch", c.id) }))
+		list = append(list, m.commitRefs()...)
+		copies = append(copies, a.copyID(c.id), choice(iconClipboard, "Copy Subject", func() {
+			a.copyWithNotice(c.subject, "Copied commit subject", "commit subject")
+		}), choice(iconClipboard, "Copy Message", func() { a.copyWorkspaceCommit(repo, c.id, "CommitMessage") }))
+		if len(c.parents) < 2 {
+			copies = append(copies, choice(iconClipboard, "Copy as Patch", func() { a.copyWorkspaceCommit(repo, c.id, "FormatPatch") }))
+		}
+		if _, github := m.s.github(""); github != "" && repo.server == nil {
+			copies = append(copies, choice(iconExternal, "Open on GitHub", func() { a.openOnGitHub(m.s, c.id) }))
+		}
 	}
-	if validMergeID(c.id) && g.repo.status.head != c.id && g.repo.snapshot.Operation == "" {
-		rows = append(rows, choice(iconMerge, "Merge "+c.id[:7]+" into "+g.repo.status.branch+"…", func() { a.planWorkspaceMerge(g.repo, "", c.id, c.id[:7], true) }))
+	if validMergeID(c.id) && m.away() && repo.snapshot.Operation == "" {
+		list = append(list, section("change", m.act(iconMerge, "Merge %s into %s", func() {
+			a.planWorkspaceMerge(repo, ref, c.id, name, true)
+		}, label, m.s.current()))...)
+	}
+	list = append(list, m.compare(target, label)...)
+	list = append(list, section("copy", copies...)...)
+	if index >= 0 {
+		return append(list, m.toCommit())
 	}
 	actions := []menuAction{choice(iconBranch, "Workspace Git Changes", a.workspaceChanges)}
-	if g.repo.snapshot.Operation == "" {
-		actions = append(actions, a.workspaceBranchMenu(g.repo))
+	if repo.snapshot.Operation == "" {
+		actions = append(actions, a.workspaceBranchMenu(repo))
 	}
-	if g.repo.snapshot.Operation == "" || g.repo.snapshot.Operation == "Merge" {
-		actions = append(actions, a.mergeRepoAction(g.repo))
+	if repo.snapshot.Operation == "" || repo.snapshot.Operation == "Merge" {
+		actions = append(actions, a.mergeRepoAction(repo))
 	}
 	actions = append(actions, choice(iconBranch, "Refresh Graph", a.refreshRepoGraph))
-	rows = append(rows, section("Repository", actions...)...)
-	a.syncMenu(title, rows...)
+	return append(list, section("Repository", actions...)...)
+}
+
+func (a *app) copyWorkspaceCommit(repo folderRepo, id, op string) {
+	a.workspaceGitRead(repo, remotehost.GitRequest{Operation: op, Name: id}, false, func(_ folderRepo, result remotehost.GitReply) {
+		text, what := string(result.Data), "patch"
+		if op == "CommitMessage" {
+			text, what = strings.TrimSuffix(text, "\n"), "commit message"
+		} else if !strings.Contains(text, "\ndiff --git ") {
+			a.message("This commit changes no files")
+			return
+		}
+		a.copyWithNotice(text, "Copied "+what+" for "+shortRef(id), what)
+	})
 }
 
 func (s *remoteServer) gitData(ctx context.Context, op, name string) ([]byte, error) {

@@ -1197,7 +1197,7 @@ func (a *app) mouse(e event) {
 				if a.gitView != nil {
 					if r := a.changesRepo(); r != nil {
 						if !m.item.dir {
-							a.openFolderChange(*r, m.item, true)
+							a.openFolderChange(*r, m.item, &e)
 						}
 						return
 					}

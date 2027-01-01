@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/remotehost"
@@ -20,6 +21,12 @@ func (repo folderRepo) patch(ctx context.Context, op, name string) (*commitOverv
 			return nil, errors.New("Invalid Git commit")
 		}
 		title += name[:7]
+	case "RangePatch":
+		base, tip, ok := strings.Cut(name, "..")
+		if !ok || !validMergeID(base) || !validMergeID(tip) {
+			return nil, errors.New("Invalid Git comparison")
+		}
+		title += shortRef(base) + " → " + shortRef(tip)
 	case "WorkingPatch":
 		title += filepath.Base(name) + " · Unstaged"
 	case "StagedPatch":

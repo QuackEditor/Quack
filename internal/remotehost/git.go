@@ -196,12 +196,31 @@ func gitContext(ctx context.Context, root string, q GitRequest, tips string, str
 		}
 		_, err = git("", args...)
 		return reply, err
-	case "CommitPatch", "Blob":
+	case "RangePatch":
+		base, tip, ok := strings.Cut(q.Name, "..")
+		if !ok || !objectID(base) || !objectID(tip) {
+			return reply, errors.New("Expected two complete Git object IDs")
+		}
+		args := append([]string{"diff", "--no-abbrev", "--no-ext-diff", "--no-relative", "--find-renames", "--ignore-submodules=dirty"}, patchOptions()...)
+		history = true
+		_, err = git("", append(args, base, tip, "--")...)
+		return reply, err
+	case "CommitMessage", "FormatPatch", "CommitPatch", "Blob":
 		if len(q.Name) != 40 && len(q.Name) != 64 {
 			return reply, errors.New("Expected a complete Git object ID")
 		}
 		if _, e := hex.DecodeString(q.Name); e != nil {
 			return reply, e
+		}
+		if q.Operation == "CommitMessage" {
+			history = true
+			_, err = git("", "log", "-1", "--no-show-signature", "--format=%B", q.Name, "--")
+			return reply, err
+		}
+		if q.Operation == "FormatPatch" {
+			history = true
+			_, err = git("", "format-patch", "-1", "--stdout", "--no-cover-letter", "--signature=Quack", "--src-prefix=a/", "--dst-prefix=b/", "--binary", "--no-color", "--no-ext-diff", q.Name, "--")
+			return reply, err
 		}
 		if q.Operation == "CommitPatch" {
 			// A merge is compared with its actual first parent, not a lane from

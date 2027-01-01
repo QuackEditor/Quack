@@ -69,7 +69,7 @@ func (a *app) mergeRepoAction(r folderRepo) menuAction {
 
 // Read status again when opening a review. All mutations require the exact
 // reviewed revision, including the branch, index and MERGE_HEAD.
-func (a *app) mergeRead(repo folderRepo, q remotehost.GitRequest, refresh bool, show func(folderRepo, remotehost.GitReply)) {
+func (a *app) workspaceGitRead(repo folderRepo, q remotehost.GitRequest, refresh bool, show func(folderRepo, remotehost.GitReply)) {
 	if !a.repoAvailable(repo) || a.repoJob != nil {
 		a.message("Repository is busy or unavailable")
 		return
@@ -100,7 +100,7 @@ func (a *app) mergeRead(repo folderRepo, q remotehost.GitRequest, refresh bool, 
 }
 
 func (a *app) pickMergeSource(repo folderRepo) {
-	a.mergeRead(repo, remotehost.GitRequest{Operation: "MergeRefs"}, true, func(r folderRepo, out remotehost.GitReply) {
+	a.workspaceGitRead(repo, remotehost.GitRequest{Operation: "MergeRefs"}, true, func(r folderRepo, out remotehost.GitReply) {
 		if r.mergeHead != "" {
 			a.presentMerge(r, "", "")
 			return
@@ -152,7 +152,7 @@ func (a *app) planWorkspaceMerge(repo folderRepo, ref, tip, label string, refres
 		return
 	}
 	q := remotehost.GitRequest{Operation: "MergePlan", Tip: tip, Ref: ref}
-	a.mergeRead(repo, q, refresh, func(r folderRepo, result remotehost.GitReply) {
+	a.workspaceGitRead(repo, q, refresh, func(r folderRepo, result remotehost.GitReply) {
 		if refresh && (repo.status.head != r.status.head || repo.status.branch != r.status.branch) {
 			a.message("Branch changed · review again")
 			return
@@ -195,7 +195,7 @@ func (a *app) reviewWorkspaceMerge(repo folderRepo, label string, q remotehost.G
 			// A kept preview can outlive its branch, helper or workspace. Recheck
 			// the original plan before restoring the user's choices.
 			a.showReviewPatch(repo, "MergePatch", q.Tip, func(a *app) {
-				a.mergeRead(repo, q, false, func(r folderRepo, result remotehost.GitReply) {
+				a.workspaceGitRead(repo, q, false, func(r folderRepo, result remotehost.GitReply) {
 					if result.Plan == nil || *result.Plan != plan {
 						a.message("Merge changed · review again")
 						return
@@ -338,7 +338,7 @@ func (a *app) resumeWorkspaceMerge(repo folderRepo, name string) {
 	if !a.leaveMerge() {
 		return
 	}
-	a.mergeRead(repo, remotehost.GitRequest{}, true, func(r folderRepo, _ remotehost.GitReply) {
+	a.workspaceGitRead(repo, remotehost.GitRequest{}, true, func(r folderRepo, _ remotehost.GitReply) {
 		if r.mergeHead == "" {
 			if w := a.syncUI.workspaceMerge; w != nil && w.repo.root == r.root {
 				a.detachMerge(true)
@@ -432,7 +432,7 @@ func (a *app) reviewMergeEnd(w *workspaceMerge, abort bool) {
 	q := remotehost.GitRequest{Tip: r.mergeHead}
 	if abort {
 		q.Operation = "ReviewAbort"
-		a.mergeRead(r, q, false, func(r folderRepo, g remotehost.GitReply) {
+		a.workspaceGitRead(r, q, false, func(r folderRepo, g remotehost.GitReply) {
 			q.Operation, q.ConflictRevision = "AbortMerge", g.AbortRevision
 			a.askMenu(choice(iconWarning, "Abort merge in "+r.label()+"?", nil), cancelChoice(), choice(iconClose, "Discard merge results and abort", func() {
 				a.submitMerge(r, mergeJob{request: q})

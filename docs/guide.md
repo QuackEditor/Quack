@@ -146,7 +146,7 @@ Set `QUACK_TERM_HISTORY` before launching Quack to keep between 1 and 100,000 ph
 
 ### Project tasks
 
-Press **Ctrl+Shift+B** or choose **Run Task**. Pick a task and confirm the command to run it in a dedicated terminal tab at the project root. **Ctrl+F5** runs the last confirmed command again, replacing the previous tab for that task. Use **Stop Task** or close the tab to cancel a running task. Quack does not run tasks on project open. Commands operate on saved files and can execute project code, so only run tasks you trust. Task execution is disabled in restricted and SSH projects.
+Press **Ctrl+Shift+B** or choose **Run Task**. Pick a task and confirm the command to run it in a dedicated terminal tab at the project root. **Ctrl+F5** runs the last confirmed command again, replacing the previous tab for that task. Use **Stop Task** or close the tab to cancel a running task. Quack does not run tasks on project open. Commands operate on saved files and can execute project code, so only run tasks you trust. Task execution is disabled in restricted projects. SSH tasks require remote tools.
 
 Quack lists root Makefile targets, Go build/test/vet for a Go module, Cargo commands, and package.json scripts using npm or Bun. Discovery reads manifests without executing them. To add your own commands, include a **tasks** object in `.quack/settings.json`. Each array contains an executable followed by separate arguments. Paths with spaces need no extra quoting.
 
@@ -161,6 +161,43 @@ Quack lists root Makefile targets, Go build/test/vet for a Go module, Cargo comm
 
 Ctrl-click a location in task output to open the corresponding project file. Quack also collects up to 500 locations per run in Problems, including diagnostics like `src/main.go:12:8: undefined name` and `src/app.ts(4,9): error TS123`. Rerunning the task clears its previous diagnostics.
 
+## Workspaces
+
+Open a folder, press `Ctrl+Shift+P` and choose **Add Folder to Workspace**. Enter an absolute local path or an SSH URL. Quack remembers the collection in **Recent**. Right-click a root in the file tree to rename the workspace or change a folder’s label or position. Close its tabs before removing a folder. Removing it leaves the files on disk.
+
+**Save Workspace As** writes a new `.quack-workspace` file. **Open Workspace** and `quack team.quack-workspace` open one. Local paths are relative to the workspace file when possible.
+
+```json
+{
+  "name": "Team",
+  "folders": [
+    {"name": "Frontend", "path": "./web"},
+    {"name": "API", "path": "ssh://dev@example.com/srv/api"},
+    {"name": "Library", "path": "ssh://build.example.com/opt/lib"}
+  ]
+}
+```
+
+Check the paths, SSH usernames and hostnames before sharing. Window layout, saved drafts and approvals stay in private local state. Right-click a disconnected folder in an imported workspace and choose **Connect via SSH**. Edited layouts are remembered locally. Export a fresh copy to share subsequent changes.
+
+**Quick Open**, project search and **Go to Project Symbol** cover all connected folders. Right-click a folder and choose **Search in Folder** to narrow a text search. Results use stable folder prefixes. The symbols list combines outlines, open drafts and results from the active language server. Opening it does not start every server.
+
+### Editing in two windows
+
+Choose **Open Folder in New Window** for a second view. When two windows share a folder, a local session process synchronizes loaded text documents and their undo steps. Each window keeps its own tabs, selections and scroll positions. Closing the last dirty tab in a window still asks what to do. **Close Without Saving** leaves the draft in the other window.
+
+**Save All** includes edited files in this window and shared drafts in its folders, even if a draft is open only in the other window. Files from unrelated folders stay untouched. If edits overlap, use `Ctrl+Shift+R` to review unresolved changes. If Quack cannot verify a common version, preserve each draft separately before reopening the file.
+
+### Working with multiple repositories
+
+Press `Ctrl+Shift+G` for **Workspace Git Changes**. Review each repository’s branch and changed paths. Choose a file to open it, stage the saved version or unstage it. Choose **Commit**, **Fetch**, **Pull** or **Push** to review repositories together. Commits use staged changes and a shared message that you can override per repository. Pull uses fast-forward updates.
+
+Operations finish independently. **Retry Failed** skips successful and uncertain operations. When an SSH push loses its reply, Quack checks the reviewed destination for the commit. If Quack cannot confirm the outcome, check the repository or destination before starting a new operation.
+
+Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Open a local repository on its own for interactive branch and merge tools.
+
+**Timeline** follows the file’s repository, including renames. With remote tools enabled, it can read the last 500 commits for a file in a top-level SSH repository. Saving local Timeline snapshots of SSH files remains a separate opt-in setting.
+
 ## Remote folders over SSH
 
 Click **Open remote** and enter a URL such as `ssh://dev@example.com/home/dev/app`. You can use an SSH config alias or specify the user and port. The same addresses work from the command line.
@@ -171,13 +208,25 @@ quack ssh:my-server:/home/dev/app
 quack ssh://dev@example.com:2222/home/dev/my%20app
 ```
 
-Quack uses the local OpenSSH client and your SSH configuration. First connect with `ssh` in a terminal to verify the host key and confirm you can log in without a prompt. Load your key into your SSH agent if needed. Passwords in URLs are rejected. The Unix server needs `python3` (3.8 or later) on its command path. Quack sends a small helper over SSH for the session. There is nothing to install on the server.
+Quack uses the local OpenSSH client and your SSH configuration. First connect with `ssh` in a terminal to verify the host key and confirm you can log in without a prompt. Load your key into your SSH agent if needed. Passwords in URLs are rejected. The Unix server needs `python3` (3.8 or later) on its command path. Quack sends a small helper over SSH for the session. Basic Unix editing works without installing the development helper.
 
 The window title identifies the SSH host. Expand folders and click a file to download its contents into a private temporary file. Quack shows the size and asks first if the file is over 100 MiB. These files download in the background, with progress in their tab, so you can keep working in other files. Press `Esc` in the tab or close it to stop the download. Press `Ctrl+R` or open the file again to be asked again. If the server is slow to answer anything else, Quack shows a notice and `Esc` stops waiting. A save that takes over three seconds offers the same. Quack keeps tabs and draft logs locally for each project URL. Reopen the same URL to resume. `Ctrl+S` uploads the current file and `Ctrl+Shift+S` saves all edited files. Uploads use their own connection, so you can open other files and folders meanwhile. Each save checks the remote revision before uploading and again before replacing the file. If it changed, press `Ctrl+R` to reload and recover your edits. Review unresolved edits with `Ctrl+Shift+R`.
 
 When someone else changes a file on the server, the file tree and open tabs without unsaved edits update by themselves. A tab with unsaved edits, or a file over 1 MiB, keeps its text and shows a notice until you press `Ctrl+R`. Quack watches up to 4,096 open files and 4,096 expanded folders per project.
 
-Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders. Rename requires a server with Linux `renameat2` support. Git, language servers, extensions, Duplicate, Trash and Open with System require a local project.
+Quick Open and project search run on the server. They skip hidden entries, symbolic links and `node_modules`. Text search skips binary files and files over 8 MiB, and includes local text drafts. The SSH tree supports creating files and folders. Rename requires a server with Linux `renameat2` support. The development helper adds **Duplicate** and access to the server's system Trash where available. Trash requires `gio` on Linux and BSD or `/usr/bin/trash` on macOS. Quack never falls back to permanently deleting an item. **Open with System** remains local.
+
+### Remote development tools
+
+Choose **Set Up Remote Tools** in the palette or in an SSH root’s context menu. Approve automatic setup for the SSH account and host. Release builds download the matching binary and checksum list on the desktop, check the binary and transfer it over SSH. Quack verifies the installed helper before use. Windows hosts need the native helper and a drive path such as `ssh://dev@host/C:/Projects/api`.
+
+Extensions and their login prompts run on the desktop. Project file reads, searches, approved language servers, extension commands and formatters use the owning folder. Review executable paths before granting access. **Allow for this host** extends the grant to matching tools for that SSH account in the workspace. Remote Git uses the server’s own configuration and credentials.
+
+### Offline drafts
+
+Quack keeps downloaded open files and their draft edits in local project state. Closing a tab removes its cached version at the next successful checkpoint. This storage is separate from the optional SSH Timeline. Keep that in mind when working with sensitive files.
+
+You can continue editing while disconnected. Quick Open, text search and project symbols use retained open files and drafts for offline folders. An offline notice marks partial results. After reconnecting, Quack checks for remote changes. A failed upload is never resent automatically. Press `Ctrl+R` to reload and recover edits, review conflicts, then save explicitly. Other workspace folders can save while a host is offline.
 
 ## Editing
 
@@ -855,7 +904,7 @@ New or modified draft lines show **Uncommitted**. Click a committed annotation t
 
 ## Sync branches and remotes
 
-Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when saved local work needs your attention, and **Git Changes** then shows a button to resume it. On narrow sidebars, open **More** for Pull and Push. A branch that was never pushed shows **Local only**. In a project without any remote, the gear opens a menu instead. Projects opened as SSH folders use a separate file service. For Git sync, open a local clone, which can use an SSH or HTTPS remote.
+Open a local Git project and click the branch name for the **branch panel**. Click the gear at the top left to show or hide the sync controls. The time of the last fetch appears beside the commit count, after a download icon, when there is room. Progress appears there too, and the gear becomes a **Cancel** button while an operation can still stop. The controls also appear when saved local work needs your attention, and **Git Changes** then shows a button to resume it. On narrow sidebars, open **More** for Pull and Push. A branch that was never pushed shows **Local only**. In a project without any remote, the gear opens a menu instead. For SSH folders with remote tools, use **Workspace Git Changes** for Git transfers.
 
 | Control | What it does |
 | --- | --- |

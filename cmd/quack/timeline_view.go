@@ -235,7 +235,7 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 	}
 	glyph, tint, title := iconSave, a.dim, c.subject
 	if !f.local {
-		glyph, tint = iconBranch, a.laneColor(c.lane)
+		glyph, tint = iconTimelineCommit, a.laneColor(c.lane)
 	}
 	if right > 26 {
 		a.icon(glyph, 16, mid, tint)

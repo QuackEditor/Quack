@@ -1217,6 +1217,11 @@ func (a *app) mouse(e event) {
 			a.treeMenu = m
 			return
 		}
+		if e.button == 1 && a.gitView == nil && (y < s.origin() || i >= len(a.entries)) {
+			// Tree focus keeps the active tab from highlighting its file.
+			a.treeSelect, a.focus = -1, "tree"
+			return
+		}
 		if i >= len(a.entries) {
 			return
 		}

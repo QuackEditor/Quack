@@ -14,11 +14,11 @@ import (
 )
 
 type folderRepo struct {
-	server    *remoteServer
-	revision  string
-	key, root string
-	snapshot  syncSnapshot
-	status    gitStatus
+	server             *remoteServer
+	revision           string
+	key, root, display string
+	snapshot           syncSnapshot
+	status             gitStatus
 }
 type repositoryAction struct {
 	repo        folderRepo
@@ -48,9 +48,9 @@ func (a *app) workspaceRepos(show func([]folderRepo)) {
 	} else {
 		for _, f := range a.workspace.folders {
 			if f.ssh == nil && !f.restricted {
-				folders = append(folders, folderRepo{key: f.key, root: f.Path})
+				folders = append(folders, folderRepo{key: f.key, root: f.Path, display: f.shortName()})
 			} else if f.ssh != nil && f.ssh.server != nil {
-				folders = append(folders, folderRepo{key: f.key, root: f.Path, server: f.ssh.server})
+				folders = append(folders, folderRepo{key: f.key, root: f.Path, display: f.shortName() + " · " + strings.TrimPrefix(f.ssh.authority(), "ssh://"), server: f.ssh.server})
 			}
 		}
 	}
@@ -440,7 +440,7 @@ func (f folderRepo) label() string {
 	if f.key == "" && f.server != nil {
 		return f.server.project.title
 	}
-	return f.key
+	return firstText(f.display, f.key)
 }
 func (f folderRepo) checkRemotePush(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)

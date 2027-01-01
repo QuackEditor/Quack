@@ -45,6 +45,7 @@ type tabTitle struct {
 
 	owner        *tab
 	path, label  string
+	folder       string
 	name         string // the full label, before fitting
 	width, inset int
 	x, w         int
@@ -61,9 +62,17 @@ func (a *app) diffTabWidth(space, width int) int {
 func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
 	name := t.title()
-	if a.session != nil && a.workspace != nil && !t.Untitled && t.diff == nil {
+	folder := ""
+	if a.session != nil && a.workspace != nil && !t.Untitled && t.diff == nil && t.page == nil {
 		if f, _ := a.folderFor(path); f != nil {
-			name += " · " + f.shortName()
+			folder = f.shortName()
+			// Cache the combined title as well as its width. Neither the file
+			// basename nor its folder changes during ordinary tab layout.
+			if title.path == path && title.folder == folder {
+				name = title.name
+			} else {
+				name += " · " + folder
+			}
 		}
 	}
 	if title.path != path {
@@ -72,12 +81,16 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 		// Typing renames an unnamed tab. Keep its place in any animation.
 		title.name, title.width, title.w = name, a.width(&a.files, name), 0
 	}
+	title.folder = folder
 	kind := a.git.mark(path).kind
 	end := tabEnd
 	if kind.badge() != "" {
 		end += tabBadge
 	}
 	limit := max(220, int(a.prefs.InterfaceSize*14))
+	if folder != "" {
+		limit = max(300, int(a.prefs.InterfaceSize*19))
+	}
 	if t.diff.whole() {
 		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
 	}

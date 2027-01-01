@@ -313,3 +313,23 @@ func TestWorkspaceRemoteSymbols(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceTabTitle(t *testing.T) {
+	a := workspaceFixture(t)
+	a.scale = 1
+	a.files.glyphs = make(map[rune]glyph)
+	for _, r := range "main.go · FrontendBackend…" {
+		a.files.glyphs[r] = glyph{advance: 9}
+	}
+	f := a.workspace.folders[0]
+	f.Name = "Frontend"
+	tab := &tab{Name: filepath.Join(f.key, "main.go")}
+	var title tabTitle
+	for _, label := range []string{"Frontend", "Frontend", "Backend"} {
+		f.Name = label
+		a.measureTab(&title, tab, 600)
+		if title.label != "main.go · "+label {
+			t.Fatalf("workspace label %q", title.label)
+		}
+	}
+}

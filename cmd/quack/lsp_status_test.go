@@ -38,6 +38,44 @@ func TestStatusUnderlines(t *testing.T) {
 	}
 }
 
+func TestStatusTracksVisibleGitSidebar(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	a.w, a.h = 1000, 400
+	a.git.branch = "main"
+	prepareStatusPainter(a)
+	check := func(view string, branch, changes bool) {
+		t.Helper()
+		a.list = nil
+		a.drawStatus()
+		b, c := statusUnderlined(a, a.status.branch), statusUnderlined(a, a.status.git)
+		if b != branch || c != changes {
+			t.Fatalf("%s: branch=%t changes=%t", view, b, c)
+		}
+	}
+	a.prefs.GraphPanel = true
+	check("branch panel", true, false)
+	a.history = &gitHistory{file: "a.go"}
+	check("timeline", false, false)
+	a.gitView = &gitView{}
+	check("timeline over changes", false, false)
+	a.history = nil
+	check("changes", false, true)
+	a.search.text = "hello"
+	check("search over changes", false, false)
+	a.gitView = nil
+	a.history = &gitHistory{}
+	check("search over history", false, false)
+	a.search.text = ""
+	check("history", true, false)
+	a.history.inspect = &commitInspector{}
+	a.prefs.GraphPanel = false
+	check("inspector alone", false, false)
+	a.prefs.GraphPanel = true
+	check("inspector with graph", true, false)
+	a.Width = 0
+	check("hidden sidebar", false, false)
+}
+
 func TestServerIndicator(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a := keyApp(t, regularMode, "package main")

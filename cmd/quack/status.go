@@ -182,7 +182,9 @@ func (a *app) drawBranch(mid, space int) int {
 		branchW = 36 + a.width(&a.small, name)
 	}
 	a.status.branch = box{x, mid - statusHeight/2, branchW, statusHeight}
-	fg, glyph := a.drawStatusButton(a.status.branch, a.history != nil || a.graphPanelOpen())
+	visible := a.Width > 0 && !a.sidebarCovered()
+	fullGraph := !a.listInPanel() && a.history.file == ""
+	fg, glyph := a.drawStatusButton(a.status.branch, visible && (fullGraph || a.graphPanelOpen()))
 	a.icon(iconBranch, x+14, mid, glyph)
 	a.note(x+28, mid+4, name, fg)
 	x += branchW
@@ -191,7 +193,7 @@ func (a *app) drawBranch(mid, space int) int {
 	a.icon(iconDown, x+branchCaret/2, mid, glyph)
 	x += branchCaret
 	a.status.git = box{x, mid - statusHeight/2, width, statusHeight}
-	fg, glyph = a.drawStatusButton(a.status.git, a.gitView != nil)
+	fg, glyph = a.drawStatusButton(a.status.git, visible && a.history == nil && a.gitView != nil)
 	a.icon(iconGitDiff, x+14, mid, glyph)
 	a.note(x+26, mid+4, count, fg)
 	x += width + 7

@@ -104,9 +104,11 @@ Choose **Extract All** on the [**Windows** ZIP](docs/user/install.md#windows), k
 
 ## ⚡ Fast little feet
 
-Across 14 Linux benchmarks, a development build was **3× as fast as Sublime Text** and **14× as fast as Zed and VSCodium** on average. It went from launch to a saved first edit in **106 ms**. We also gave it **262,144 edits at once** on a RAM disk, and it made them all and saved the file in **104 ms**. [How we tested](docs/performance.md)
+Across 14 Linux benchmarks with local history off, Quack was **3.16× as fast as Sublime Text**, **16.27× as fast as Zed** and **16.06× as fast as VSCodium** on average over completed tests. Quack launched and saved the first edit in **118 ms** and made and saved **262,144 edits in 117 ms** on a RAM disk.
 
-[![Startup, edit and save times for Quack, Sublime Text, Zed and VSCodium on a Linux RAM disk and SSD](docs/quack-benchmark.png)](docs/quack-benchmark.png)
+The chart also compares SSD saves with Timeline off and on in Quack and VSCodium. [How we tested](docs/performance.md)
+
+[![Startup, edits and saves with and without local history for Quack, Sublime Text, Zed and VSCodium on a Linux RAM disk and SSD](docs/quack-benchmark.png)](docs/quack-benchmark.png)
 
 ## 🛠️ Build it, fix it, feed it
 

@@ -71,7 +71,8 @@ func TestRemoteSetup(t *testing.T) {
 		t.Fatal("unchecked binary")
 	}
 }
-func TestRemoteNativeFiles(t *testing.T) {
+func nativeFileFixture(t *testing.T) (string, *remoteServer) {
+	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux SSH shim")
 	}
@@ -83,7 +84,7 @@ func TestRemoteNativeFiles(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	r, e := parseSSH(raw)
 	must(t, e)
-	defer r.close()
+	t.Cleanup(r.close)
 	p, e := r.platform(t.Context())
 	must(t, e)
 	data, e := os.ReadFile(path)
@@ -91,10 +92,47 @@ func TestRemoteNativeFiles(t *testing.T) {
 	s, e := r.installRemote(t.Context(), p, data)
 	must(t, e)
 	r.nativeFiles.Store(s)
+	return dir, s
+}
+
+func TestRemoteNativeFileScope(t *testing.T) {
+	dir, s := nativeFileFixture(t)
+	checkSSHFileScope(t, dir, s.project)
+
+	// Task discovery and duplication use separate requests from file I/O.
+	outside := filepath.Join(filepath.Dir(dir), "sibling")
+	must(t, os.Symlink(filepath.Join(outside, "note"), filepath.Join(dir, "package.json")))
+	must(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module sample"), 0600))
+	reply, err := s.request(t.Context(), remotehost.Request{Op: "metadata"})
+	must(t, err)
+	if len(reply.Metadata) != 1 || string(reply.Metadata["go.mod"]) != "module sample" {
+		t.Fatal("expected only the in-project task manifest")
+	}
+	for _, q := range []remotehost.Request{
+		{Op: "duplicate", Target: "src/alias", To: "src/copy"},
+		{Op: "duplicate", Target: "src/link/note", To: "src/link/copy"},
+		{Op: "duplicate", Target: "src/note", To: "src-copy/copy"},
+		{Op: "trash-review", Target: "src/alias"},
+		{Op: "trash-review", Target: "src/link/note"},
+	} {
+		if _, err := s.request(t.Context(), q); err == nil {
+			t.Fatalf("allowed %s from %s to %s", q.Op, q.Target, q.To)
+		}
+	}
+	for _, folder := range []string{outside, filepath.Join(dir, "src"), filepath.Join(dir, "src-copy")} {
+		if _, err := os.Lstat(filepath.Join(folder, "copy")); !os.IsNotExist(err) {
+			t.Fatalf("unexpected copy in %s: %v", folder, err)
+		}
+	}
+}
+
+func TestRemoteNativeFiles(t *testing.T) {
+	dir, s := nativeFileFixture(t)
+	r := s.project
 	name := "新 folder/α.go"
 	text := "package sample\n"
 	src := (*tree)(nil).replace(0, 0, text)
-	_, e = r.call(sshRequest{Op: "newContent", Name: name, Size: src.len(), Parents: true}, nil, src)
+	_, e := r.call(sshRequest{Op: "newContent", Name: name, Size: src.len(), Parents: true}, nil, src)
 	must(t, e)
 	rows, e := r.list(map[string]bool{"新 folder": true})
 	must(t, e)

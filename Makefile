@@ -11,6 +11,10 @@ quack: FORCE
 endif
 
 ifeq ($(shell uname -s),Linux)
+# Exercise the remote server over the local SSH shim in the regular test run.
+test: quack-lsp
+test: export QUACK_TEST_SERVER ?= $(CURDIR)/quack-lsp
+
 # Prefer the distribution SDL3. Ubuntu 24.04 and release builders can
 # use a pinned shared library local to this checkout.
 .PHONY: sdl3

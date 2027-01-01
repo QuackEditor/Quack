@@ -26,8 +26,17 @@ func TestWorkspaceLanguageBoundary(t *testing.T) {
 	if s.query.Name != rel {
 		t.Fatal(s.query.Name)
 	}
-	if stripLanguagePrefix(&lspbridge.Request{Name: r, Open: []string{l}}, prefix) == nil {
-		t.Fatal("draft crossed roots")
+	remote := filepath.Join(a.workspace.folders[2].key, rel)
+	for _, name := range []string{l, remote, prefix + ".." + string(filepath.Separator) + l, prefix + rel + string(filepath.Separator)} {
+		for _, q := range []lspbridge.Request{
+			{Name: name},
+			{Name: r, Open: []string{r, name}},
+			{Name: r, Drafts: map[string]string{r: "own draft", name: "private draft"}},
+		} {
+			if stripLanguagePrefix(&q, prefix) == nil {
+				t.Fatalf("language request accepted %q under %q", name, prefix)
+			}
+		}
 	}
 	reply := lspbridge.Reply{Definitions: []lspbridge.Location{{Name: rel}}, Edits: map[string][]lspbridge.TextEdit{rel: nil}}
 	prefixLanguageReply(&reply, prefix)

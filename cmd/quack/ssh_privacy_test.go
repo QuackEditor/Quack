@@ -91,6 +91,16 @@ func checkSSHOptions(t *testing.T, args []string) {
 
 func TestSSHProjectFileScope(t *testing.T) {
 	root, raw := sshFixture(t)
+	r := sshOpen(t, raw).remote
+	checkSSHFileScope(t, root, r)
+	// The Python helper also refuses to rename the link itself.
+	if _, err := r.call(sshRequest{Op: "rename", Name: "src/alias", To: "renamed"}, nil, nil); err == nil {
+		t.Fatal("renamed a symlink")
+	}
+}
+
+func checkSSHFileScope(t *testing.T, root string, r *sshProject) {
+	t.Helper()
 	for _, folder := range []string{"src", "src-copy", "src/.git", "../sibling"} {
 		dir := filepath.Join(root, folder)
 		must(t, os.Mkdir(dir, 0700))
@@ -99,7 +109,6 @@ func TestSSHProjectFileScope(t *testing.T) {
 	outside := filepath.Join(filepath.Dir(root), "sibling")
 	must(t, os.Symlink(outside, filepath.Join(root, "src", "link")))
 	must(t, os.Symlink(filepath.Join(outside, "note"), filepath.Join(root, "src", "alias")))
-	r := sshOpen(t, raw).remote
 	entries, err := r.list(map[string]bool{"src": true, "src/.git": true, "src/link": true})
 	must(t, err)
 	var names []string
@@ -135,13 +144,19 @@ func TestSSHProjectFileScope(t *testing.T) {
 		if _, err := r.call(sshRequest{Op: "read", Name: name, Limit: 128}, &dst, nil); err == nil || dst.Len() != 0 {
 			t.Fatalf("read returned data or succeeded for %s", name)
 		}
+	}
+	for _, name := range []string{"src/link/note", "src/.git/note", "../sibling/note"} {
 		if _, err := r.call(sshRequest{Op: "rename", Name: name, To: "renamed"}, nil, nil); err == nil {
 			t.Fatalf("renamed %s", name)
 		}
 	}
 	for _, dir := range []string{"src/link", "src/.git", "../sibling"} {
 		for _, op := range []string{"newFile", "newFolder", "newContent"} {
-			q := sshRequest{Op: op, Name: dir + "/nested/" + op, Parents: true, Size: 1}
+			name := dir + "/" + op
+			if op == "newContent" {
+				name = dir + "/nested/" + op
+			}
+			q := sshRequest{Op: op, Name: name, Parents: true, Size: 1}
 			if _, err := r.call(q, nil, tiny("x")); err == nil {
 				t.Fatalf("%s allowed in %s", op, dir)
 			}
@@ -160,6 +175,23 @@ func TestSSHProjectFileScope(t *testing.T) {
 	if contents(d.root) != "marker src" {
 		t.Fatal("connection did not recover after rejected requests")
 	}
+
+	// A tab can outlive the directory it was opened from. Check the
+	// independent upload connection as well as the listing/reading one.
+	d.typeText("private draft ", false)
+	must(t, os.Rename(filepath.Join(root, "src"), filepath.Join(root, "original")))
+	must(t, os.Symlink(outside, filepath.Join(root, "src")))
+	if d.save() == nil || !d.dirty() {
+		t.Fatal("accepted save through a replaced parent or lost the draft")
+	}
+	data, err := os.ReadFile(filepath.Join(outside, "note"))
+	must(t, err)
+	if string(data) != "marker ../sibling" {
+		t.Fatal("save changed a file outside the project")
+	}
+	must(t, os.Remove(filepath.Join(root, "src")))
+	must(t, os.Rename(filepath.Join(root, "original"), filepath.Join(root, "src")))
+	must(t, d.save())
 }
 
 func TestSSHSessionIsolation(t *testing.T) {

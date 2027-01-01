@@ -11,6 +11,7 @@ import (
 // The historical document never enters the session. The real tab retains
 // its draft, undo stack, and ordinary editor position while browsing.
 type revisionPreview struct {
+	server                *remoteServer
 	historical            bool
 	scrollMarks           mapMarks
 	wrap                  *wrapLayout
@@ -148,7 +149,7 @@ func (a *app) openRevision(c historyCommit, restore, historical bool) {
 	a.endComparison()
 	a.changes.stop()
 	a.changes = diffTracker{}
-	p := &revisionPreview{historical: historical, commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
+	p := &revisionPreview{server: a.history.server, historical: historical, commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
 		split: !a.prefs.GitGutter, leftPath: c.file.path, rightPath: name, leftTitle: c.id[:7] + " · Read-only", rightTitle: "Current draft"}
 	if d.src.ready == nil {
 		p.caret = d.root.prefix(d.main().Head).lines
@@ -235,7 +236,14 @@ func (p *revisionPreview) start(root string) {
 					return revisionDocument(nil)
 				}
 				if !file.local || file.beforeCommit != "" && blob == file.before {
-					return readRevision(ctx, root, blob)
+					if p.server == nil {
+						return readRevision(ctx, root, blob)
+					}
+					data, err := p.server.revisionData(ctx, root, blob)
+					if err != nil {
+						return nil, err
+					}
+					return revisionDocument(data)
 				}
 				data, err := readSnapshot(blob)
 				if err != nil {

@@ -93,6 +93,10 @@ func (a *app) chooseHistory(i, ref int, hash bool) {
 	}
 	c := h.rows[i]
 	h.selected, a.focus = i, "tree"
+	if h.workspaceGraph != nil {
+		a.workspaceCommit(*h.workspaceGraph, c)
+		return
+	}
 	if h.file != "" {
 		if c.file.current {
 			a.closeRevision()

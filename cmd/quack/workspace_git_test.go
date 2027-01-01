@@ -40,3 +40,36 @@ func TestWorkspaceBulkGit(t *testing.T) {
 		must(t, job.run(t.Context()))
 	}
 }
+
+func TestWorkspaceTimelineAndGraph(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	dir, git := syncFixture(t)
+	other, _ := syncFixture(t)
+	must(t, os.Mkdir(filepath.Join(dir, "pkg"), 0755))
+	git("mv", "a", "pkg/a")
+	git("commit", "-qm", "move file")
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: filepath.Join(dir, "pkg")}, {Path: other}}}))
+	name := filepath.Join(a.workspace.folders[0].key, "a")
+	a.loadHistory(name)
+	waitHistory(t, a)
+	if len(a.history.rows) != 2 || a.history.rows[0].subject != "move file" {
+		t.Fatalf("missing folder history: %+v", a.history.rows)
+	}
+	repo := folderRepo{key: a.workspace.folders[0].key, root: dir, status: readGitStatus(t.Context(), dir, gitStatus{})}
+	a.showRepoGraph(workspaceGraph{repo: repo})
+	waitHistory(t, a)
+	if a.history.total != 2 || a.history.rows[0].subject != "move file" {
+		t.Fatal("missing graph rows", a.history.total)
+	}
+	a.history.query.set("author:Quack move")
+	a.updateHistoryQuery()
+	if a.history.total != 1 || a.history.rows[0].subject != "move file" {
+		t.Fatal("graph search", a.history.rows)
+	}
+	a.history.query.set("")
+	a.updateHistoryQuery()
+	if a.history.total != 2 {
+		t.Fatal("clearing search lost graph")
+	}
+}

@@ -378,6 +378,12 @@ func (a *app) drawCommits(s scrollList) {
 		right = gear.x - 4
 	}
 	title := "HEAD → " + h.branch
+	if h.workspaceGraph != nil {
+		b := a.repoSelector()
+		a.gitHeaderIcon(b, iconBranch, false)
+		right = b.x - 4
+		title = h.branch
+	}
 	if strings.HasPrefix(h.branch, "HEAD ") {
 		title = h.branch
 	}

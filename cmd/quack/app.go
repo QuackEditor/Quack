@@ -682,7 +682,7 @@ func (a *app) checkDisk() {
 	a.indexGoTypes(true)
 	a.recheckProblems()
 	a.git.requested = true
-	if a.history != nil {
+	if a.history != nil && a.history.workspaceGraph == nil {
 		a.history.refresh = true
 	}
 	if a.graph != nil {

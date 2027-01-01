@@ -124,6 +124,8 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	workspaceGraph *workspaceGraph
+	server         *remoteServer
 	timelineLayout
 	originalBase      *fileVersion
 	originalStats     chan originalComparison
@@ -467,6 +469,11 @@ func (a *app) startHistory(file string) *gitHistory {
 		path = staged.from
 	}
 	root, rel, remote, _ := a.fileTarget(file)
+	restricted := a.restricted()
+	folderWalk := a.workspace != nil || remote != nil || restricted
+	if remote != nil && !restricted {
+		h.server = remote.server
+	}
 	if a.workspace != nil {
 		path = rel
 	}
@@ -486,6 +493,13 @@ func (a *app) startHistory(file string) *gitHistory {
 				case <-ctx.Done():
 					return
 				}
+			}
+			if folderWalk {
+				if restricted {
+					root = ""
+				}
+				h.walkFolder(ctx, root, path, h.server)
+				return
 			}
 			h.walk(ctx, root, path, nil, nil)
 			return
@@ -615,6 +629,13 @@ func (h *gitHistory) selectLoaded(first int, done bool) {
 
 func (a *app) pollHistory() {
 	a.pollTimeline()
+	if h := a.history; h != nil && h.workspaceGraph != nil && h.workspaceGraph.follow {
+		if next := h.workspaceGraph.active(a); next.repo.root != h.workspaceGraph.repo.root {
+			focus := a.focus
+			a.showRepoGraph(next)
+			a.focus = focus
+		}
+	}
 	a.pollGraph()
 	for _, h := range [...]*gitHistory{a.history, a.graph} {
 		if h != nil {
@@ -713,6 +734,9 @@ func (a *app) readHistory(h *gitHistory) bool {
 				a.notify(iconWarning, b.err.Error())
 			} else {
 				h.total = len(h.rows)
+				if h == a.history && h.workspaceGraph != nil && h.query.text != "" {
+					a.updateHistoryQuery()
+				}
 			}
 		}
 		return true

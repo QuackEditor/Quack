@@ -466,7 +466,7 @@ func (a *app) pollGit(now time.Time) {
 					a.refreshReview()
 				}
 				a.checkAmend()
-				if h := a.history; h != nil {
+				if h := a.history; h != nil && h.workspaceGraph == nil {
 					moved := h.moved(status)
 					if !h.refresh && !moved {
 						// Already up to date.

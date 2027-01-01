@@ -3,8 +3,10 @@ package remotehost
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,7 +21,14 @@ import (
 type GitRequest struct {
 	Operation, Expected, Name, Message string
 }
+
+// GraphArgs keeps the local and SSH graph wire format identical.
+func GraphArgs() []string {
+	return []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "--max-count=500", "--date-order", "--all", "-z", "--format=%H%x00%ct%x00%aN%x00%aE%x00%s%x00%P"}
+}
+
 type GitReply struct {
+	Data                     []byte `json:",omitempty"`
 	Status                   []byte
 	Revision, Remote, Branch string
 	Uncertain                bool
@@ -29,12 +38,36 @@ func Git(root string, q GitRequest) (GitReply, error) {
 	var reply GitReply
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
+	// Read-only history requests have a separate, bounded reply. Never run
+	// them through the mutation lock or let an oversized blob fill memory.
+	var history bool
 	run := func(input string, args ...string) (string, error) {
 		c := exec.CommandContext(ctx, "git", args...)
 		c.Dir = root
 		c.WaitDelay = time.Second
 		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 		c.Stdin = strings.NewReader(input)
+		if history {
+			pipe, err := c.StdoutPipe()
+			if err != nil {
+				return "", err
+			}
+			if err = c.Start(); err != nil {
+				return "", err
+			}
+			const limit = 32 << 20
+			b, e := io.ReadAll(io.LimitReader(pipe, limit+1))
+			pipe.Close()
+			err = c.Wait()
+			if e != nil {
+				return "", e
+			}
+			if len(b) > limit {
+				return "", errors.New("Git preview too large")
+			}
+			reply.Data = b
+			return "", err
+		}
 		out, err := c.Output()
 		return string(out), err
 	}
@@ -53,6 +86,33 @@ func Git(root string, q GitRequest) (GitReply, error) {
 	prefix, err := git("", "rev-parse", "--show-prefix")
 	if err != nil || strings.TrimSpace(prefix) != "" {
 		return reply, errors.New("Open the top-level Git folder")
+	}
+	switch q.Operation {
+	case "Graph":
+		history = true
+		_, err = git("", GraphArgs()...)
+		return reply, err
+	case "Timeline":
+		name, e := nativeName(q.Name)
+		if e != nil {
+			return reply, e
+		}
+		if _, e = git("", "rev-parse", "--verify", "HEAD"); e != nil {
+			return reply, nil
+		}
+		history = true
+		_, err = git("", "log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--max-count=500", "--follow", "--raw", "--numstat", "--no-abbrev", "--no-relative", "--format=%H%x00%ct%x00%aN%x00%aE%x00%s", "HEAD", "--", ":(top,literal)"+filepath.ToSlash(name))
+		return reply, err
+	case "Blob":
+		if len(q.Name) != 40 && len(q.Name) != 64 {
+			return reply, errors.New("Expected a complete Git object ID")
+		}
+		if _, e := hex.DecodeString(q.Name); e != nil {
+			return reply, e
+		}
+		history = true
+		_, err = git("", "cat-file", "blob", q.Name)
+		return reply, err
 	}
 	dir, err := git("", "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -86,7 +146,21 @@ func Git(root string, q GitRequest) (GitReply, error) {
 			break
 		}
 	}
-	reply.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(status+"\x00"+config+"\x00"+upstream)))
+	// Even with --no-ahead-behind, a successful push changes branch.ab
+	// from "+? -?" to "+0 -0". It is a display hint, not part of the
+	// reviewed HEAD, index, working tree or destination. Only normalize
+	// headers, so a similarly named file never disappears from the review.
+	var reviewed strings.Builder
+	for strings.HasPrefix(status, "# ") {
+		field, rest, _ := strings.Cut(status, "\x00")
+		status = rest
+		if !strings.HasPrefix(field, "# branch.ab ") {
+			reviewed.WriteString(field)
+			reviewed.WriteByte(0)
+		}
+	}
+	reviewed.WriteString(status)
+	reply.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(reviewed.String()+"\x00"+config+"\x00"+upstream)))
 	if q.Operation == "" {
 		return reply, nil
 	}
@@ -110,13 +184,13 @@ func Git(root string, q GitRequest) (GitReply, error) {
 			return reply, errors.New("Enter a commit message")
 		}
 		_, err = git(q.Message, "commit", "-F", "-")
-	case "Push", "Pull", "Fetch":
+	case "Push", "CheckPush", "Pull", "Fetch":
 		r := reply.Remote
 		if r == "" || strings.HasPrefix(r, "-") || r == "." {
 			return reply, errors.New("Configure an upstream remote first")
 		}
 		args := []string{"remote", "get-url", "--all", "--", r}
-		if q.Operation == "Push" {
+		if q.Operation == "Push" || q.Operation == "CheckPush" {
 			args = []string{"remote", "get-url", "--push", "--all", "--", r}
 		}
 		address, e := git("", args...)
@@ -131,13 +205,22 @@ func Git(root string, q GitRequest) (GitReply, error) {
 		if _, e = git("", "check-ref-format", ref); e != nil {
 			return reply, errors.New("Invalid upstream branch")
 		}
-		if q.Operation == "Push" {
+		if q.Operation == "Push" || q.Operation == "CheckPush" {
 			head, e := git("", "rev-parse", "--verify", "HEAD")
 			if e != nil {
 				return reply, e
 			}
 			head = strings.TrimSpace(head)
-			_, err = git("", "push", "--no-follow-tags", "--recurse-submodules=no", "--", r, head+":"+ref)
+			// A lost SSH reply may hide a successful push. Check the same
+			// reviewed destination under the operation lock without writing.
+			if q.Operation == "CheckPush" {
+				if q.Name != head {
+					return reply, errors.New("Local branch changed during verification")
+				}
+				err = errors.New("The destination does not have this commit")
+			} else {
+				_, err = git("", "push", "--no-follow-tags", "--recurse-submodules=no", "--", r, head+":"+ref)
+			}
 			if err != nil {
 				actual, e := git("", "ls-remote", "--refs", "--", dest, ref)
 				if e != nil {

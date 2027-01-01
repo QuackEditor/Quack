@@ -60,6 +60,7 @@ const (
 	exportWorkspaceFile
 	sharedWindow
 	setupRemoteTools
+	workspaceGitGraph
 	openFolder
 	copyPath
 	closeSaved
@@ -254,6 +255,7 @@ var commands = []command{
 	{"Save Workspace As...", "", 0, exportWorkspaceFile},
 	{"Open Folder in New Window", "", 0, sharedWindow},
 	{"Set Up Remote Tools...", "", 0, setupRemoteTools},
+	{"Workspace Git Graph", "", 0, workspaceGitGraph},
 	{"New Window", "", 0, openNewWindow},
 	{"Reopen Window", "", 0, reopenWindow},
 	{"Restart Quack", "", 0, restartQuack},
@@ -416,6 +418,9 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id == workspaceGitGraph {
+		return a.session != nil && !a.restricted() && (a.workspace != nil || a.remote != nil && a.remote.server != nil)
+	}
 	if c.id == setupRemoteTools {
 		return a.session != nil && a.remoteFor(a.activeName()) != nil && !a.restricted()
 	}
@@ -852,6 +857,8 @@ func (a *app) runCommand(c command) {
 		a.toggleGitView()
 	case nextChangedFile, prevChangedFile:
 		a.stepChangedFile(c.id == prevChangedFile)
+	case workspaceGitGraph:
+		a.openWorkspaceGraph()
 	case setupRemoteTools:
 		a.initRemote(a.remoteFor(a.activeName()), true)
 	case sharedWindow:

@@ -23,12 +23,15 @@ type folderRepo struct {
 type repositoryAction struct {
 	repo        folderRepo
 	op, message string
+	override    bool
 	stage       *entry
 	err         error
 	uncertain   bool
 }
 
-func (a *app) workspaceChanges() {
+func (a *app) workspaceChanges() { a.workspaceRepos(a.showWorkspaceChanges) }
+
+func (a *app) workspaceRepos(show func([]folderRepo)) {
 	if a.repoJob != nil {
 		a.message("Wait for the current Git operation")
 		return
@@ -92,7 +95,7 @@ func (a *app) workspaceChanges() {
 			seen[id] = true
 			repos = append(repos, f)
 		}
-		return func() { a.showWorkspaceChanges(repos) }
+		return func() { show(repos) }
 	})
 }
 func (a *app) showWorkspaceChanges(repos []folderRepo) {
@@ -132,7 +135,7 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 	}
 	for _, repo := range repos {
 		label := repo.label() + " · " + repo.status.branch
-		var rows []menuAction
+		rows := []menuAction{choice(iconBranch, "View Git Graph", func() { a.showRepoGraph(workspaceGraph{repo: repo, repos: repos}) })}
 		for _, name := range sortedPaths(repo.status.paths) {
 			m := repo.status.paths[name]
 			if m.kind <= gitIgnored {
@@ -140,7 +143,7 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 			}
 			rows = append(rows, choice(iconFile, name, func() { a.workspaceGitFile(repo, name, m) }).noted(m.label()))
 		}
-		if len(rows) == 0 {
+		if len(rows) == 1 {
 			rows = append(rows, choice(iconCheck, "Clean", nil))
 		}
 		items = append(items, section(label, rows...)...)
@@ -170,6 +173,27 @@ func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) 
 	op := actions[0].op
 	var rows []menuAction
 	var selected []repositoryAction
+	if op == "Commit" {
+		shared := ""
+		for _, v := range actions {
+			if !v.override {
+				shared = v.message
+				break
+			}
+		}
+		rows = append(rows, choice(iconRename, "Edit shared message", func() {
+			a.askText("Shared commit message", shared, func(msg string) {
+				if strings.TrimSpace(msg) != "" {
+					for i := range actions {
+						if !actions[i].override {
+							actions[i].message = msg
+						}
+					}
+				}
+				a.reviewRepositories(actions, skip)
+			})
+		}))
+	}
 	for i, v := range actions {
 		if !skip[i] {
 			selected = append(selected, v)
@@ -187,10 +211,11 @@ func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) 
 		}
 		rows = append(rows, checkChoice(!skip[i], label, func() { skip[i] = !skip[i]; a.reviewRepositories(actions, skip) }).noted(note))
 		if op == "Commit" && !skip[i] {
-			rows = append(rows, choice(iconRename, "Edit message · "+v.repo.key, func() {
-				a.askText("Commit in "+v.repo.key, v.message, func(msg string) {
+			rows = append(rows, choice(iconRename, "Edit message · "+v.repo.label(), func() {
+				a.askText("Commit in "+v.repo.label(), v.message, func(msg string) {
 					if strings.TrimSpace(msg) != "" {
 						actions[i].message = msg
+						actions[i].override = true
 					}
 					a.reviewRepositories(actions, skip)
 				})
@@ -215,6 +240,13 @@ func (v *repositoryAction) run(ctx context.Context) error {
 		}
 		result, err := repo.server.request(ctx, remotehost.Request{Op: "git", Git: q})
 		v.uncertain = result.Git.Uncertain || err != nil && result.Error == ""
+		if v.uncertain && v.op == "Push" && ctx.Err() == nil {
+			if e := repo.checkRemotePush(ctx); e == nil {
+				v.uncertain = false
+				return nil
+			}
+			return fmt.Errorf("Push unconfirmed · check the destination before retrying: %w", err)
+		}
 		return err
 	}
 	s := repo.snapshot
@@ -409,6 +441,12 @@ func (f folderRepo) label() string {
 		return f.server.project.title
 	}
 	return f.key
+}
+func (f folderRepo) checkRemotePush(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	_, err := f.server.request(ctx, remotehost.Request{Op: "git", Git: remotehost.GitRequest{Operation: "CheckPush", Expected: f.revision, Name: f.status.head}})
+	return err
 }
 func (f *folderRepo) readRemote(ctx context.Context) error {
 	reply, err := f.server.request(ctx, remotehost.Request{Op: "git"})

@@ -162,11 +162,35 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 		t.Fatal("replayed a stale commit")
 	}
 	must(t, repo.readRemote(t.Context()))
+	graph, e := readRepoGraph(t.Context(), repo)
+	must(t, e)
+	if len(graph.rows) != 2 || graph.rows[0].subject != "remote commit" {
+		t.Fatal("remote graph", graph.rows)
+	}
+	log, e := server.gitData(t.Context(), "Timeline", "go.mod")
+	must(t, e)
+	history, e := parseRepoHistory(log, true)
+	must(t, e)
+	if len(history.rows) != 1 || history.rows[0].subject != "remote commit" {
+		t.Fatal("remote Timeline", history.rows)
+	}
+	blob, e := server.revisionData(t.Context(), dir, history.rows[0].file.blob)
+	must(t, e)
+	if string(blob) != "module example\n" {
+		t.Fatal("wrong remote revision", string(blob))
+	}
+	if _, e := server.gitData(t.Context(), "Blob", "--filters"); e == nil {
+		t.Fatal("accepted invalid object")
+	}
 	if repo.snapshot.Push.Remote != "origin" {
 		t.Fatal(repo.snapshot)
 	}
 	op = repositoryAction{op: "Push", repo: repo}
+	if e := repo.checkRemotePush(t.Context()); e == nil {
+		t.Fatal("unpublished commit reported as pushed")
+	}
 	must(t, op.run(t.Context()))
+	must(t, repo.checkRemotePush(t.Context()))
 	msg, e := gitRun(t.Context(), dir, "", "log", "-1", "--format=%s", "@{upstream}")
 	must(t, e)
 	if msg != "remote commit" {

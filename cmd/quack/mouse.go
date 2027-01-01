@@ -747,6 +747,10 @@ func (a *app) mouse(e event) {
 		a.exitHistoryList()
 		return
 	}
+	if e.kind == evDown && a.repoSelector().has(x, y) {
+		a.workspaceCommit(*a.history.workspaceGraph, historyCommit{})
+		return
+	}
 	if e.kind == evDown && a.timelineFilterButton().has(x, y) {
 		a.timelineMenu(e)
 		return
@@ -871,7 +875,7 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
 			icon = cursorNS
-		case a.timelineCloseButton().has(x, y), a.timelineFilterButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
+		case a.repoSelector().has(x, y), a.timelineCloseButton().has(x, y), a.timelineFilterButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
 			icon = cursorHand
 		case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
 			s := a.problemsList()

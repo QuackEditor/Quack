@@ -355,7 +355,7 @@ func (a *app) linkOriginal(h *gitHistory) {
 		defer func() { result <- counts; postWake() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		old, err := previewBlob(ctx, root, blob)
+		old, err := h.server.revisionData(ctx, root, blob)
 		if err != nil {
 			return
 		}

@@ -28,6 +28,7 @@ type app struct {
 	repoJob        chan []repositoryAction
 	repoCancel     context.CancelFunc
 	shared         *sharedSession
+	workspaceWait  func(<-chan struct{}, func())
 	nextWorkspace  string
 	passive        *editorGroup
 	scopeHits      []scopeHit

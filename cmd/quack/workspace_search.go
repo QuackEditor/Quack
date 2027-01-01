@@ -20,10 +20,16 @@ type folderQuery struct {
 }
 
 func (a *app) workspaceQueries(drafts map[string]*tree, recent []string) []folderQuery {
+	return a.folderQueries(drafts, recent, a.options, a.quick, false)
+}
+func (a *app) folderQueries(drafts map[string]*tree, recent []string, options matchOptions, quick, extension bool) []folderQuery {
 	var jobs []folderQuery
 	for _, f := range a.workspace.folders {
-		opts := a.options
-		if !a.quick && opts.Folder != "" {
+		if extension && (f.restricted || f.ssh != nil && f.ssh.server == nil) {
+			continue
+		}
+		opts := options
+		if !quick && opts.Folder != "" {
 			owner, rel := a.folderFor(opts.Folder)
 			if owner != f {
 				continue

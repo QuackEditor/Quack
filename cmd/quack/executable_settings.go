@@ -77,6 +77,10 @@ func (a *app) toolMenu() {
 				a.stopExtensionWorkers(x)
 			}
 			delete(a.ToolGrants, key)
+			if remote, err := parseSSH(g.Project); err == nil {
+				req := toolRequest{ext: a.extensions.byID(g.Extension), scope: g.Scope, name: g.Name}
+				delete(a.HostTools, sessionID(remote.authority())+req.key())
+			}
 			a.checkpointSoon()
 			if g.Extension != "" {
 				a.stopExtensions()

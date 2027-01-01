@@ -255,6 +255,7 @@ func (r *sshProject) close() {
 }
 
 type sshRequest struct {
+	Settings bool          `json:",omitempty"`
 	Options  *matchOptions `json:",omitempty"`
 	Op       string
 	Root     string
@@ -271,14 +272,15 @@ type sshRequest struct {
 	Window   int      `json:",omitempty"`
 }
 type sshReply struct {
-	Files   map[string]sshReply
-	Error   string
-	Missing bool
-	Rev     string
-	OldRev  string
-	Size    int64
-	Mtime   int64
-	Rows    []struct {
+	Settings map[string][]byte
+	Files    map[string]sshReply
+	Error    string
+	Missing  bool
+	Rev      string
+	OldRev   string
+	Size     int64
+	Mtime    int64
+	Rows     []struct {
 		Name  string
 		Dir   bool
 		Depth int
@@ -556,7 +558,7 @@ func storeSSHDownload(write func(*os.File) (sshReply, error)) (*sshDownload, err
 // Small files load on the UI thread. Anything larger goes through fetch.
 func (r *sshProject) load(name string, binary bool) (*document, error) {
 	f, err := storeSSHDownload(func(dst *os.File) (sshReply, error) {
-		return r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: askDownloadSize}, dst, nil)
+		return r.call(sshRequest{Op: "read", Settings: true, Name: filepath.ToSlash(name), Limit: askDownloadSize}, dst, nil)
 	})
 	if err != nil {
 		return nil, err
@@ -571,6 +573,7 @@ func (r *sshProject) loadDownload(f *sshDownload, name string, binary bool) (*do
 		return nil, err
 	}
 	d.disk = r.file(name, f.reply)
+	d.remoteSettings = f.reply.Settings
 	return d, nil
 }
 
@@ -591,7 +594,7 @@ func (r *sshProject) receive(ctx context.Context, name string, limit int64, dst 
 		return none, err
 	}
 	defer func() { cancel(); c.close() }()
-	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Settings: limit > 1<<20, Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
 		return none, c.lost(err)
 	}
 	c.in.Close()

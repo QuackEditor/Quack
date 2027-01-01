@@ -380,5 +380,5 @@ func (a *app) linkOriginal(h *gitHistory) {
 			counts.plus += change.added
 			counts.minus += change.removed
 		}
-	}(a.root, f.before, f.blob)
+	}(a.revisionRoot(), f.before, f.blob)
 }

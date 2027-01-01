@@ -264,7 +264,7 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 			return fetch(ctx, m, q)
 		case method == "http.send" || strings.HasPrefix(method, "accounts."):
 			return accounts.serve(ctx, method, data)
-		case method == "project.readFile":
+		case method == "project.readFile" && !q.ProxyFiles:
 			return readProjectFile(q.Root, data)
 		case method == "ui.showDiff":
 			if len(data) > extbridge.MaxText {

@@ -108,6 +108,7 @@ type InlineHint struct {
 }
 
 type Run struct {
+	ProxyFiles     bool            `json:"proxyFiles,omitempty"`
 	PrivateStorage bool            `json:"privateStorage,omitempty"`
 	Visible        bool            `json:"visible,omitempty"`
 	Source         string          `json:"source,omitempty"` // installed origin, set by the editor

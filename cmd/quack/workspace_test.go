@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func workspaceFixture(t *testing.T) *app {
@@ -163,6 +164,7 @@ func TestWorkspaceSearch(t *testing.T) {
 func TestWorkspaceOffline(t *testing.T) {
 	root, url := sshFixture(t)
 	path := filepath.Join(root, "work.txt")
+	must(t, os.WriteFile(filepath.Join(root, ".editorconfig"), []byte("root = true\n[*.txt]\nindent_size = 6\n"), 0600))
 	must(t, os.WriteFile(path, []byte("original\n"), 0600))
 	local := t.TempDir()
 	manifest := filepath.Join(local, "project"+workspaceExt)
@@ -178,6 +180,9 @@ func TestWorkspaceOffline(t *testing.T) {
 	name := filepath.Join(f.key, "work.txt")
 	buf := &tab{Name: name}
 	must(t, s.loadTab(buf))
+	if buf.doc.indent.Size != 6 {
+		t.Fatalf("SSH .editorconfig not applied, indent %d", buf.doc.indent.Size)
+	}
 	buf.doc.typeText("my ", false)
 	s.Tabs = []*tab{buf}
 	must(t, s.persist())
@@ -214,5 +219,48 @@ func TestWorkspaceOffline(t *testing.T) {
 	must(t, s.persist())
 	if _, err = os.Stat(cache); !os.IsNotExist(err) {
 		t.Fatal("kept closed file")
+	}
+}
+
+func TestWorkspaceRemoteChanges(t *testing.T) {
+	dir, raw := sshFixture(t)
+	path := filepath.Join(dir, "work.txt")
+	must(t, os.WriteFile(path, []byte("first\n"), 0600))
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: a.root}, {Path: raw}}}))
+	f := a.workspace.folders[1]
+	a.WorkspaceSSH = map[string]bool{f.Path: true}
+	a.open(filepath.Join(f.key, "work.txt"))
+	if a.doc() == nil {
+		t.Fatal(a.notice)
+	}
+	refresh := func(text string) {
+		t.Helper()
+		must(t, os.WriteFile(path, []byte(text), 0600))
+		if f.pending != nil {
+			f.refresh = true
+		} else {
+			a.startWorkspaceList(f)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for f.pending != nil && time.Now().Before(deadline) {
+			a.pollWorkspace()
+			time.Sleep(time.Millisecond)
+		}
+		if f.pending != nil || f.failure != "" {
+			t.Fatal("refresh failed", f.failure)
+		}
+	}
+	refresh("second version\n")
+	if contents(a.doc().root) != "second version\n" {
+		t.Fatal("stale downloaded file", a.notice)
+	}
+	a.typed("draft ")
+	refresh("third version\n")
+	if !a.doc().dirty() || contents(a.doc().root) != "draft second version\n" {
+		t.Fatal("overwrote a draft", a.notice)
+	}
+	if a.doc().save() == nil {
+		t.Fatal("wrote over a remote edit")
 	}
 }

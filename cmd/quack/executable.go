@@ -22,6 +22,7 @@ type toolGrant struct {
 // Workers only see immutable snapshots. Keep dynamic arguments separate
 // even when a fixed command happens to have the same ID.
 type toolRequest struct {
+	server            *remoteServer
 	ext               *installedExtension // nil for built-in language servers
 	root, name, scope string
 	lookup            toolpath.Lookup
@@ -93,16 +94,22 @@ func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 	if a.workspace != nil && (x == nil || a.serverRequest().scope == scope && a.serverRequest().ext == x) {
 		r.root = a.languageRoot()
 	}
-	r.lookup = a.lookup(r.extensionID(), r.group(), name)
+	return a.boundTool(r)
+}
+func (a *app) boundTool(r toolRequest) toolRequest {
+	r.lookup = a.lookup(r.extensionID(), r.group(), r.name)
 	g, ok := a.projectGrant(r)
 	r.node = g.Node
-	if !a.restricted() && ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
+	if !a.restricted() && ok && g == r.grant(g.Location) && (r.ext == nil || a.extensionAllowed(r.ext)) {
 		r.approved = g.Location
 	}
 	return r
 }
 
 func (r toolRequest) resolve() (toolpath.Location, error) {
+	if strings.HasPrefix(r.root, "ssh:") {
+		return toolpath.Location{}, errToolDenied
+	}
 	name := r.name
 	if r.ext == nil && r.scope == "typescript" {
 		name = lspbridge.TypeScriptCommand(r.root, r.lookup)
@@ -129,6 +136,7 @@ func (a *app) hasServerGrant(r toolRequest) bool {
 }
 
 func (a *app) clearToolGrants(id string) {
+	maps.DeleteFunc(a.HostTools, func(_ string, g toolGrant) bool { return g.Extension == id })
 	maps.DeleteFunc(a.ToolGrants, func(_ string, g toolGrant) bool { return g.Extension == id })
 }
 
@@ -168,6 +176,14 @@ func (a *app) toolWork(work func() func(), cancel func()) {
 }
 
 func (a *app) reviewTool(r toolRequest, done func(bool)) {
+	if r.server != nil {
+		a.askRemoteTool(r.server, r, done)
+		return
+	}
+	if strings.HasPrefix(r.root, "ssh:") {
+		done(false)
+		return
+	}
 	cancel := func() { done(false) }
 	a.toolWork(func() func() {
 		loc, local, err := r.discover(r.group() != "")
@@ -339,7 +355,13 @@ func (a *app) privateToolFile() bool {
 }
 
 func (a *app) privateToolPath(name string) bool {
-	path := filepath.Join(a.root, name)
+	path := a.absolutePath(name)
+	if path == "" {
+		return true
+	}
+	if r := a.remoteFor(name); r != nil {
+		return r.server == nil
+	}
 	// Save follows symlinks, including aliases with unrelated filenames.
 	if resolved, e := filepath.EvalSymlinks(path); e == nil {
 		path = resolved

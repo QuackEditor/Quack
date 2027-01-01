@@ -112,7 +112,7 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			}
 			item.snapshot = *t.doc
 			item.capture = a.captureTimeline(t.Name, t.doc)
-			if format && a.remoteFor(t.Name) == nil && !t.doc.binary() && !t.doc.readOnly {
+			if format && (a.remoteFor(t.Name) == nil || a.remoteFor(t.Name).server != nil) && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]
 				switch value := rules.get("format_on_save"); value {
 				case "", "true", "unset", id:

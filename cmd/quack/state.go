@@ -925,8 +925,11 @@ func (s *session) loadTab(t *tab) error {
 			delete(s.Languages, t.Name)
 		}
 	}
-	if r == nil && root != "" && !t.Untitled && !t.doc.binary() {
-		cfg, _ := readProjectSettings(root)
+	if root != "" && !t.Untitled && !t.doc.binary() {
+		var cfg projectSettings
+		if r == nil {
+			cfg, _ = readProjectSettings(root)
+		}
 		s.configureFile(t, cfg)
 	}
 	if value, ok := s.Indents[t.Name]; ok {

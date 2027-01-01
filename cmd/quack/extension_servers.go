@@ -39,7 +39,7 @@ func (s *extensionScan) addServers(x *installedExtension) {
 
 // Nil if Quack has its own server for this file, or none.
 func (a *app) serverFor(name string) *extensionServer {
-	if len(a.extensions.servers) == 0 || a.remote != nil {
+	if len(a.extensions.servers) == 0 || !a.desktopExtensions() {
 		return nil
 	}
 	if language, _ := lspbridge.Language(name); language != "" {

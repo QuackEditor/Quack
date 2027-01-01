@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/QuackEditor/Quack/internal/localfile"
 	"io"
 	"os"
 	"path"
@@ -13,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/localfile"
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
@@ -30,9 +30,10 @@ type workspaceLocation struct {
 }
 
 type workspace struct {
-	title   string
-	folders []*workspaceFolder
-	byKey   map[string]*workspaceFolder
+	watchedTabs int
+	title       string
+	folders     []*workspaceFolder
+	byKey       map[string]*workspaceFolder
 }
 type workspaceFolder struct {
 	restricted bool
@@ -47,8 +48,10 @@ type workspaceFolder struct {
 	failure string
 }
 type workspaceList struct {
-	entries []entry
-	err     error
+	entries   []entry
+	err       error
+	remote    remoteState
+	revisions map[*tab]tabRevision
 }
 
 func readWorkspace(filename string) (workspaceFile, error) {
@@ -269,6 +272,29 @@ func (a *app) startWorkspaceList(f *workspaceFolder) {
 			expanded[rel] = true
 		}
 	}
+	q := sshRequest{Op: "stats"}
+	revisions := make(map[*tab]tabRevision)
+	read := make(map[*tab]tabRevision)
+	for _, t := range a.Tabs {
+		owner, rel := a.folderFor(t.Name)
+		if owner != f || t.Untitled || t.doc == nil || t.diff != nil || t.download != nil {
+			continue
+		}
+		q.Files = append(q.Files, filepath.ToSlash(rel))
+		revisions[t] = t.revision()
+		if !t.dirty() {
+			read[t] = tabRevision{rel, t.doc.disk}
+		}
+	}
+	if w := f.ssh.watch; w != nil {
+		changes := listRequest(expanded)
+		changes.Op, changes.Root, changes.Files = "watch", f.ssh.root, q.Files
+		select {
+		case <-w.sets:
+		default:
+		}
+		w.sets <- changes
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	done := make(chan workspaceList, 1)
 	f.cancel, f.pending, f.refresh = cancel, done, false
@@ -279,15 +305,44 @@ func (a *app) startWorkspaceList(f *workspaceFolder) {
 			list[i].name = filepath.Join(f.key, list[i].name)
 			list[i].depth++
 		}
-		done <- workspaceList{list, err}
+		result := workspaceList{entries: list, err: err, revisions: revisions}
+		if err == nil && len(q.Files) > 0 {
+			v, err = f.ssh.exchange(ctx, &f.ssh.checks, q, nil, nil)
+			result.err = err
+			if err == nil {
+				stat := f.ssh.tabInfo(v)
+				result.remote.stat = func(name string) (os.FileInfo, error) {
+					_, rel, ok := strings.Cut(name, string(filepath.Separator))
+					if !ok {
+						return nil, os.ErrInvalid
+					}
+					return stat(rel)
+				}
+				result.remote.files = f.ssh.readChanged(ctx, stat, read)
+			}
+		}
+		done <- result
 		postWake()
 	}()
 }
 func (a *app) pollWorkspace() {
 	changed := false
+	tabsChanged := len(a.Tabs) != a.workspace.watchedTabs
+	a.workspace.watchedTabs = len(a.Tabs)
 	for _, f := range a.workspace.folders {
+		if f.ssh == nil || !a.WorkspaceSSH[f.Path] {
+			continue
+		}
+		f.ssh.stopped = false
+		if w := f.ssh.watch; w != nil && (tabsChanged || a.saving == nil && w.changed.Swap(false)) {
+			if f.pending != nil {
+				f.refresh = true
+			} else {
+				a.startWorkspaceList(f)
+			}
+		}
 		if f.pending == nil {
-			if !f.retry.IsZero() && time.Now().After(f.retry) && a.Expanded[f.key] {
+			if !f.retry.IsZero() && time.Now().After(f.retry) && (a.Expanded[f.key] || f.ssh.watch != nil) {
 				a.startWorkspaceList(f)
 			}
 			continue
@@ -303,6 +358,17 @@ func (a *app) pollWorkspace() {
 				f.retry = time.Now().Add(15 * time.Second)
 			} else {
 				f.listing = v.entries
+				if v.remote.stat != nil {
+					a.checkTabs(v.remote.stat, func(t *tab) bool {
+						before, ok := v.revisions[t]
+						if !ok || before != t.revision() {
+							return false
+						}
+						need, _ := a.checkLive(t, &v.remote)
+						return need
+					}, true)
+					a.announce(v.remote.outdated)
+				}
 			}
 			if f.refresh {
 				a.startWorkspaceList(f)
@@ -390,4 +456,17 @@ func (s *session) workspaceName(name string) string {
 		}
 	}
 	return name
+}
+
+func (a *app) watchWorkspace(f *workspaceFolder) {
+	r := f.ssh
+	r.wait = a.workspaceWait
+	if r.watch == nil {
+		r.startWatch()
+	}
+	if f.pending != nil {
+		f.refresh = true
+	} else {
+		a.startWorkspaceList(f)
+	}
 }

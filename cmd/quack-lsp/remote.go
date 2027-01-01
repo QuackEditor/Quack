@@ -2,10 +2,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -57,6 +60,8 @@ func remoteSession(in io.Reader, out io.Writer) error {
 		return send(err)
 	}
 	switch req.Op {
+	case "exec":
+		return runRemoteCommand(root, req, reader, out)
 	case "git":
 		reply.Git, err = remotehost.Git(root, req.Git)
 		return send(err)
@@ -103,4 +108,46 @@ func remoteSession(in io.Reader, out io.Writer) error {
 	default:
 		return send(errors.New("Unsupported remote operation"))
 	}
+}
+
+// Execute only the reviewed binary. Arguments and input are data on the
+// existing SSH pipe. EOF after the input means the desktop disconnected.
+func runRemoteCommand(root string, q remotehost.Request, in io.Reader, out io.Writer) error {
+	if q.InputSize < 0 || q.InputSize > 1<<20 {
+		return errors.New("invalid input size")
+	}
+	if q.Target != "" {
+		name := filepath.FromSlash(q.Target)
+		if !filepath.IsLocal(name) {
+			return errors.New("invalid target")
+		}
+		dir, err := os.OpenRoot(root)
+		if err != nil {
+			return err
+		}
+		info, err := dir.Stat(name)
+		dir.Close()
+		if err != nil || q.Directory && !info.IsDir() || !q.Directory && !info.Mode().IsRegular() {
+			return errors.New("invalid project target")
+		}
+	}
+	input := make([]byte, q.InputSize)
+	if _, err := io.ReadFull(in, input); err != nil {
+		return err
+	}
+	loc, err := (toolpath.Lookup{}).Resolve(root, q.Command)
+	if err != nil || loc != q.Approved || loc.Path == "" {
+		return errors.New("remote executable changed · review it again")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	go func() { var b [1]byte; in.Read(b[:]); cancel() }()
+	cmd := exec.CommandContext(ctx, loc.Path, q.Args...)
+	configure(cmd)
+	cmd.Cancel = func() error { terminate(cmd); return nil }
+	cmd.WaitDelay = time.Second
+	cmd.Dir = root
+	cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(input), out, os.Stderr
+	return cmd.Run()
 }

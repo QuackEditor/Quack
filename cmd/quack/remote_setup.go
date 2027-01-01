@@ -353,6 +353,9 @@ func (a *app) initRemote(r *sshProject, ask bool) {
 				return
 			}
 			r.server = s
+			if a.remote == r {
+				a.extensionsFound()
+			}
 			if s.platform.os == "windows" {
 				r.nativeFiles.Store(s)
 				if a.remote == r {
@@ -398,7 +401,12 @@ func (a *app) activeRemoteServer() *remoteServer {
 	return nil
 }
 func (a *app) reviewRemoteTool(s *remoteServer, r toolRequest) {
+	a.askRemoteTool(s, r, func(bool) {})
+}
+func (a *app) askRemoteTool(s *remoteServer, r toolRequest, done func(bool)) {
+	cancelRequest := func() { done(false) }
 	if a.restricted() {
+		cancelRequest()
 		return
 	}
 	a.asyncScan(func(ctx context.Context) func() {
@@ -407,15 +415,18 @@ func (a *app) reviewRemoteTool(s *remoteServer, r toolRequest) {
 		reply, err := s.request(q, remotehost.Request{Op: "resolve", Command: r.name})
 		return func() {
 			if s != a.activeRemoteServer() || r.root != a.languageRoot() || a.restricted() {
+				cancelRequest()
 				return
 			}
 			if err != nil {
+				cancelRequest()
 				a.message("Remote tool · " + err.Error())
 				return
 			}
 			r.node = reply.Node
 			allow := func(host bool) {
 				if s != a.activeRemoteServer() || a.restricted() {
+					cancelRequest()
 					return
 				}
 				if host {
@@ -427,12 +438,16 @@ func (a *app) reviewRemoteTool(s *remoteServer, r toolRequest) {
 					a.HostTools[sessionID(g.Project)+r.key()] = g
 				}
 				a.rememberTool(r, reply.Tool)
-				a.stopLSP()
+				if r.group() != "" {
+					a.stopLSP()
+				}
+				done(true)
 			}
-			a.askMenu(choice(iconWarning, "Run "+r.name+" on "+s.project.authority()+"?", nil), cancelChoice(),
+			a.askMenu(choice(iconWarning, "Run "+r.name+" on "+s.project.authority()+"?", nil), choice(iconBack, "Cancel", cancelRequest),
 				choice(iconFolder, s.project.root, nil), choice(iconTerminal, serverText(reply.Tool.Path), nil),
 				choice(iconCheck, "Allow for this folder", func() { allow(false) }),
 				choice(iconCheck, "Allow for this host", func() { allow(true) }))
+			a.picker.cancel = cancelRequest
 		}
 	})
 }

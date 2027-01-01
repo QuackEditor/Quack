@@ -79,14 +79,31 @@ func (s *session) configureFile(t *tab, cfg projectSettings) {
 		return
 	}
 	d := t.doc
-	if remote != nil || s.root == "" || d == nil || d.binary() || t.Untitled || !filepath.IsLocal(t.Name) {
+	if s.root == "" || d == nil || d.binary() || t.Untitled || !filepath.IsLocal(t.Name) {
 		return
 	}
 	r := fileRules{}
+	metadata := projectMetadata
+	if remote != nil {
+		if d.remoteSettings == nil {
+			return
+		}
+		metadata = func(_ string, name string) ([]byte, error) {
+			data, ok := d.remoteSettings[filepath.ToSlash(name)]
+			if !ok {
+				return nil, os.ErrNotExist
+			}
+			return data, nil
+		}
+		cfg = projectSettings{}
+		if err := json.Unmarshal(d.remoteSettings[projectSettingsPath], &cfg); err != nil {
+			cfg = projectSettings{}
+		}
+	}
 	// Resolve the closest declaration first. An explicit unset masks ancestors.
 	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
 		name := filepath.Join(dir, ".editorconfig")
-		if b, err := projectMetadata(root, name); err == nil {
+		if b, err := metadata(root, name); err == nil {
 			if config, err := ec.ParseBytes(b); err == nil {
 				rel, _ := filepath.Rel(dir, rel)
 				if def, err := config.GetDefinitionForFilename(filepath.ToSlash(rel)); err == nil {

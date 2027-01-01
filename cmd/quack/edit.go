@@ -29,6 +29,7 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	remoteSettings   map[string][]byte
 	sharedPath       string
 	sharedHistory    int
 	parked           map[*editorGroup]*editorView

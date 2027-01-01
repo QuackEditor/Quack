@@ -153,7 +153,7 @@ func (a *app) reopenFrom(scan *extensionScan) {
 			continue
 		}
 		ext := scan.byID(s.Extension)
-		if ext == nil || x.disabled[s.Extension] || !a.extensionAllowed(ext) || a.remote != nil || webHelper() == "" {
+		if ext == nil || x.disabled[s.Extension] || !a.extensionAllowed(ext) || !a.desktopExtensions() || webHelper() == "" {
 			a.dropWebView(i)
 			continue
 		}
@@ -374,7 +374,7 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				fail(extbridge.InvalidArgument, "Unknown WebView or location")
 				return
 			}
-			if webHelper() == "" || a.remote != nil {
+			if webHelper() == "" || !a.desktopExtensions() {
 				fail(extbridge.NotFound, "WebViews require a local project and quack-ext beside Quack")
 				return
 			}

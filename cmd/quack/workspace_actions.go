@@ -32,6 +32,7 @@ func openWorkspace(ctx context.Context, filename string) projectResult {
 		return projectResult{err: err}
 	}
 	s.restoreOffline()
+	s.rememberWorkspaceName()
 	for _, f := range s.workspace.folders {
 		if f.ssh != nil && s.WorkspaceSSH[f.Path] {
 			f.ssh.multiplex()
@@ -233,6 +234,12 @@ func (a *app) updateWorkspace(config workspaceFile) error {
 		}
 	}
 	a.WorkspaceLayout = &config
+	if prev.title != w.title {
+		a.rememberWorkspaceName()
+	}
+	if a.win != nil && prev.title != w.title {
+		a.win.setTitle(w.title)
+	}
 	if a.updateAnnouncement != nil {
 		a.updateAnnouncement()
 	}
@@ -251,6 +258,7 @@ func (a *app) connectFolder(f *workspaceFolder) {
 		f.ssh.multiplex()
 	}
 	a.WorkspaceSSH[f.Path] = true
+	a.watchWorkspace(f)
 	a.initRemote(f.ssh, false)
 	if a.updateAnnouncement != nil {
 		a.updateAnnouncement()
@@ -298,6 +306,13 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 	if f.ssh != nil && a.WorkspaceSSH[f.Path] {
 		items = append(items, choice(iconTerminal, "Set Up Remote Tools…", func() { a.initRemote(f.ssh, true) }))
 	}
+	index := slices.Index(a.workspace.folders, f)
+	if index > 0 {
+		items = append(items, choice(iconUp, "Move Folder Up", func() { a.moveWorkspaceFolder(f, -1) }))
+	}
+	if index+1 < len(a.workspace.folders) {
+		items = append(items, choice(iconDown, "Move Folder Down", func() { a.moveWorkspaceFolder(f, 1) }))
+	}
 	items = append(items, choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder),
 		choice(iconRename, "Rename Workspace Folder…", func() {
 			a.askText("Folder label", f.Name, func(name string) {
@@ -308,6 +323,7 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 				}
 			})
 		}),
+		choice(iconRename, "Rename Workspace…", a.renameWorkspace),
 		choice(iconClipboard, "Copy Path", func() { a.copyWithNotice(f.Path, "Path copied", "path") }),
 		choice(iconCollapseAll, "Remove Folder from Workspace", func() { a.removeWorkspaceFolder(f) }))
 	a.showRevisionMenu(e, items...)
@@ -339,6 +355,37 @@ func (a *app) launchFolderView(path string) {
 			if err != nil {
 				a.notify(iconWarning, err.Error())
 			}
+		}
+	})
+}
+
+func (s *session) rememberWorkspaceName() {
+	if s.workspace != nil && s.state != "" {
+		_ = os.WriteFile(filepath.Join(filepath.Dir(s.state), "workspace-name"), []byte(s.title()), 0600)
+	}
+}
+func (a *app) moveWorkspaceFolder(f *workspaceFolder, delta int) {
+	c := a.workspaceConfig()
+	i := slices.Index(a.workspace.folders, f)
+	j := i + delta
+	if i < 0 || j < 0 || j >= len(c.Folders) {
+		return
+	}
+	c.Folders[i], c.Folders[j] = c.Folders[j], c.Folders[i]
+	if err := a.updateWorkspace(c); err != nil {
+		a.message(err.Error())
+	}
+}
+func (a *app) renameWorkspace() {
+	a.askText("Workspace name", a.workspace.title, func(name string) {
+		name = strings.TrimSpace(name)
+		if name == "" || strings.ContainsAny(name, "\r\n\x00") {
+			return
+		}
+		c := a.workspaceConfig()
+		c.Name = name
+		if err := a.updateWorkspace(c); err != nil {
+			a.message(err.Error())
 		}
 	})
 }

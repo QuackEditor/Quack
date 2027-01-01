@@ -101,9 +101,13 @@ func TestRemoteNativeFiles(t *testing.T) {
 	if len(rows) != 2 || rows[1].name != name {
 		t.Fatal(rows)
 	}
+	must(t, os.WriteFile(filepath.Join(dir, ".editorconfig"), []byte("root = true"), 0600))
 	d, e := r.load(name, false)
 	must(t, e)
 	defer d.close()
+	if string(d.remoteSettings[".editorconfig"]) != "root = true" {
+		t.Fatal("missing native project metadata")
+	}
 	d.typeText("// test\n", false)
 	must(t, d.save())
 	got, e := os.ReadFile(filepath.Join(dir, name))
@@ -167,5 +171,63 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 	must(t, e)
 	if msg != "remote commit" {
 		t.Fatal(msg)
+	}
+}
+
+func TestRemoteExtensionTools(t *testing.T) {
+	path := os.Getenv("QUACK_TEST_SERVER")
+	if runtime.GOOS != "linux" || path == "" {
+		t.Skip("Linux SSH shim needs a matching helper")
+	}
+	dir, raw := sshFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	r, err := parseSSH(raw)
+	must(t, err)
+	defer r.close()
+	p, err := r.platform(t.Context())
+	must(t, err)
+	data, err := os.ReadFile(path)
+	must(t, err)
+	s, err := r.installRemote(t.Context(), p, data)
+	must(t, err)
+	r.server = s
+	name := "remote project.txt"
+	must(t, os.WriteFile(filepath.Join(dir, name), []byte("hello"), 0600))
+	got, err := extensionFileText(t.Context(), r.url, name, r)
+	must(t, err)
+	if got != "hello" {
+		t.Fatal(got)
+	}
+	out, err := s.request(t.Context(), remotehost.Request{Op: "resolve", Command: "cat"})
+	must(t, err)
+	req := toolRequest{root: r.url, name: "cat", server: s, approved: out.Tool}
+	run := func(input string, args ...string) (string, error) {
+		cmd, send, err := req.remoteCommand(t.Context(), args, input, "", false)
+		if err != nil {
+			return "", err
+		}
+		var stdout strings.Builder
+		cmd.Stdout = &stdout
+		if err = cmd.Start(); err != nil {
+			return "", err
+		}
+		send()
+		returnResult := cmd.Wait()
+		return stdout.String(), returnResult
+	}
+	got, err = run("", name)
+	must(t, err)
+	if got != "hello" {
+		t.Fatal("remote tool ran outside owning root")
+	}
+	large := strings.Repeat("x\n", 1<<17)
+	got, err = run(large)
+	must(t, err)
+	if got != large {
+		t.Fatal("truncated formatter input")
+	}
+	req.approved.Target += ".replaced"
+	if _, err = run("unsaved"); err == nil {
+		t.Fatal("accepted changed executable")
 	}
 }

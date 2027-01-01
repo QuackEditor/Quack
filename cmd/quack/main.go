@@ -301,9 +301,10 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
 	if s.workspace != nil {
+		a.workspaceWait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
 		for _, f := range s.workspace.folders {
-			if r := f.ssh; r != nil {
-				r.wait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
+			if f.ssh != nil && a.WorkspaceSSH[f.Path] {
+				a.watchWorkspace(f)
 			}
 		}
 	}

@@ -168,6 +168,15 @@ func (c *extensionClient) scanFor(a *app, m extbridge.Message, op extensionScanO
 	q := &extensionQuery{m.ID, run, r.view, cancel}
 	c.query = q
 	root := a.root
+	var jobs []folderQuery
+	if strings.HasPrefix(method, "project.") && (a.workspace != nil || a.remote != nil) {
+		jobs = []folderQuery{}
+		if a.workspace != nil {
+			jobs = append(jobs, a.folderQueries(drafts, nil, opts, method == "project.findFiles", true)...)
+		} else if a.remote.server != nil {
+			jobs = append(jobs, folderQuery{root: root, remote: a.remote, drafts: drafts, options: opts})
+		}
+	}
 	go func() {
 		var v any
 		var err error
@@ -177,7 +186,7 @@ func (c *extensionClient) scanFor(a *app, m extbridge.Message, op extensionScanO
 		case "git.diff", "git.diffDrafts":
 			v, err = extensionPatch(ctx, root, name, op.Staged, drafts, skipped)
 		default:
-			v, err = extensionSearch(ctx, root, method, query, drafts, len(skipped), opts)
+			v, err = extensionFolderSearch(ctx, jobs, root, method, query, drafts, len(skipped), opts)
 		}
 		// Encode off-thread. Release the slot before replying, so even an
 		// immediate follow-up request sees the worker as idle.
@@ -200,6 +209,9 @@ func (c *extensionClient) scanFor(a *app, m extbridge.Message, op extensionScanO
 }
 
 func extensionSearch(ctx context.Context, root, method, query string, drafts map[string]*tree, skipped int, opts ...matchOptions) (any, error) {
+	return extensionFolderSearch(ctx, nil, root, method, query, drafts, skipped, opts...)
+}
+func extensionFolderSearch(ctx context.Context, jobs []folderQuery, root, method, query string, drafts map[string]*tree, skipped int, opts ...matchOptions) (any, error) {
 	if method == "git.changes" {
 		return extensionGitChanges(ctx, root)
 	}
@@ -209,7 +221,9 @@ func extensionSearch(ctx context.Context, root, method, query string, drafts map
 	hits := extensionResults[extensionHit]{Items: []extensionHit{}, SkippedDrafts: &skipped}
 	paths := method == "project.findFiles"
 	out := make(chan result, 32)
-	if paths {
+	if jobs != nil {
+		go searchWorkspace(ctx, jobs, query, paths, false, out)
+	} else if paths {
 		go quickSearch(ctx, root, query, out, nil)
 	} else {
 		if len(opts) > 0 && opts[0].Folder != "" {

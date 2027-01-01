@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -22,6 +23,8 @@ import (
 // A format job only reads the captured revision. The editor owns applying
 // the result, including when a Save All has moved on to a background tab.
 type formatJob struct {
+	rel             string
+	server          *remoteServer
 	rules           fileRules
 	tools           map[string]toolRequest
 	pending         *toolRequest
@@ -40,10 +43,25 @@ func (a *app) newFormatJob(t *tab, ext *installedExtension, selection bool) *for
 	d := t.doc
 	j := &formatJob{root: a.root, name: t.Name, eol: d.eol, ext: ext, text: d.root, version: d.version}
 	j.tools = map[string]toolRequest{}
+	root, rel, r, err := a.fileTarget(t.Name)
+	if err != nil {
+		j.err = err
+		return j
+	}
+	j.root = root
+	if a.workspace != nil || r != nil {
+		j.rel = rel
+	}
+	if r != nil {
+		j.server = r.server
+	}
 	for _, f := range ext.Permissions.Formatters {
 		if slices.Contains(f.Files, formatSuffix(t.Name)) {
 			name := f.Command[0]
-			j.tools[name] = a.tool(ext, name, "formatter")
+			j.tools[name], j.err = a.extensionTool(ext, name, "formatter", t.Name)
+			if j.err != nil {
+				return j
+			}
 		}
 	}
 	if selection {
@@ -77,8 +95,8 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 		c.reply(id, nil, extbridge.Errorf(extbridge.PermissionDenied, "No declared formatters"))
 		return
 	}
-	if t == nil || t.Untitled || t.doc == nil || a.doc() != t.doc || t.doc.readOnly || a.privateToolFile() || t.doc.binary() || t.diff != nil || a.remote != nil {
-		reject("Open an editable local file")
+	if t == nil || t.Untitled || t.doc == nil || a.doc() != t.doc || t.doc.readOnly || a.privateToolFile() || t.doc.binary() || t.diff != nil || !a.desktopExtensions() {
+		reject("Open an editable file")
 		return
 	}
 	suffix := formatSuffix(t.Name)
@@ -248,12 +266,20 @@ func hasFormatConfig(root *os.Root, dir, spec string) bool {
 // configured formatter is missing.
 func (j *formatJob) provider() (extbridge.Formatter, error) {
 	base := filepath.Clean(j.root)
-	start := filepath.Dir(filepath.Join(base, j.name))
+	start := filepath.Dir(filepath.Join(base, firstText(j.rel, j.name)))
 	var choices []extbridge.Formatter
 	for _, f := range j.ext.Permissions.Formatters {
 		if slices.Contains(f.Files, formatSuffix(j.name)) {
 			choices = append(choices, f)
 		}
+	}
+	if j.server != nil && len(choices) > 0 {
+		for _, f := range choices {
+			if j.tools[f.Command[0]].approved.Path != "" {
+				return f, nil
+			}
+		}
+		return choices[0], nil
 	}
 	if len(choices) > 0 {
 		root, err := os.OpenRoot(base)
@@ -295,6 +321,9 @@ func (j *formatJob) executable(f extbridge.Formatter) (string, error) {
 }
 
 func (j *formatJob) run(ctx context.Context) {
+	if j.err != nil {
+		return
+	}
 	if j.ext != nil {
 		j.ops, j.err = j.compute(ctx)
 	}
@@ -334,9 +363,20 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(j.root, j.name)
+	path := filepath.Join(j.root, firstText(j.rel, j.name))
 	tool := j.tools[f.Command[0]]
-	exe, err := tool.authorized()
+	var exe string
+	if j.server != nil {
+		path = strings.TrimSuffix(j.server.project.root, "/") + "/" + filepath.ToSlash(j.rel)
+		if j.server.platform.os == "windows" {
+			path = strings.TrimPrefix(path, "/")
+		}
+		if tool.approved.Path == "" {
+			err = errToolDenied
+		}
+	} else {
+		exe, err = tool.authorized()
+	}
 	if err != nil {
 		j.pending = &tool
 		return nil, err
@@ -372,16 +412,30 @@ func (j *formatJob) compute(ctx context.Context) ([]change, error) {
 	for i, v := range args {
 		args[i] = replace.Replace(v)
 	}
-	cmd := backgroundCommand(ctx, exe, args...)
-	cmd.Dir = j.root
-	cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
-	cmd.Stdin = strings.NewReader(input)
+	var cmd *exec.Cmd
+	var feed func()
+	if j.server != nil {
+		cmd, feed, err = tool.remoteCommand(ctx, args, input, "", false)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		cmd = backgroundCommand(ctx, exe, args...)
+		cmd.Dir = j.root
+		cmd.Env = append(toolpath.InheritedEnvironment(), "NO_COLOR=1")
+		cmd.Stdin = strings.NewReader(input)
+	}
 	var out, diagnostic programOutput
 	cmd.Stdout, cmd.Stderr = &out, &diagnostic
 	cmd.WaitDelay = 250 * time.Millisecond
 	programGroup(cmd)
 	cmd.Cancel = func() error { stopProgram(cmd, true); return cmd.Process.Kill() }
-	err = cmd.Run()
+	if err = cmd.Start(); err == nil {
+		if feed != nil {
+			feed()
+		}
+		err = cmd.Wait()
+	}
 	if cmd.Process != nil {
 		stopLeftovers(cmd)
 	}

@@ -24,6 +24,7 @@ import (
 // Native implementation of the editor's streamed file protocol. In
 // particular, no project path from the wire is ever passed to a shell.
 type fileRequest struct {
+	Settings                       bool
 	Op, Root, Name, To, Rev, Query string
 	Parents                        bool
 	Size, Limit                    int64
@@ -122,6 +123,12 @@ func (p *filePipe) read(name string, q fileRequest) error {
 	after, err := p.stat(q.Name)
 	if err != nil || after.Rev != meta.Rev {
 		return errors.New("Remote file changed during download")
+	}
+	if q.Settings {
+		return p.enc.Encode(struct {
+			metadata
+			Settings map[string][]byte
+		}{after, p.settings(name)})
 	}
 	return p.enc.Encode(after)
 }
@@ -449,4 +456,35 @@ func Files(in io.Reader, out io.Writer) error {
 			}
 		}
 	}
+}
+
+func (p *filePipe) settings(name string) map[string][]byte {
+	names := []string{".quack/settings.json"}
+	dir := filepath.Dir(name)
+	for i := 0; i < 32; i++ {
+		names = append(names, filepath.Join(dir, ".editorconfig"))
+		if dir == "." {
+			break
+		}
+		dir = filepath.Dir(dir)
+	}
+	settings := map[string][]byte{}
+	remaining := int64(1 << 20)
+	for _, path := range names {
+		info, err := p.root.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > remaining {
+			continue
+		}
+		f, err := p.root.Open(path)
+		if err != nil {
+			continue
+		}
+		b, err := io.ReadAll(io.LimitReader(f, remaining+1))
+		f.Close()
+		if err == nil && int64(len(b)) <= remaining {
+			settings[filepath.ToSlash(path)] = b
+			remaining -= int64(len(b))
+		}
+	}
+	return settings
 }

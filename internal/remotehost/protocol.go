@@ -7,7 +7,12 @@ import "github.com/QuackEditor/Quack/internal/toolpath"
 const Protocol = 1
 
 type Request struct {
-	Git               GitRequest `json:",omitzero"`
+	Approved          toolpath.Location `json:",omitzero"`
+	Args              []string          `json:",omitempty"`
+	InputSize         int               `json:",omitempty"`
+	Target            string            `json:",omitempty"`
+	Directory         bool              `json:",omitempty"`
+	Git               GitRequest        `json:",omitzero"`
 	Op, Root, Command string
 	Protocol          int
 }

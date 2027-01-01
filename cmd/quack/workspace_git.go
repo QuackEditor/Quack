@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/remotehost"
-
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
@@ -53,31 +52,44 @@ func (a *app) workspaceChanges() {
 		}
 	}
 	a.asyncScan(func(ctx context.Context) func() {
-		seen := map[string]bool{}
-		var repos []folderRepo
-		for _, f := range folders {
+		var wg sync.WaitGroup
+		pool := make(chan struct{}, 3)
+		for i := range folders {
 			if ctx.Err() != nil {
 				break
 			}
-			if f.server != nil {
-				limit, cancel := context.WithTimeout(ctx, 10*time.Second)
-				err := f.readRemote(limit)
-				cancel()
-				if err == nil {
-					repos = append(repos, f)
+			pool <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-pool }()
+				f := &folders[i]
+				if f.server != nil {
+					limit, cancel := context.WithTimeout(ctx, 10*time.Second)
+					defer cancel()
+					if f.readRemote(limit) != nil {
+						f.status = gitStatus{}
+					}
+					return
 				}
+				s, e := syncRead(ctx, f.root, syncSnapshot{})
+				if e != nil {
+					return
+				}
+				f.snapshot = s
+				f.status = readGitStatus(ctx, f.root, gitStatus{})
+			})
+		}
+		wg.Wait()
+		seen := map[string]bool{}
+		var repos []folderRepo
+		for _, f := range folders {
+			id := f.snapshot.Root
+			if f.server != nil {
+				id = f.root
+			}
+			if f.status.branch == "" || seen[id] {
 				continue
 			}
-			s, e := syncRead(ctx, f.root, syncSnapshot{})
-			if e != nil || seen[s.Root] {
-				continue
-			}
-			f.snapshot = s
-			f.status = readGitStatus(ctx, f.root, gitStatus{})
-			if f.status.branch == "" {
-				continue
-			}
-			seen[s.Root] = true
+			seen[id] = true
 			repos = append(repos, f)
 		}
 		return func() { a.showWorkspaceChanges(repos) }

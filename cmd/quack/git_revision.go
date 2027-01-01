@@ -187,7 +187,7 @@ func (a *app) openRevision(c historyCommit, restore, historical bool) {
 	a.focus = "code"
 	a.paint = true
 	if d.src.ready == nil {
-		p.start(a.root)
+		p.start(a.revisionRoot())
 	}
 }
 
@@ -286,7 +286,7 @@ func (a *app) pollRevision(now time.Time) {
 			return
 		}
 		p.caret = p.draft.root.prefix(p.draft.main().Head).lines
-		p.start(a.root)
+		p.start(a.revisionRoot())
 	}
 	if p.snapshot != p.draft.root {
 		if p.cancel != nil {
@@ -304,7 +304,7 @@ func (a *app) pollRevision(now time.Time) {
 		a.paint = true
 	}
 	if !p.due.IsZero() && !now.Before(p.due) {
-		p.start(a.root)
+		p.start(a.revisionRoot())
 	}
 	select {
 	case r := <-p.result:
@@ -348,7 +348,7 @@ func (a *app) revisionCurrent(p *revisionPreview) bool {
 		a.session.doc() != p.draft || a.history == nil || a.history.file != a.activeName() || a.history.head != a.git.head {
 		return false
 	}
-	if a.remote != nil {
+	if a.remoteFor(a.activeName()) != nil {
 		return a.prefs.TimelineSSH && p.commit.file.local
 	}
 	info, err := os.Lstat(p.draft.path)
@@ -398,4 +398,12 @@ func (a *app) restoreRevisionChange(p *revisionPreview, h *gitHunk) {
 	d.apply([]change{{start, end, string(text)}}, false)
 	d.set(point(start))
 	a.editDone()
+}
+
+func (a *app) revisionRoot() string {
+	if a.history != nil && a.workspace != nil {
+		root, _, _, _ := a.fileTarget(a.history.file)
+		return root
+	}
+	return a.root
 }

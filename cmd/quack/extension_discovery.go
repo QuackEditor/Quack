@@ -181,7 +181,7 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 	c.y += a.extensionsTop()
 	note := ""
 	switch {
-	case a.remote != nil:
+	case !a.desktopExtensions():
 		note = "Extensions are unavailable in SSH projects"
 	case x.catalog.unavailable:
 		note = "Official registry unavailable"
@@ -221,7 +221,7 @@ func (a *app) extensionOverview(c settingsColumn, paint bool) int {
 				title := [...]string{"Updates", "Installed", "Available"}[row.group]
 				a.prepareMarkdownFonts()
 				left := a.label(&a.markdownFonts.section, c.x, c.y+a.extensionPx(21), title, a.fg) + 12
-				if row.group != notInstalled && a.session != nil && a.root != "" && a.remote == nil {
+				if row.group != notInstalled && a.session != nil && a.root != "" && a.desktopExtensions() {
 					end := a.noteRight(c.x+c.w-14, c.y+a.extensionPx(20), "Allow in this project", a.dim)
 					if left < end-12 {
 						a.topLine(left, c.y+a.extensionPx(14), end-left-12, a.border)

@@ -81,7 +81,7 @@ func readCommit(ctx context.Context, root, id string, parent int) (commitDetails
 	c := commitDetails{id: id, parent: parent}
 	// Graph parent numbers are drawing lanes. Resolve the real parent IDs,
 	// including parents beyond the last downloaded page.
-	out, err := gitRun(ctx, root, "", "show", "-s", "--no-show-signature", "--no-notes", "--no-color", "--format=%P%x00%an%x00%ae%x00%ct%x00%B", id, "--")
+	out, err := gitRun(ctx, root, "", "show", "-s", "--no-show-signature", "--no-notes", "--no-color", "--format=%P%x00%aN%x00%aE%x00%ct%x00%B", id, "--")
 	if err != nil {
 		return c, err
 	}

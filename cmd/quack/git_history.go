@@ -246,7 +246,7 @@ func (h *gitHistory) walk(ctx context.Context, root, path string, q *historyQuer
 // to the end and gets its count from that same walk.
 func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQuery, count chan<- int) (batch historyBatch, err error) {
 	args := []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z"}
-	format := "--format=%H%x00%ct%x00%an%x00%ae%x00%s"
+	format := "--format=%H%x00%ct%x00%aN%x00%aE%x00%s"
 	var revisions string
 	label := "Git history"
 	if h.file != "" {

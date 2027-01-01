@@ -159,7 +159,7 @@ func (r *avatarResolver) publishedCommit(ctx context.Context, email string) stri
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, err := gitRun(ctx, r.root, "", "log", "-1", "--format=%H%x00%ae",
+	out, err := gitRun(ctx, r.root, "", "log", "--use-mailmap", "-1", "--format=%H%x00%aE",
 		"--no-show-signature", "--fixed-strings", "--regexp-ignore-case",
 		"--author=<"+email+">", "--remotes="+r.remote, "--")
 	id, author, _ := strings.Cut(out, "\x00")

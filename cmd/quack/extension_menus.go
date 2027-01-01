@@ -33,7 +33,7 @@ func (c extensionCommand) menuIcon() symbol {
 // One extra row keeps the anchored menu within the window, even with many
 // extensions. Resolve visibility entirely from the already loaded manifests.
 func (a *app) addExtensionMenu(m *treeMenu, kind, name string, selection bool) {
-	if a.remote != nil || !extensionPath(name) || len(a.extensions.commands) == 0 {
+	if !a.desktopExtensions() || !extensionPath(name) || len(a.extensions.commands) == 0 {
 		return
 	}
 	suffix := strings.ToLower(filepath.Ext(name))
@@ -116,7 +116,7 @@ func (d *document) setAssociations(associations *fileAssociations) {
 }
 
 func (a *app) useFileAssociations() {
-	if a.session == nil || a.remote != nil || a.session.associations == a.extensions.associations {
+	if a.session == nil || !a.desktopExtensions() || a.session.associations == a.extensions.associations {
 		return
 	}
 	a.session.associations = a.extensions.associations

@@ -40,7 +40,11 @@ func (s *session) timelineDir(name string) string {
 	if s.state == "" {
 		return ""
 	}
-	return filepath.Join(filepath.Dir(filepath.Dir(s.state)), "timeline", sessionID(s.root), sessionID(name))
+	root, rel, _, err := s.fileTarget(name)
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(s.state)), "timeline", sessionID(root), sessionID(rel))
 }
 
 func (p preferences) timelineEligible(name string, remote bool) bool {
@@ -61,10 +65,14 @@ func (p preferences) timelineEligible(name string, remote bool) bool {
 
 func (a *app) captureTimeline(name string, d *document) timelineCapture {
 	p := a.prefs
-	if a.state == "" || d.binary() || d.root.fileTree(d.hasBOM()).len() > clamp(p.TimelineSize, 1, 32)<<20 || !p.timelineEligible(name, a.remote != nil) {
+	_, rel, r, err := a.fileTarget(name)
+	if err != nil {
 		return timelineCapture{}
 	}
-	return timelineCapture{a.timelineWriter(), p.timelineJob(a.timelineDir(name), name)}
+	if a.state == "" || d.binary() || d.root.fileTree(d.hasBOM()).len() > clamp(p.TimelineSize, 1, 32)<<20 || !p.timelineEligible(rel, r != nil) {
+		return timelineCapture{}
+	}
+	return timelineCapture{a.timelineWriter(), p.timelineJob(a.timelineDir(name), rel)}
 }
 
 func (p preferences) timelineJob(dir, name string) timelineWrite {

@@ -18,7 +18,7 @@ func (a *app) listInPanel() bool { return a.history == nil || a.history.inspect 
 
 // Git Changes and search results use the full height of the sidebar.
 func (a *app) graphPanelShown() bool {
-	return a.git.branch != "" && a.remote == nil && a.gitView == nil && a.listInPanel() && !a.sidebarCovered()
+	return (a.selectedRepo() != nil || a.git.branch != "" && a.remote == nil) && a.gitView == nil && a.listInPanel() && !a.sidebarCovered()
 }
 
 func (a *app) graphPanelOpen() bool { return a.prefs.GraphPanel && a.graphPanelShown() }
@@ -98,7 +98,7 @@ func (a *app) graphSearchButton() box {
 		return box{}
 	}
 	b := a.gitHeaderButton(bar.y)
-	if a.syncReady() {
+	if a.syncGear().w > 0 {
 		b.x -= b.w
 	}
 	return b
@@ -189,6 +189,8 @@ func (a *app) openHistorySearch() {
 		if a.history.refresh {
 			a.git.requested = true
 		}
+	} else if a.selectedRepo() != nil {
+		a.showRepoGraph(a.git.panel.workspaceGraph)
 	} else {
 		a.loadHistory("")
 		if a.history != nil {
@@ -228,7 +230,7 @@ func (a *app) closeGraph() {
 // Neither worker needs the UI thread to advance to the first batch.
 func (a *app) preloadGraph() {
 	w := a.World
-	if a.remote != nil || a.root == "" || !a.prefs.GraphPanel || a.LeftSidebarHidden ||
+	if a.workspace != nil || a.remote != nil || a.root == "" || !a.prefs.GraphPanel || a.LeftSidebarHidden ||
 		w == nil || w.Graph == nil || w.Changes != nil || w.History != nil {
 		return
 	}
@@ -255,6 +257,10 @@ func (a *app) preloadGraph() {
 // Load the graph when the panel first needs it. While something else covers
 // the panel it only gets stale, then catches up once it is back on screen.
 func (a *app) pollGraph() {
+	if a.workspaceGitEnabled() {
+		a.pollRepoGraph()
+		return
+	}
 	if !a.graphPanelOpen() {
 		return
 	}

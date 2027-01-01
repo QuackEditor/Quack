@@ -45,6 +45,12 @@ func (a *app) compareActions(h *gitHistory, t historyTarget) []menuAction {
 	if sel != nil {
 		actions = append(actions, menuAction{icon: iconCompare, label: "Compare with Selected", run: func() {
 			if a.commits() == h && !h.stale() {
+				if (h.server != nil || a.workspace != nil) && sel.file != nil && t.file != nil {
+					f := *t.file
+					f.before, f.beforeCommit, f.from = sel.file.blob, sel.id, sel.file.path
+					a.openRevision(historyCommit{id: t.id, file: &f}, false, true)
+					return
+				}
 				a.compareHistory(historyRange{base: *sel, target: t}, "")
 			}
 		}}, menuAction{icon: iconClose, label: "Clear Comparison Selection", run: func() { h.base = nil }})

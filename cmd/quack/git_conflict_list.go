@@ -161,7 +161,7 @@ func (l *conflictSection) left() int {
 
 // Whether to keep reading the state of a merge or a similar operation.
 func (a *app) followsConflicts() bool {
-	return a.remote == nil && a.git.branch != "" && (a.git.conflicts || len(a.syncUI.conflicts.files) > 0 || a.syncUI.snap.Operation != "")
+	return a.syncUI.workspaceMerge != nil || a.remote == nil && a.git.branch != "" && (a.git.conflicts || len(a.syncUI.conflicts.files) > 0 || a.syncUI.snap.Operation != "")
 }
 
 func (a *app) conflictsShown() bool {
@@ -252,7 +252,11 @@ func (a *app) pressConflicts(e event) bool {
 	next, abort := a.conflictActions()
 	switch {
 	case a.conflictMore().has(e.x, e.y):
-		a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
+		if w := a.syncUI.workspaceMerge; w != nil {
+			a.mergeProgress(w)
+		} else {
+			a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
+		}
 	case next.has(e.x, e.y):
 		a.whenSynced(func() { a.endOperation(false) })
 	case abort.has(e.x, e.y):
@@ -293,6 +297,10 @@ func (a *app) openConflictFile(name string) {
 }
 
 func (a *app) loadConflict(name string, wanted func() bool) {
+	if w := a.syncUI.workspaceMerge; w != nil {
+		a.loadWorkspaceConflict(w, name, wanted)
+		return
+	}
 	a.whenSynced(func() {
 		s := a.syncUI.snap
 		if s.Root == "" || !wanted() {
@@ -328,6 +336,10 @@ func (a *app) loadConflict(name string, wanted func() bool) {
 
 // Finish or cancel the operation that caused the conflicts.
 func (a *app) endOperation(abort bool) {
+	if w := a.syncUI.workspaceMerge; w != nil {
+		a.reviewMergeEnd(w, abort)
+		return
+	}
 	s := a.syncUI.snap
 	if s.Operation == "" || !a.leaveMerge() {
 		return
@@ -385,6 +397,9 @@ func (a *app) drawConflicts() {
 	}
 	if left > 0 && left < total {
 		count += " of " + strconv.Itoa(total) + " left"
+	}
+	if w := u.workspaceMerge; w != nil {
+		title += " · " + w.repo.label()
 	}
 	more := a.conflictMore()
 	end := a.note(34, mid+4, a.fitName(&a.small, title, more.x-34-a.width(&a.small, count)-14), a.fg)

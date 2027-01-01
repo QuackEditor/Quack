@@ -40,13 +40,22 @@ func TestPortalFolder(t *testing.T) {
 	defer server.Close()
 	_, err = server.RequestName("org.freedesktop.portal.Desktop", dbus.NameFlagDoNotQueue)
 	must(t, err)
+	if sig := workspaceFilters().Signature().String(); sig != "a(sa(us))" {
+		t.Fatal("workspace filter signature", sig)
+	}
 	open := func(parent, title string, options map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {
-		if parent != "x11:abc" || options["directory"].Value() != true || options["multiple"].Value() == true {
+		uri := "file:///tmp/Project%20A%20%231"
+		if title == "Open Workspace" {
+			uri = "file:///tmp/Test%20Project.quack-workspace"
+			if options["directory"].Value() == true || !strings.Contains(options["filters"].String(), "*.quack-workspace") {
+				t.Errorf("workspace filter: %v", options)
+			}
+		} else if parent != "x11:abc" || options["directory"].Value() != true || options["multiple"].Value() == true {
 			t.Errorf("unexpected folder request %q %q %v", parent, title, options)
 		}
 		// Send the response before the method reply to exercise fast pickers.
 		const handle = "/org/freedesktop/portal/desktop/request/test"
-		results := map[string]dbus.Variant{"uris": dbus.MakeVariant([]string{"file:///tmp/Project%20A%20%231"})}
+		results := map[string]dbus.Variant{"uris": dbus.MakeVariant([]string{uri})}
 		if err := server.Emit(handle, "org.freedesktop.portal.Request.Response", uint32(0), results); err != nil {
 			return "", dbus.MakeFailedError(err)
 		}
@@ -61,6 +70,9 @@ func TestPortalFolder(t *testing.T) {
 		t.Fatal(path, err)
 	}
 
+	if path, err := w.pickProjectPath(ctx, true); err != nil || path != "/tmp/Test Project.quack-workspace" {
+		t.Fatal(path, err)
+	}
 	defer func(d time.Duration) { portalTimeout = d }(portalTimeout)
 	portalTimeout = 50 * time.Millisecond
 	hang := func(string, string, map[string]dbus.Variant) (dbus.ObjectPath, *dbus.Error) {

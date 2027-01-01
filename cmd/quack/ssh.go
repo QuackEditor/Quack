@@ -23,6 +23,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
 )
 
 // SSH owns authentication, host keys and ~/.ssh/config. Nothing from the URL,
@@ -32,13 +34,15 @@ import (
 var sshHelper string
 
 type sshProject struct {
-	url        string
-	title      string
-	root       string
-	args       []string
-	shared     []string
-	controlDir string
-	initial    []entry
+	nativeFiles atomic.Pointer[remoteServer]
+	server      *remoteServer
+	url         string
+	title       string
+	root        string
+	args        []string
+	shared      []string
+	controlDir  string
+	initial     []entry
 
 	sshChannel              // file list, checks and opening files
 	saves      sshChannel   // uploads, so a large save never blocks the window
@@ -150,6 +154,12 @@ func (r *sshProject) multiplex() {
 
 func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	script := fmt.Sprintf("python3 -I -S -c 'import sys; exec(sys.stdin.buffer.read(%d))'", len(sshHelper))
+	native := r.nativeFiles.Load()
+	if native != nil {
+		script = native.command
+	} else if r.windowsPath() {
+		return nil, errors.New("Set up remote tools to connect to Windows")
+	}
 	args := append([]string(nil), r.shared...)
 	if own && len(args) > 0 {
 		args = []string{"-S", "none"}
@@ -171,7 +181,12 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	if err = c.cmd.Start(); err != nil {
 		return nil, err
 	}
-	if _, err := io.WriteString(c.in, sshHelper); err != nil {
+	if native != nil {
+		err = json.NewEncoder(c.in).Encode(remotehost.Request{Op: "files", Protocol: remotehost.Protocol})
+	} else {
+		_, err = io.WriteString(c.in, sshHelper)
+	}
+	if err != nil {
 		c.close()
 		return nil, c.failure(err)
 	}
@@ -240,6 +255,7 @@ func (r *sshProject) close() {
 }
 
 type sshRequest struct {
+	Settings bool          `json:",omitempty"`
 	Options  *matchOptions `json:",omitempty"`
 	Op       string
 	Root     string
@@ -256,14 +272,15 @@ type sshRequest struct {
 	Window   int      `json:",omitempty"`
 }
 type sshReply struct {
-	Files   map[string]sshReply
-	Error   string
-	Missing bool
-	Rev     string
-	OldRev  string
-	Size    int64
-	Mtime   int64
-	Rows    []struct {
+	Settings map[string][]byte
+	Files    map[string]sshReply
+	Error    string
+	Missing  bool
+	Rev      string
+	OldRev   string
+	Size     int64
+	Mtime    int64
+	Rows     []struct {
 		Name  string
 		Dir   bool
 		Depth int
@@ -490,14 +507,18 @@ func (r *sshProject) tabInfo(v sshReply) func(string) (os.FileInfo, error) {
 }
 
 func (s *session) stat(name string) (os.FileInfo, error) {
-	if s.remote == nil {
-		return os.Stat(filepath.Join(s.root, name))
-	}
-	v, err := s.remote.call(sshRequest{Op: "stat", Name: filepath.ToSlash(name)}, nil, nil)
+	root, name, r, err := s.fileTarget(name)
 	if err != nil {
 		return nil, err
 	}
-	return s.remote.file(name, v), nil
+	if r == nil {
+		return os.Stat(filepath.Join(root, name))
+	}
+	v, err := r.call(sshRequest{Op: "stat", Name: filepath.ToSlash(name)}, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return r.file(name, v), nil
 }
 
 // The size comes from the server, and the contents land in a local temporary
@@ -537,7 +558,7 @@ func storeSSHDownload(write func(*os.File) (sshReply, error)) (*sshDownload, err
 // Small files load on the UI thread. Anything larger goes through fetch.
 func (r *sshProject) load(name string, binary bool) (*document, error) {
 	f, err := storeSSHDownload(func(dst *os.File) (sshReply, error) {
-		return r.call(sshRequest{Op: "read", Name: filepath.ToSlash(name), Limit: askDownloadSize}, dst, nil)
+		return r.call(sshRequest{Op: "read", Settings: true, Name: filepath.ToSlash(name), Limit: askDownloadSize}, dst, nil)
 	})
 	if err != nil {
 		return nil, err
@@ -552,6 +573,7 @@ func (r *sshProject) loadDownload(f *sshDownload, name string, binary bool) (*do
 		return nil, err
 	}
 	d.disk = r.file(name, f.reply)
+	d.remoteSettings = f.reply.Settings
 	return d, nil
 }
 
@@ -572,7 +594,7 @@ func (r *sshProject) receive(ctx context.Context, name string, limit int64, dst 
 		return none, err
 	}
 	defer func() { cancel(); c.close() }()
-	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
+	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Settings: limit > 1<<20, Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
 		return none, c.lost(err)
 	}
 	c.in.Close()

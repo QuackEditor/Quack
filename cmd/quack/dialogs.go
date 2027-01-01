@@ -191,7 +191,11 @@ func (a *app) dialogLayout() dialogLayout {
 			l.parts[closeCancel] = box{x + w - 260, y + 102, 88, 36}
 			l.parts[moveToTrash] = box{x + w - 162, y + 102, 140, 36}
 		} else {
-			l.parts[closeDiscard] = box{x + 22, y + 102, 94, 36}
+			width := 94
+			if a.sharedClose() {
+				width = min(206, w-232)
+			}
+			l.parts[closeDiscard] = box{x + 22, y + 102, width, 36}
 			l.parts[closeCancel] = box{x + w - 202, y + 102, 88, 36}
 			l.parts[closeSave] = box{x + w - 106, y + 102, 84, 36}
 		}
@@ -667,6 +671,9 @@ func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, 
 	prefix, suffix = "Save changes to “", "”?"
 	name = filepath.Base(a.activeName())
 	hint = "Closing without saving will discard your changes."
+	if a.sharedClose() {
+		hint = "The other window will keep the unsaved draft."
+	}
 	id, accent = iconSave, a.blue
 	if a.dialog == "restoreRevision" {
 		prefix, name, suffix = a.restoreTitle()
@@ -702,7 +709,9 @@ func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, 
 		id, accent = iconTrash, a.red
 		prefix, name, suffix = a.trash.title()
 		hint = "You can restore this file from the system Trash."
-		if a.trash.info.IsDir() {
+		if a.trash.remote != nil {
+			hint = "Move to the system Trash on " + a.trash.remote.project.authority() + "."
+		} else if a.trash.info.IsDir() {
 			hint = "The folder and all its contents will move to Trash."
 		} else if a.trash.info.Mode()&os.ModeSymlink != 0 {
 			hint = "Only the link will move. Its target stays in place."
@@ -764,6 +773,10 @@ func (a *app) drawConfirmation(l dialogLayout) {
 		a.dialogButton(closeSave, l.parts[closeSave], "Close Saved")
 		return
 	}
-	a.dialogButton(closeDiscard, l.parts[closeDiscard], "Discard")
+	discard := "Discard"
+	if a.sharedClose() {
+		discard = "Close Without Saving"
+	}
+	a.dialogButton(closeDiscard, l.parts[closeDiscard], discard)
 	a.dialogButton(closeSave, l.parts[closeSave], "Save")
 }

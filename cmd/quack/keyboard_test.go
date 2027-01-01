@@ -489,7 +489,7 @@ func TestProfileWelcomeAndRemote(t *testing.T) {
 		a.welcome = &welcomeScreen{}
 		a.w, a.h = 860, 620
 		key := func(k string, ctrl bool) int { return a.welcomeEvent(event{kind: evKey, key: k, ctrl: ctrl}) }
-		for i := 0; i < 2; i++ {
+		for i := 0; i < welcomeRemote; i++ {
 			if profile == vimMode {
 				key("J", false)
 				a.welcomeEvent(event{kind: evText, key: "j"})

@@ -1,9 +1,10 @@
 package main
 
 /*
+#include <stdbool.h>
 #cgo LDFLAGS: -lshell32 -lole32 -luuid
 #include <stdint.h>
-int pickFolder(void *window, uint16_t **result);
+int pickProjectPath(void *window, bool workspace, uint16_t **result);
 void freeFolder(uint16_t *path);
 int recycleFile(uint16_t *path);
 */
@@ -68,10 +69,10 @@ func systemTrash(path string) error {
 	return nil
 }
 
-func (w *window) pickFolder(context.Context) (string, error) {
+func (w *window) pickProjectPath(_ context.Context, workspace bool) (string, error) {
 	var p *C.uint16_t
-	if C.pickFolder(unsafe.Pointer(w.handle), &p) == 0 {
-		return "", errors.New("Could not open the Windows folder picker")
+	if C.pickProjectPath(unsafe.Pointer(w.handle), C.bool(workspace), &p) == 0 {
+		return "", errors.New("Could not open the Windows picker")
 	}
 	if p == nil {
 		return "", nil

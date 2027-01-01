@@ -148,7 +148,8 @@ function webInstance(instance) {
     async startProcess(program, handler) {
       need(typeof program === "string" && handler && typeof handler.onMessage === "function", "Expected a program ID and message handler")
       if (!native.declaredProcess(program)) throw new QuackError("PermissionDenied", "Declare this interactive process in quack.json")
-      const process = await request("start", { program })
+      const started = await request("start", { program, workspace: true })
+      const process = typeof started === "number" ? started : started.process
       const send = payload => request("send", { process, payload })
       const stop = () => request("stop", { process })
       // One outstanding read per process keeps deliveries ordered and
@@ -168,7 +169,7 @@ function webInstance(instance) {
         if (!lifetime.aborted && handler.onExit) await handler.onExit(reason)
       }
       pump().catch(e => console.error(e))
-      return { send, stop }
+      return { send, stop, workspaceFolders: started.folders || [] }
     },
   }
   visibility.set(view, state)

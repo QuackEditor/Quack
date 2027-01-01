@@ -52,6 +52,32 @@ def target(name, create=False):
         os.close(fd)
 
 
+def settings_for(name):
+    # Return bounded editor metadata with the existing read reply. Reading
+    # a file must never require a separate network trip per parent.
+    names = [".quack/settings.json"]
+    parent = os.path.dirname(name)
+    for _ in range(32):
+        names.append(os.path.join(parent, ".editorconfig"))
+        if not parent:
+            break
+        parent = os.path.dirname(parent)
+    result = {}
+    remaining = 1 << 20
+    for path in names:
+        try:
+            with target(path) as (fd, base):
+                with reader(fd, base) as f:
+                    if os.fstat(f.fileno()).st_size <= remaining:
+                        data = f.read(remaining + 1)
+                        if len(data) <= remaining:
+                            remaining -= len(data)
+                            result[path] = base64.b64encode(data).decode()
+        except (OSError, ValueError):
+            pass
+    return result
+
+
 def entries(fd, prefix, expanded):
     rows = []
     with os.scandir(fd) as items:
@@ -426,6 +452,8 @@ def handle(q):
                     raise EOFError(str(e)) from e
                 if metadata(os.fstat(f.fileno())) != before:
                     raise ValueError("Remote file changed during download")
+                if q.get("Settings"):
+                    before["Settings"] = settings_for(q["Name"])
                 send(**before)
         elif op in ("save", "newContent"):
             save(parent, base, q)

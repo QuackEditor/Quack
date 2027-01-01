@@ -311,6 +311,10 @@ func fileBOM(f *os.File) int {
 }
 
 func searchProject(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result, remote *sshProject, opts ...matchOptions) {
+	searchSources(ctx, root, query, dirty, out, remote, false, opts...)
+}
+
+func searchSources(ctx context.Context, root, query string, dirty map[string]*tree, out chan<- result, remote *sshProject, offline bool, opts ...matchOptions) {
 	o := matchOptions{}
 	if len(opts) > 0 {
 		o = opts[0]
@@ -394,6 +398,9 @@ func searchProject(ctx context.Context, root, query string, dirty map[string]*tr
 		if ctx.Err() != nil {
 			return
 		}
+	}
+	if offline {
+		return
 	}
 	if remote != nil {
 		if m.multiline {

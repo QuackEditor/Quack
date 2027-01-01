@@ -11,6 +11,7 @@ import (
 // The historical document never enters the session. The real tab retains
 // its draft, undo stack, and ordinary editor position while browsing.
 type revisionPreview struct {
+	server                *remoteServer
 	historical            bool
 	scrollMarks           mapMarks
 	wrap                  *wrapLayout
@@ -148,7 +149,7 @@ func (a *app) openRevision(c historyCommit, restore, historical bool) {
 	a.endComparison()
 	a.changes.stop()
 	a.changes = diffTracker{}
-	p := &revisionPreview{historical: historical, commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
+	p := &revisionPreview{server: a.history.server, historical: historical, commit: c, draft: d, row: d.row, restore: restore, returnTo: prior, labelAt: gitProgressDeadline(),
 		split: !a.prefs.GitGutter, leftPath: c.file.path, rightPath: name, leftTitle: c.id[:7] + " · Read-only", rightTitle: "Current draft"}
 	if d.src.ready == nil {
 		p.caret = d.root.prefix(d.main().Head).lines
@@ -187,7 +188,7 @@ func (a *app) openRevision(c historyCommit, restore, historical bool) {
 	a.focus = "code"
 	a.paint = true
 	if d.src.ready == nil {
-		p.start(a.root)
+		p.start(a.revisionRoot())
 	}
 }
 
@@ -235,7 +236,14 @@ func (p *revisionPreview) start(root string) {
 					return revisionDocument(nil)
 				}
 				if !file.local || file.beforeCommit != "" && blob == file.before {
-					return readRevision(ctx, root, blob)
+					if p.server == nil {
+						return readRevision(ctx, root, blob)
+					}
+					data, err := p.server.revisionData(ctx, root, blob)
+					if err != nil {
+						return nil, err
+					}
+					return revisionDocument(data)
 				}
 				data, err := readSnapshot(blob)
 				if err != nil {
@@ -286,7 +294,7 @@ func (a *app) pollRevision(now time.Time) {
 			return
 		}
 		p.caret = p.draft.root.prefix(p.draft.main().Head).lines
-		p.start(a.root)
+		p.start(a.revisionRoot())
 	}
 	if p.snapshot != p.draft.root {
 		if p.cancel != nil {
@@ -304,7 +312,7 @@ func (a *app) pollRevision(now time.Time) {
 		a.paint = true
 	}
 	if !p.due.IsZero() && !now.Before(p.due) {
-		p.start(a.root)
+		p.start(a.revisionRoot())
 	}
 	select {
 	case r := <-p.result:
@@ -348,7 +356,7 @@ func (a *app) revisionCurrent(p *revisionPreview) bool {
 		a.session.doc() != p.draft || a.history == nil || a.history.file != a.activeName() || a.history.head != a.git.head {
 		return false
 	}
-	if a.remote != nil {
+	if a.remoteFor(a.activeName()) != nil {
 		return a.prefs.TimelineSSH && p.commit.file.local
 	}
 	info, err := os.Lstat(p.draft.path)
@@ -398,4 +406,12 @@ func (a *app) restoreRevisionChange(p *revisionPreview, h *gitHunk) {
 	d.apply([]change{{start, end, string(text)}}, false)
 	d.set(point(start))
 	a.editDone()
+}
+
+func (a *app) revisionRoot() string {
+	if a.history != nil && a.workspace != nil {
+		root, _, _, _ := a.fileTarget(a.history.file)
+		return root
+	}
+	return a.root
 }

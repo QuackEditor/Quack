@@ -182,7 +182,7 @@ func (r *sshProject) readChanged(ctx context.Context, stat func(string) (os.File
 			continue
 		}
 		var b bytes.Buffer
-		v, err := r.exchange(ctx, &r.checks, sshRequest{Op: "read", Name: filepath.ToSlash(old.name), Limit: liveReload}, &b, nil)
+		v, err := r.exchange(ctx, &r.checks, sshRequest{Op: "read", Settings: true, Name: filepath.ToSlash(old.name), Limit: liveReload}, &b, nil)
 		if err == nil {
 			files[t] = liveFile{v, b.Bytes()}
 		}

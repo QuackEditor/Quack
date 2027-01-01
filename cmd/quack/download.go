@@ -73,6 +73,11 @@ func (a *app) confirmDownload(yes bool) {
 }
 
 func (a *app) startDownload(t *tab) {
+	_, rel, remote, err := a.fileTarget(t.Name)
+	if err != nil || remote == nil {
+		a.message("SSH folder unavailable")
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &download{size: t.large, cancel: cancel, done: make(chan downloadResult, 1)}
 	if t.doc != nil {
@@ -84,7 +89,7 @@ func (a *app) startDownload(t *tab) {
 	go func(r *sshProject, name string, limit int64) {
 		file, err := r.fetch(ctx, name, limit, &d.got)
 		d.done <- downloadResult{file, err}
-	}(a.remote, t.Name, t.downloadLimit())
+	}(remote, rel, t.downloadLimit())
 }
 
 // Wait for the transfer to end and remove what it received.
@@ -134,7 +139,7 @@ func (d *download) progress() string {
 }
 
 func (a *app) downloading() bool {
-	if a.session == nil || a.remote == nil {
+	if a.session == nil || a.remote == nil && a.workspace == nil {
 		return false
 	}
 	for _, t := range a.Tabs {

@@ -10,10 +10,14 @@ import (
 )
 
 func (s *session) absolutePath(name string) string {
-	if s.remote != nil {
-		return s.remote.fileURL(name)
+	root, rel, r, err := s.fileTarget(name)
+	if err != nil {
+		return ""
 	}
-	return filepath.Join(s.root, name)
+	if r != nil {
+		return r.fileURL(rel)
+	}
+	return filepath.Join(root, rel)
 }
 
 func (a *app) copyEntryPath(name string) {
@@ -36,6 +40,9 @@ func (a *app) newEntry(folder bool) {
 	if a.focus == "tree" && a.treeSelect >= 0 && a.treeSelect < len(a.entries) {
 		target = a.entries[a.treeSelect]
 	}
+	if a.workspace != nil && target.name == "." {
+		target.name = a.workspace.folders[0].key
+	}
 	mode := "newFile"
 	if folder {
 		mode = "newFolder"
@@ -47,7 +54,7 @@ func (a *app) checkName(parent, base string) error {
 	if strings.TrimSpace(base) == "" || !filepath.IsLocal(base) || filepath.Base(base) != base || base == "." || base == ".git" {
 		return errors.New("Enter a single file or folder name")
 	}
-	if a.remote != nil && filepath.IsLocal(parent) {
+	if a.remoteFor(parent) != nil && filepath.IsLocal(parent) {
 		return nil
 	}
 	if _, err := a.resolveProjectPath(parent); err != nil {
@@ -62,13 +69,16 @@ func (a *app) finishCreate() error {
 		return err
 	}
 	name := filepath.Join(parent, base)
-	path := filepath.Join(a.root, name)
-	var err error
+	root, rel, r, err := a.fileTarget(name)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(root, rel)
 	folder := a.dialog == "newFolder"
 	if transfer := a.naming.transfer; transfer != nil {
 		err = a.createSelection(name, transfer)
-	} else if a.remote != nil {
-		_, err = a.remote.call(sshRequest{Op: a.dialog, Name: filepath.ToSlash(name)}, nil, nil)
+	} else if r != nil {
+		_, err = r.call(sshRequest{Op: a.dialog, Name: filepath.ToSlash(rel)}, nil, nil)
 	} else if folder {
 		err = os.Mkdir(path, 0777)
 	} else {
@@ -222,11 +232,14 @@ func (a *app) createSelection(name string, tr *selectionTransfer) error {
 	}
 	_, rest := d.root.split(c.lo())
 	data, _ := rest.split(c.hi() - c.lo())
-	var err error
-	if a.remote != nil {
-		_, err = a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len()}, nil, data)
+	root, rel, r, err := a.fileTarget(name)
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		_, err = r.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(rel), Size: data.len()}, nil, data)
 	} else {
-		_, err = createFile(filepath.Join(a.root, name), data)
+		_, err = createFile(filepath.Join(root, rel), data)
 	}
 	if err != nil {
 		return err

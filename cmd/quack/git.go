@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
+
 	"io"
-	"os"
+
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/gitguard"
 )
 
 // Higher priority changes win the single dot on a folder.
@@ -115,6 +117,27 @@ func (g *gitStatus) mark(name string) gitMark {
 		}
 	}
 	return g.base
+}
+
+// Display paths are already clean. Strip the private workspace key exactly
+// once, independent of the repository selected in the status bar.
+func (a *app) displayGit(name string) (*gitStatus, string) {
+	if !a.workspaceGitEnabled() || a.restricted() {
+		return &a.git.gitStatus, name
+	}
+	if a.workspace == nil {
+		return a.statusGitState(), name
+	}
+	key, rel, _ := strings.Cut(name, string(filepath.Separator))
+	if r := a.git.panel.byKey[key]; r != nil {
+		return &r.status, rel
+	}
+	return &a.git.gitStatus, name
+}
+
+func (a *app) displayMark(name string) gitMark {
+	g, rel := a.displayGit(name)
+	return g.mark(rel)
 }
 
 func (g *gitStatus) add(name string, m gitMark) {
@@ -248,7 +271,7 @@ func parseGitStatus(data, prefix string) gitStatus {
 	return g
 }
 
-var errGitProgram = errors.New("Git rejected unsafe repository settings · review local Git configuration")
+var errGitProgram = gitguard.ErrProgram
 
 // Parse the same local and worktree configuration as Git, without
 // following repository includes. Reject command settings even on reads.
@@ -261,68 +284,7 @@ func gitHooks(ctx context.Context, root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	hooks := os.DevNull
-	for len(data) > 0 {
-		scope, rest, ok := bytes.Cut(data, []byte{0})
-		entry, tail, found := bytes.Cut(rest, []byte{0})
-		if !ok || !found {
-			return "", errors.New("invalid Git configuration response")
-		}
-		data = tail
-		name, value, _ := bytes.Cut(entry, []byte{'\n'})
-		key := strings.ToLower(string(name))
-		switch string(scope) {
-		case "system", "global", "command":
-			// Only explicit absolute user hook directories can replace
-			// the default. Never run a repository's .git/hooks.
-			if key == "core.hookspath" {
-				hooks = os.DevNull
-				if filepath.IsAbs(string(value)) {
-					hooks = string(value)
-				}
-			}
-		case "local", "worktree":
-			if gitProgramSetting(key) {
-				return "", errGitProgram
-			}
-		default:
-			return "", errors.New("unknown Git configuration scope")
-		}
-	}
-	return hooks, nil
-}
-
-func gitProgramSetting(key string) bool {
-	section, _, _ := strings.Cut(key, ".")
-	option := key[strings.LastIndexByte(key, '.')+1:]
-	switch section {
-	case "filter", "gpg", "credential", "difftool", "mergetool", "include", "includeif", "protocol", "interactive":
-		return true
-	case "http":
-		// Match both [http] and URL-specific [http "..."] settings.
-		if strings.HasPrefix(option, "ssl") || strings.HasPrefix(option, "proxy") {
-			return true
-		}
-		switch option {
-		case "pinnedpubkey", "extraheader", "cookiefile", "savecookies", "followredirects":
-			return true
-		}
-	case "remote":
-		switch option {
-		case "uploadpack", "receivepack", "vcs", "proxy", "proxyauthmethod", "proxycommand":
-			return true
-		}
-	case "merge", "diff":
-		switch option {
-		case "driver", "command", "textconv", "external", "tool", "guitool":
-			return true
-		}
-	}
-	switch key {
-	case "core.hookspath", "core.sshcommand", "core.gitproxy", "core.askpass", "core.editor", "core.pager", "core.alternaterefscommand", "sequence.editor", "commit.gpgsign", "tag.gpgsign", "tag.forcesignannotated", "uploadpack.packobjectshook", "tar.tar.gz.command", "ssh.variant":
-		return true
-	}
-	return false
+	return gitguard.Hooks(data)
 }
 
 func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
@@ -452,6 +414,7 @@ func readGitStatus(ctx context.Context, root string, previous gitStatus) gitStat
 // The UI owns the last complete snapshot. Coalesce requests during a scan
 // and discard an outdated result if a save or rename overtook it.
 type gitTracker struct {
+	panel repoPanel
 	gitStatus
 	watch     *gitWatch
 	rows      []entry
@@ -465,6 +428,7 @@ type gitTracker struct {
 }
 
 func (g *gitTracker) stop() {
+	g.panel.stop()
 	if g.preload != nil {
 		g.preload.cancel()
 	}
@@ -475,6 +439,10 @@ func (g *gitTracker) stop() {
 }
 
 func (a *app) pollGit(now time.Time) {
+	if a.workspaceGitEnabled() {
+		a.pollRepoPanel(now)
+		return
+	}
 	if a.remote != nil {
 		return
 	}
@@ -521,7 +489,7 @@ func (a *app) pollGit(now time.Time) {
 					a.refreshReview()
 				}
 				a.checkAmend()
-				if h := a.history; h != nil {
+				if h := a.history; h != nil && h.workspaceGraph == nil {
 					moved := h.moved(status)
 					if !h.refresh && !moved {
 						// Already up to date.

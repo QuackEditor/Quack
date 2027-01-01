@@ -29,6 +29,9 @@ type revision struct {
 	carets []cursor
 }
 type document struct {
+	remoteSettings   map[string][]byte
+	sharedPath       string
+	sharedHistory    int
 	parked           map[*editorGroup]*editorView
 	wrap             *wrapLayout
 	folds, foldHints *foldSet
@@ -251,10 +254,15 @@ func (d *document) history(redo bool) {
 		d.carets = unpackCursors(prev.packed)
 	}
 	d.changed()
+	d.sharedHistory = -1
+	if redo {
+		d.sharedHistory = 1
+	}
 	d.lastType = time.Time{}
 }
 
 func (d *document) changed() {
+	d.sharedHistory = 0
 	d.cursorView = cursorIndex{}
 	d.autoPair = 0
 	d.movements = cursorHistory{}

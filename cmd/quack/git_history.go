@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -124,6 +125,8 @@ type historyBatch struct {
 }
 
 type gitHistory struct {
+	workspaceGraph *workspaceGraph
+	server         *remoteServer
 	timelineLayout
 	originalBase      *fileVersion
 	originalStats     chan originalComparison
@@ -294,9 +297,17 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 			args = append(args, "--full-history", "--", ":(top,literal)"+q.path)
 		}
 	}
-	cmd := gitCommand(ctx, root, args...)
-	if revisions != "" {
-		cmd.Stdin = strings.NewReader(revisions)
+	var cmd *exec.Cmd
+	if h.server != nil && h.file == "" {
+		cmd, err = h.server.graphCommand(ctx, revisions, q, false)
+		if err != nil {
+			return batch, err
+		}
+	} else {
+		cmd = gitCommand(ctx, root, args...)
+		if revisions != "" {
+			cmd.Stdin = strings.NewReader(revisions)
+		}
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -361,7 +372,16 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 		if count != nil {
 			// Short graphs already have an exact count at EOF.
 			go func(done chan<- int) {
-				out, _ := gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
+				var out string
+				if h.server != nil {
+					if cmd, e := h.server.graphCommand(ctx, revisions, nil, true); e == nil {
+						if data, e := cmd.Output(); e == nil {
+							out = strings.TrimSpace(string(data))
+						}
+					}
+				} else {
+					out, _ = gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
+				}
 				n, _ := strconv.Atoi(out)
 				done <- n
 			}(count)
@@ -466,14 +486,25 @@ func (a *app) startHistory(file string) *gitHistory {
 	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
 		path = staged.from
 	}
-	remote := a.remote
+	root, rel, remote, _ := a.fileTarget(file)
+	restricted := a.restricted()
+	folderWalk := a.workspace != nil || remote != nil || restricted
+	if remote != nil && !restricted {
+		h.server = remote.server
+	}
+	if a.workspace != nil {
+		path = rel
+	}
 	dir := ""
-	if file != "" && a.prefs.timelineEligible(file, a.remote != nil) {
+	if file != "" && a.prefs.timelineEligible(rel, remote != nil) {
 		dir = a.timelineDir(file)
 	}
 	go func(root string) {
 		if file != "" {
-			rows, err := loadTimeline(ctx, root, remote, dir, file)
+			rows, err := loadTimeline(ctx, root, remote, dir, rel)
+			for _, row := range rows {
+				row.file.path = file
+			}
 			if err != nil || len(rows) > 0 {
 				select {
 				case h.result <- historyBatch{rows: rows, err: err}:
@@ -481,13 +512,20 @@ func (a *app) startHistory(file string) *gitHistory {
 					return
 				}
 			}
+			if folderWalk {
+				if restricted {
+					root = ""
+				}
+				h.walkFolder(ctx, root, path, h.server)
+				return
+			}
 			h.walk(ctx, root, path, nil, nil)
 			return
 		}
 		h.source.refs, h.source.err = historyRefs(ctx, root)
 		close(h.source.ready)
 		h.walk(ctx, root, "", nil, count)
-	}(a.root)
+	}(root)
 	return h
 }
 

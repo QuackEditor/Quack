@@ -39,7 +39,7 @@ func (s *extensionScan) addServers(x *installedExtension) {
 
 // Nil if Quack has its own server for this file, or none.
 func (a *app) serverFor(name string) *extensionServer {
-	if len(a.extensions.servers) == 0 || a.remote != nil {
+	if len(a.extensions.servers) == 0 || !a.desktopExtensions() {
 		return nil
 	}
 	if language, _ := lspbridge.Language(name); language != "" {
@@ -63,10 +63,10 @@ func (a *app) language(name string) (language, group string) {
 func (a *app) serverRequest() toolRequest {
 	name := a.activeName()
 	if v := a.serverFor(name); v != nil {
-		return toolRequest{root: a.root, ext: v.ext, name: v.Command[0], scope: v.Group}
+		return toolRequest{root: a.languageRoot(), ext: v.ext, name: v.Command[0], scope: v.Group}
 	}
 	_, group := lspbridge.Language(name)
-	return toolRequest{root: a.root, name: builtinTools[group], scope: group}
+	return toolRequest{root: a.languageRoot(), name: builtinTools[group], scope: group}
 }
 
 func (a *app) serverApproved() bool {
@@ -91,6 +91,10 @@ func (a *app) reviewServer() {
 			a.askedServers = map[string]bool{}
 		}
 		a.askedServers[r.scope] = true
+	}
+	if s := a.activeRemoteServer(); s != nil {
+		a.reviewRemoteTool(s, r)
+		return
 	}
 	a.reviewTool(a.tool(r.ext, r.name, r.scope), func(ok bool) {
 		if ok {

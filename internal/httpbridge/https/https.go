@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -76,6 +77,17 @@ func Serve(ctx context.Context, q httpbridge.Request, out io.Writer, transport h
 			if q.Authorization != "" {
 				req.Header.Set("Authorization", q.Authorization)
 			}
+		}
+	case httpbridge.RemoteHelper:
+		if u.Host != "github.com" || !strings.HasPrefix(u.Path, "/QuackEditor/Quack/releases/download/") {
+			return errors.New("invalid helper address")
+		}
+		client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			u := next.URL
+			if len(via) > 3 || u.Scheme != "https" || u.User != nil || u.Host != "release-assets.githubusercontent.com" && u.Host != "objects.githubusercontent.com" {
+				return http.ErrUseLastResponse
+			}
+			return nil
 		}
 	case httpbridge.Registry:
 		if !registry.ValidURL(q.URL) {

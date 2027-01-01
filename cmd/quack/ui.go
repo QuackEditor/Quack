@@ -85,7 +85,7 @@ func (a *app) caretFocused() bool {
 
 func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	old := a.clip
-	if focused && a.prefs.KeyboardMode == vimMode && r.w >= 92 {
+	if focused && f != &a.startName && a.prefs.KeyboardMode == vimMode && r.w >= 92 {
 		mode := a.modeLabel()
 		if r.w < 146 {
 			mode = mode[:1]
@@ -96,6 +96,10 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	font := &a.files
 	mid := r.y + r.h/2
 	y, h := mid+a.fileBaseline, min(r.h, a.fieldLine())
+	if f == &a.startName {
+		font = &a.heading
+		y, h = mid+9, r.h-2
+	}
 	top := mid - h/2
 	x := r.x + 1
 	if len(f.text) == 0 {
@@ -109,9 +113,25 @@ func (a *app) inputBox(f *input, r box, placeholder string, focused bool) {
 	// Only the focused field can move its caret. Hit testing uses the
 	// same intermediate offset as the text being drawn.
 	if focused {
-		width := at + a.width(font, f.text[f.at:]) + 6
-		s := scrollList{pos: &f.scroll, stride: 1, height: r.w, count: width, motion: &a.fieldMotion}
-		a.revealRange(s, max(0, at-2), at+6, 0)
+		pad := 6
+		var width int
+		if f == &a.startName {
+			// The centered heading leaves four pixels after the text.
+			// Measure it as one run so moving the caret can't change its extent.
+			pad = 4
+			width = a.width(font, f.text)
+		} else {
+			width = at + a.width(font, f.text[f.at:])
+		}
+		s := scrollList{pos: &f.scroll, stride: 1, height: r.w, count: width + pad, motion: &a.fieldMotion}
+		if f == &a.startName && s.limit() == 0 {
+			f.scroll = 0
+			if a.fieldMotion.pos == s.pos {
+				a.fieldMotion = wheelMotion{}
+			}
+		} else {
+			a.revealRange(s, max(0, at-2), at+pad, 0)
+		}
 	}
 	x -= f.scroll.pixels(1)
 	if focused && f.at != f.anchor {
@@ -324,10 +344,33 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	heading.finish()
 }
 
+func (a *app) treeKind(e entry) gitKind {
+	if a.gitView != nil {
+		if e.dir {
+			return gitClean
+		}
+		if e.staged {
+			return a.git.staged[e.name].kind
+		}
+		return a.git.paths[e.name].work
+	}
+	g, name := a.displayGit(e.name)
+	kind := g.mark(name).kind
+	if e.dir {
+		kind = max(kind, g.folders[name])
+	}
+	return kind
+}
+
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
 	marker = a.gitColor(kind)
-	if kind == gitIgnored || !e.dir && kind != gitClean || kind == gitUntracked && a.git.untrackedDir(e.name) {
+	if kind == gitIgnored || !e.dir && kind != gitClean {
 		return marker, marker
+	}
+	if kind == gitUntracked {
+		if g, name := a.displayGit(e.name); g.untrackedDir(name) {
+			return marker, marker
+		}
 	}
 	return a.fg, marker
 }
@@ -490,18 +533,7 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	} else {
 		a.fileIcon(x, mid, e.name)
 	}
-	kind := a.git.mark(e.name).kind
-	if a.gitView != nil {
-		if e.dir {
-			kind = gitClean
-		} else if e.staged {
-			kind = a.git.staged[e.name].kind
-		} else {
-			kind = a.git.paths[e.name].work
-		}
-	} else if e.dir {
-		kind = max(kind, a.git.folders[e.name])
-	}
+	kind := a.treeKind(e)
 	color, marker := a.treeColors(e, kind)
 	clip := a.clip
 	name := filepath.Base(e.name)
@@ -534,7 +566,31 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	if showBadge {
 		room -= badgeSpace
 	}
-	if kind > gitIgnored || showBadge {
+	if a.workspace != nil && e.depth == 0 && e.dir && a.workspace.byKey[e.name] != nil {
+		f := a.workspace.byKey[e.name]
+		status := f.failure
+		if status == "" && f.pending != nil && f.listing == nil {
+			status = "Connecting…"
+		}
+		if status != "" {
+			status = a.fitLabel(&a.small, status, room/2, ellipsisEnd)
+			w := a.width(&a.small, status)
+			a.label(&a.small, left+room-w-9, baseline, status, a.dim)
+			room -= w + 18
+		}
+		name = f.shortName()
+		if f.ssh != nil {
+			host := " · " + strings.TrimPrefix(f.ssh.authority(), "ssh://")
+			right := left + room - 9
+			label := a.fitLabel(&a.files, name, room-9, ellipsisEnd)
+			left = a.label(&a.files, left, baseline, label, color)
+			host = a.fitName(&a.small, host, right-left)
+			a.label(&a.small, left, baseline, host, a.dim)
+			a.clip = clip
+			return
+		}
+		name = a.fitName(&a.files, name, room-9)
+	} else if kind > gitIgnored || showBadge {
 		name = a.fitName(&a.files, name, room)
 	}
 	end := a.label(&a.files, left, baseline, name, color)

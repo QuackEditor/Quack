@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,7 +23,31 @@ func (a *app) startCopy() error {
 		return err
 	}
 	target := filepath.Join(parent, a.field.text)
-	if _, err := os.Lstat(filepath.Join(a.root, target)); !os.IsNotExist(err) {
+	root, rel, r, err := a.fileTarget(target)
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		_, from, owner, e := a.fileTarget(source)
+		if e != nil || owner != r || r.server == nil || a.restricted() {
+			return errors.New("Set up remote tools for this folder first")
+		}
+		job := &copyJob{source: source, target: target, done: make(chan error, 1)}
+		a.copying = job
+		server := r.server
+		req := remotehost.Request{Op: "duplicate", Target: filepath.ToSlash(from), To: filepath.ToSlash(rel), Directory: a.naming.dir}
+		a.endNaming(false)
+		a.selectEntry(source)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+			defer cancel()
+			_, err := server.request(ctx, req)
+			job.done <- err
+			postWake()
+		}()
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Join(root, rel)); !os.IsNotExist(err) {
 		if err == nil {
 			return os.ErrExist
 		}
@@ -27,7 +55,7 @@ func (a *app) startCopy() error {
 	}
 	// Stage on the destination filesystem. Exclusive publication may
 	// need its own recovery directory beside this one on BSD.
-	dir, err := os.MkdirTemp(filepath.Join(a.root, parent), ".quack-copy-")
+	dir, err := os.MkdirTemp(filepath.Join(root, filepath.Dir(rel)), ".quack-copy-")
 	if err != nil {
 		return err
 	}
@@ -35,7 +63,11 @@ func (a *app) startCopy() error {
 	a.copying = job
 	a.endNaming(false)
 	a.selectEntry(source)
-	go job.run(a.root)
+	local := *job
+	local.target = rel
+	local.stage = filepath.Join(filepath.Dir(rel), filepath.Base(dir))
+	local.source = filepath.Join(filepath.Dir(rel), filepath.Base(source))
+	go local.run(root)
 	return nil
 }
 

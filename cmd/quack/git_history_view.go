@@ -378,6 +378,9 @@ func (a *app) drawCommits(s scrollList) {
 		right = gear.x - 4
 	}
 	title := "HEAD → " + h.branch
+	if h.workspaceGraph != nil {
+		title = h.branch
+	}
 	if strings.HasPrefix(h.branch, "HEAD ") {
 		title = h.branch
 	}
@@ -422,7 +425,7 @@ func (a *app) drawCommits(s scrollList) {
 	end := a.note(labelX, heading.mid+4, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
-		if h.base == nil && h.graph == nil && label != "" {
+		if h.workspaceGraph == nil && h.base == nil && h.graph == nil && label != "" {
 			// The branch can lose its "HEAD →", but keeps some room.
 			dot := a.width(&a.small, " · ")
 			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))

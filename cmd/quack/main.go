@@ -25,6 +25,9 @@ var appVersion = "dev"
 var traceOut = os.Stderr
 
 func run(ready *os.File) (err error) {
+	if len(os.Args) == 2 && os.Args[1] == "-document-hub" {
+		return runDocumentHub()
+	}
 	begin := time.Now()
 	version := flag.Bool("version", false, "print the Quack version and exit")
 	restart := flag.Bool("restart", false, "restart every open window with this executable and exit")
@@ -203,7 +206,14 @@ func run(ready *os.File) (err error) {
 			next = a.relaunch(detached)
 			return nil
 		}
+		target := a.nextWorkspace
 		a = a.returnToWelcome()
+		if target != "" {
+			done := make(chan projectResult, 1)
+			a.welcome.pending = done
+			a.welcome.progressAt = time.Now().Add(150 * time.Millisecond)
+			go func() { done <- openWelcomeFolder(ctx, target) }()
+		}
 		a.render()
 	}
 }
@@ -239,6 +249,8 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	s, win := a.session, a.win
 	defer a.watchRedraw()()
 	defer s.close()
+	defer a.stopSetups()
+	a.autoRemote()
 	defer a.git.stop()
 	defer a.blame.stop()
 	defer a.avatars.stop()
@@ -268,6 +280,12 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			defer os.Remove(p)
 		}
 	}
+	s.shareStart = make(chan struct{}, 1)
+	defer func() {
+		if a.shared != nil {
+			a.shared.stop()
+		}
+	}()
 	if stopListening, err := s.listenForRaise(postRaise); err == nil {
 		defer stopListening()
 	} else {
@@ -282,11 +300,22 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	var launching chan error
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
+	if s.workspace != nil {
+		a.workspaceWait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
+		for _, f := range s.workspace.folders {
+			if f.ssh != nil && a.WorkspaceSSH[f.Path] {
+				a.watchWorkspace(f)
+			}
+		}
+	}
 	if r := s.remote; r != nil {
 		defer a.stopRefresh()
 		defer func() { r.wait = nil }()
 		r.wait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
 		r.startWatch()
+		if t := s.current(); t != nil && t.doc != nil && t.SSHRevision != "" {
+			a.startRefresh(true)
+		}
 	}
 	for {
 		if s.remote != nil {
@@ -311,7 +340,10 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 		if (a.quit || a.closeProject) && a.syncUI.cancel != nil {
 			a.syncUI.cancel()
 		}
-		if (a.quit || a.closeProject) && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil && a.clearingCaches == nil {
+		if (a.quit || a.closeProject) && a.repoCancel != nil {
+			a.repoCancel()
+		}
+		if (a.quit || a.closeProject) && a.repoJob == nil && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil && a.clearingCaches == nil {
 			if a.cancel != nil {
 				a.cancel()
 			}
@@ -529,6 +561,9 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 		if err != nil {
 			return projectResult{err: err}
 		}
+		if !info.IsDir() && strings.HasSuffix(path, workspaceExt) {
+			return openWorkspace(ctx, path)
+		}
 		if !info.IsDir() {
 			if !allowFile {
 				return projectResult{err: fmt.Errorf("That project is no longer a folder")}
@@ -552,6 +587,11 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 	if remote != nil {
 		s.remote = remote
 		remote.multiplex()
+		s.restoreOffline()
+		if remote.windowsPath() || s.current().cached() {
+			remote.initial = []entry{}
+			return projectResult{session: s}
+		}
 		// Without a window yet, there is nobody to cancel.
 		limit, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
@@ -567,6 +607,9 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 }
 
 func (s *session) title() string {
+	if s.workspace != nil {
+		return s.workspace.title
+	}
 	if s.remote != nil {
 		return s.remote.title
 	}

@@ -131,6 +131,9 @@ func launch(q tb.Request) (terminalPTY, error) {
 			fallback = encoded
 		}
 		script := "python3 -I -c 'import os,base64;d=base64.b64decode(\"" + encoded + "\");os.chdir(d if os.path.isdir(d) else base64.b64decode(\"" + fallback + "\"));s=os.environ.get(\"SHELL\") or \"/bin/sh\";os.execl(s,s,\"-i\")'"
+		if q.WindowsSSH || len(q.Task) > 0 {
+			script = remoteLaunch(q)
+		}
 		args = append([]string{"ssh", "-tt"}, q.SSH...)
 		args = append(args, script)
 		dir = ""

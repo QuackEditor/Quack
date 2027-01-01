@@ -451,6 +451,12 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return c.webRequest(m)
 	}
 	switch m.Method {
+	case "project.readFile":
+		var q struct{ Path string }
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) { c.readWorkspaceFile(a, m, filepath.FromSlash(q.Path)) }
 	case "inlineHints.readLines":
 		return c.hintRead(m)
 	case "ui.playSound":
@@ -930,10 +936,17 @@ type extensionOpenTarget struct {
 }
 
 func (c *extensionClient) openFor(a *app, r *extensionRun, id uint64, name string, p *extensionOpenTarget) {
-	root := a.root
+	root, rel, remote, problem := a.extensionFileTarget(name)
+	if problem != nil {
+		c.reply(id, nil, problem)
+		return
+	}
 	// A missing file or a slow disk must not hold up the window.
 	c.worker(id, func() {
-		err := checkExtensionFile(root, name)
+		var err error
+		if remote == nil {
+			err = checkExtensionFile(root, rel)
+		}
 		if err != nil {
 			c.reply(id, nil, err)
 			return
@@ -1286,7 +1299,7 @@ func (a *app) scanExtensions() {
 }
 
 func (a *app) extensionPalette() (list []command) {
-	if a.remote != nil {
+	if !a.desktopExtensions() {
 		return nil
 	}
 	for _, c := range a.extensions.commands {
@@ -1309,7 +1322,7 @@ func (a *app) extensionPalette() (list []command) {
 }
 
 func (a *app) runExtensionCommand(c command) bool {
-	if a.remote != nil && c.id >= loadExtension {
+	if !a.desktopExtensions() && c.id >= loadExtension {
 		a.message("Extensions are not available in SSH projects")
 		return true
 	}
@@ -1374,7 +1387,7 @@ func (a *app) askExtensionAddress() {
 }
 
 // Tests replace it, as they have no desktop.
-var pickExtensionFolder = func(a *app, ctx context.Context) (string, error) {
+var pickDesktopFolder = func(a *app, ctx context.Context) (string, error) {
 	if a.win == nil {
 		return "", errors.New("There is no window")
 	}
@@ -1382,6 +1395,12 @@ var pickExtensionFolder = func(a *app, ctx context.Context) (string, error) {
 }
 
 func (a *app) chooseExtensionFolder() {
+	a.chooseDesktopFolder((*app).extensionFolderChosen)
+}
+
+// Use the same native chooser as the welcome screen. Dispatch its result
+// on the window thread and cancel it when leaving the current project.
+func (a *app) chooseDesktopFolder(done func(*app, string, error)) {
 	x := &a.extensions
 	if x.chosen != nil {
 		return // the picker is already open
@@ -1390,8 +1409,8 @@ func (a *app) chooseExtensionFolder() {
 	chosen := make(chan func(*app), 1)
 	x.chosen, x.stopChoice = chosen, stop
 	pick := func() {
-		dir, err := pickExtensionFolder(a, ctx)
-		chosen <- func(a *app) { a.extensionFolderChosen(dir, err) }
+		dir, err := pickDesktopFolder(a, ctx)
+		chosen <- func(a *app) { done(a, dir, err) }
 		postWake()
 	}
 	// AppKit and the Windows shell run modal dialogs on the window thread.
@@ -1546,6 +1565,7 @@ func (a *app) showPermissions(ext *installedExtension) {
 
 // Ask the host for something. Start it if needed, but never wait for it.
 func (a *app) callExtension(ext *installedExtension, method string, q extbridge.Run) (uint64, error) {
+	q.ProxyFiles = a.workspace != nil || a.remote != nil
 	q.PrivateStorage = a.PrivateStorage
 	q.Dir, q.Root, q.Allowed, q.Source = ext.dir, a.root, ext.Digest(), ext.source.URL
 	return a.sendExtension(ext, method, extbridge.Data(q))
@@ -1827,7 +1847,7 @@ func (a *app) extensionsFound() {
 	if a.shortcuts != nil {
 		a.shortcuts = a.newKeymap(a.shortcuts.saved)
 	}
-	if a.remote == nil {
+	if a.desktopExtensions() {
 		a.resolveView(x.installed)
 		a.resolvePageTabs()
 		if a.session.problems.keep(func(id string) bool { return x.byID(id) != nil }) {

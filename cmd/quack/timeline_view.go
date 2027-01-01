@@ -116,14 +116,17 @@ func (a *app) pollTimeline() {
 	if h != nil && h.file != "" && h.localResult == nil && !h.loading && h.inspect == nil && a.treeMenu == nil && w.changed.Swap(false) {
 		// Reload just the local rows without disturbing a draft comparison.
 		dir, name := a.timelineDir(h.file), h.file
-		if !a.prefs.timelineEligible(name, a.remote != nil) {
+		root, rel, remote, e := a.fileTarget(name)
+		if e != nil || !a.prefs.timelineEligible(rel, remote != nil) {
 			return
 		}
 		h.localResult = make(chan historyBatch, 1)
 		result := h.localResult
-		root, remote := a.root, a.remote
 		go func() {
-			rows, err := loadTimeline(context.Background(), root, remote, dir, name)
+			rows, err := loadTimeline(context.Background(), root, remote, dir, rel)
+			for _, row := range rows {
+				row.file.path = name
+			}
 			result <- historyBatch{rows: rows, err: err}
 			postWake()
 		}()
@@ -352,7 +355,7 @@ func (a *app) linkOriginal(h *gitHistory) {
 		defer func() { result <- counts; postWake() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		old, err := previewBlob(ctx, root, blob)
+		old, err := h.server.revisionData(ctx, root, blob)
 		if err != nil {
 			return
 		}
@@ -377,5 +380,5 @@ func (a *app) linkOriginal(h *gitHistory) {
 			counts.plus += change.added
 			counts.minus += change.removed
 		}
-	}(a.root, f.before, f.blob)
+	}(a.revisionRoot(), f.before, f.blob)
 }

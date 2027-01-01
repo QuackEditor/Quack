@@ -10,7 +10,7 @@ import (
 const statusHeight = 28
 
 type statusBar struct {
-	branch, branches, git, path, cursor, indent       box
+	repo, branch, branches, git, path, cursor, indent box
 	format, wrap, language, keyboard, color, problems box
 	copied                                            bool
 	extensions                                        [15]statusExtension
@@ -25,7 +25,7 @@ func (a *app) contentBottom() int {
 	if a.zen {
 		return a.h
 	}
-	if a.settings == nil && (a.root != "" || a.doc() != nil || a.page() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
+	if a.settings == nil && (a.root != "" || a.doc() != nil || a.page() != nil || a.statusGitState().branch != "" || a.review != nil || a.syncUI.editor != nil) {
 		return a.h - statusHeight
 	}
 	return a.h
@@ -148,17 +148,37 @@ func (a *app) picking(hint string) bool { return a.picker != nil && a.picker.hin
 // The caret beside the branch name opens the branch picker.
 const branchCaret = 20
 
+// Minimum space for the Git and Problems buttons, including their gaps.
+func (a *app) compactStatusWidth() int {
+	w := 0
+	if g := a.statusGitState(); g.branch != "" {
+		w = 94 + branchCaret + a.repoReserve() + a.width(&a.small, strconv.Itoa(g.count))
+	}
+	if e, n := a.problemCounts(); e+n > 0 {
+		w += 38 + a.width(&a.small, strconv.Itoa(e+n))
+	}
+	return w
+}
+
 func (a *app) drawBranch(mid, space int) int {
-	if a.git.branch == "" {
+	if a.statusGitState().branch == "" {
 		return 6
 	}
-	count := strconv.Itoa(a.git.count)
+	count := strconv.Itoa(a.statusGitState().count)
 	width := 36 + a.width(&a.small, count)
 	x := 6
+	if r := a.selectedRepo(); r != nil && a.workspace != nil {
+		// Split spare room between the repository and the branch. Keep
+		// the two icons and both carets even at the smallest window size.
+		extra := space - width - branchCaret - 56 - repoCaretWidth - 7
+		branch := min(a.width(&a.small, r.status.branch), extra/2)
+		x = a.drawStatusRepo(r, x, mid, extra-branch)
+		space -= x - 6
+	}
 	// Keep both Git actions accessible even when the branch name won't fit.
 	name, branchW := "", 30
 	if space >= width+90+branchCaret {
-		name = a.fitName(&a.small, a.git.branch, space-width-56-branchCaret)
+		name = a.fitName(&a.small, a.statusGitState().branch, space-width-56-branchCaret)
 		branchW = 36 + a.width(&a.small, name)
 	}
 	a.status.branch = box{x, mid - statusHeight/2, branchW, statusHeight}
@@ -290,6 +310,7 @@ func (a *app) drawProblemCount(b box, label string, errors int) {
 
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
+	s.repo = box{}
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
 	s.extensions = [15]statusExtension{}
 	top := a.contentBottom()
@@ -326,6 +347,12 @@ func (a *app) drawStatus() {
 		kind, language := d.languageFor(a.activeName())
 		if v := a.serverFor(a.activeName()); v != nil && kind == plainCode && d.languageOverride == nil {
 			language, _ = v.Language(a.activeName())
+		}
+		// Shorten the language before it can crowd out the Git controls.
+		if a.repoReserve() > 0 {
+			const wrapAndDivider, languagePadding, position = 42, 20, 48
+			room := right - a.compactStatusWidth() - wrapAndDivider - languagePadding - position - a.width(&a.small, "Spaces 8") - 16
+			language = a.fitName(&a.small, language, max(10, room))
 		}
 		w := a.width(&a.small, language) + 20
 		right -= w
@@ -365,9 +392,15 @@ func (a *app) drawStatus() {
 			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if name := a.comparedFile(); name != "" {
 			a.drawStatusFile(x, right-10, name)
-		} else if a.git.branch == "" {
+		} else if a.statusGitState().branch == "" {
 			a.note(x+10, mid+4, a.fitName(&a.small, a.title(), right-x-20), a.dim)
-		} else if a.git.dirty {
+		} else if r := a.selectedRepo(); r != nil {
+			label, fg := "Working tree clean", a.dim
+			if r.status.dirty {
+				label, fg = plural(r.status.count, "changed file"), a.gitChanged
+			}
+			a.note(x+10, mid+4, a.fitName(&a.small, label, right-x-20), fg)
+		} else if a.statusGitState().dirty {
 			a.note(x+10, mid+4, "Changes in project", a.gitChanged)
 		} else {
 			a.note(x+10, mid+4, "No changes in project", a.dim)
@@ -381,8 +414,8 @@ func (a *app) drawStatus() {
 
 	width := measure(pos) + 18
 	minLeft := 116
-	if a.git.branch != "" {
-		minLeft += 124 + branchCaret
+	if a.statusGitState().branch != "" {
+		minLeft += 124 + branchCaret + a.repoReserve()
 	}
 	// Make room for the selection and file before optional format fields.
 	indentW := measure("Spaces 8") + 16
@@ -451,11 +484,8 @@ func (a *app) drawStatus() {
 	}
 	// With a long position and a keyboard mode label, leave the Git
 	// buttons clear even at the minimum window width.
-	if a.git.branch != "" {
-		room := right - 94 - branchCaret - measure(strconv.Itoa(a.git.count))
-		if problems > 0 {
-			room -= measure(strconv.Itoa(problems)) + 38
-		}
+	if a.statusGitState().branch != "" {
+		room := right - a.compactStatusWidth()
 		if room < width {
 			pos = a.fitName(&a.small, pos, room-18)
 			width = measure(pos) + 18
@@ -493,7 +523,7 @@ func (a *app) drawStatus() {
 			return
 		}
 	}
-	mark := a.git.mark(t.Name)
+	mark := a.displayMark(t.Name)
 	gitLabel, markWidth := "", 0
 	if mark.kind != gitClean {
 		gitLabel = mark.label()
@@ -576,7 +606,8 @@ const (
 	statusBranches = indentLast + 10
 	statusProblems = indentLast + 11
 	statusColor    = indentLast + 12
-	statusExtended = indentLast + 13 // and the ones after it
+	statusRepo     = indentLast + 13
+	statusExtended = indentLast + 14 // and the ones after it
 )
 
 type statusMenuLayout struct {
@@ -742,7 +773,7 @@ func (a *app) statusKey(e event) {
 
 func (a *app) statusMouse(e event, wasY int) bool {
 	s := &a.status
-	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && s.wrap.w == 0 && s.keyboard.w == 0 && a.git.branch == "" {
+	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && s.wrap.w == 0 && s.keyboard.w == 0 && a.statusGitState().branch == "" {
 		return false
 	}
 	x, y := e.x, e.y
@@ -774,6 +805,8 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusColor
 		case s.keyboard.has(x, y):
 			id = statusKeyboard
+		case s.repo.has(x, y):
+			id = statusRepo
 		case s.branch.has(x, y):
 			id = statusBranch
 		case s.branches.has(x, y):
@@ -830,18 +863,24 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		switch id {
 		case statusWrap:
 			a.setWrap(a.wrapPath(), false)
-		case statusGit, statusBranch, statusBranches, statusKeyboard, statusFormat:
+		case statusRepo, statusGit, statusBranch, statusBranches, statusKeyboard, statusFormat:
 			a.blurFind()
 			switch id {
 			case statusKeyboard:
 				a.runCommand(command{id: pickKeyboardMode})
 			case statusFormat:
 				a.runCommand(command{id: pickEncoding})
+			case statusRepo:
+				a.pickRepository()
 			case statusBranch:
 				a.toggleBranchPanel()
 			case statusBranches:
-				a.pickBranch()
+				a.pickStatusBranch()
 			case statusGit:
+				if r := a.selectedRepo(); r != nil {
+					a.showRepoChanges(*r)
+					break
+				}
 				a.toggleGitView()
 				if a.gitView != nil {
 					unstaged := entry{dir: true}
@@ -906,13 +945,7 @@ func (a *app) drawExtensionStatus(right int) int {
 	n := 0
 	if len(a.extensions.counters) > 0 {
 		// Preserve room for compact Git, Problems, caret and indent controls.
-		reserve := 116 + a.width(&a.small, "Spaces 8")
-		if a.git.branch != "" {
-			reserve += 94 + branchCaret + a.width(&a.small, strconv.Itoa(a.git.count))
-		}
-		if e, w := a.problemCounts(); e+w > 0 {
-			reserve += 38 + a.width(&a.small, strconv.Itoa(e+w))
-		}
+		reserve := 116 + a.width(&a.small, "Spaces 8") + a.compactStatusWidth()
 		room = min(room, right-reserve)
 		var selected [12]*statusCounter
 		for i := range a.extensions.counters {

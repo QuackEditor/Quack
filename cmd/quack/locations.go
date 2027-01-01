@@ -193,7 +193,14 @@ func parseLocation(text string) (string, jumpTarget, bool) {
 
 // A project-relative name can still point outside the tree via a symlink.
 func (a *app) resolveProjectPath(name string) (string, error) {
-	return resolveProjectPath(a.root, name)
+	root, rel, r, err := a.fileTarget(name)
+	if err != nil {
+		return "", err
+	}
+	if r != nil {
+		return "", errors.New("Expected a local folder")
+	}
+	return resolveProjectPath(root, rel)
 }
 func checkRegular(path string) error {
 	st, err := os.Stat(path)
@@ -276,20 +283,24 @@ func (s *session) checkProjectFile(name string) error {
 	if !filepath.IsLocal(name) {
 		return errors.New("path outside project")
 	}
-	if s.remote != nil {
+	root, rel, r, err := s.fileTarget(name)
+	if err != nil {
+		return err
+	}
+	if r != nil {
 		_, err := s.stat(name)
 		return err
 	}
 	// A stale Git listing can contain many missing names. Only resolve
 	// symlink components for the file we are about to open.
-	info, err := os.Stat(filepath.Join(s.root, name))
+	info, err := os.Stat(filepath.Join(root, rel))
 	if err != nil {
 		return err
 	}
 	if !info.Mode().IsRegular() {
 		return errors.New("not a regular file")
 	}
-	_, err = resolveProjectPath(s.root, name)
+	_, err = resolveProjectPath(root, rel)
 	return err
 }
 

@@ -10,10 +10,11 @@ import (
 type Kind string
 
 const (
-	Avatar   Kind = "avatar"
-	Author   Kind = "author"
-	Registry Kind = "registry"
-	Markdown Kind = "markdown"
+	RemoteHelper Kind = "remote-helper"
+	Avatar       Kind = "avatar"
+	Author       Kind = "author"
+	Registry     Kind = "registry"
+	Markdown     Kind = "markdown"
 )
 
 type Request struct {
@@ -25,6 +26,8 @@ type Request struct {
 
 func (q Request) Timeout() time.Duration {
 	switch q.Kind {
+	case RemoteHelper:
+		return 90 * time.Second
 	case Avatar, Author:
 		return 6 * time.Second
 	default:

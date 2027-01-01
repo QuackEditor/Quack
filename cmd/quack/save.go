@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -53,6 +54,9 @@ func (a *app) busy(t *tab) bool {
 }
 func (a *app) saveFiles(all bool) bool {
 	if all {
+		if a.shared != nil {
+			a.shared.send(sharedMessage{Op: "save-all", Roots: a.sharedRoots()})
+		}
 		return a.queueSave(nil, nil, true)
 	}
 	if a.current() == nil {
@@ -83,6 +87,28 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 		if t.Untitled || target != nil && target != t || include != nil && !include(t) || !t.dirty() && !a.busy(t) {
 			continue
 		}
+		if root := a.syncUI.mergeWriting; root != "" {
+			if dir, _, _, err := a.fileTarget(t.Name); err == nil && dir == root {
+				a.notify(iconWarning, "Merge in progress · save again when it finishes")
+				continue
+			}
+		}
+		if a.shared != nil && t.doc != nil {
+			select {
+			case <-a.shared.connected:
+			default:
+				a.notify(iconWarning, "Shared session reconnecting · save again when connected")
+				continue
+			}
+			if a.shared.resume[t.doc.sharedPath] != nil {
+				a.notify(iconWarning, "Checking the recovered draft · save again when connected")
+				continue
+			}
+			if v := a.shared.views[t.doc.sharedPath]; v != nil && v.blocked {
+				a.notify(iconWarning, "Resolve the other window’s draft before saving "+t.Name)
+				continue
+			}
+		}
 		item := saveItem{tab: t, err: a.loadTab(t)}
 		if item.err == nil {
 			rules := t.doc.rules
@@ -96,7 +122,7 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			}
 			item.snapshot = *t.doc
 			item.capture = a.captureTimeline(t.Name, t.doc)
-			if format && a.remote == nil && !t.doc.binary() && !t.doc.readOnly {
+			if format && (a.remoteFor(t.Name) == nil || a.remoteFor(t.Name).server != nil) && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]
 				switch value := rules.get("format_on_save"); value {
 				case "", "true", "unset", id:
@@ -138,6 +164,12 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 		a.saving = batch
 		if a.remote != nil {
 			a.remote.allowSaves()
+		} else if a.workspace != nil {
+			for _, f := range a.workspace.folders {
+				if f.ssh != nil {
+					f.ssh.allowSaves()
+				}
+			}
 		}
 		batch.start()
 	}
@@ -168,12 +200,7 @@ func (batch *saveBatch) start() {
 	}
 	go func() {
 		defer close(batch.done)
-		for i := range batch.items {
-			item := &batch.items[i]
-			if item.err == nil {
-				item.err = item.capture.save(&item.snapshot, item.snapshot.save, true)
-			}
-		}
+		batch.writeFiles()
 	}()
 }
 
@@ -246,7 +273,9 @@ func (a *app) finishSave(wait bool) bool {
 	}
 	a.saving = nil
 	a.indexGoTypes(true)
-	a.git.requested = true
+	if a.workspace == nil {
+		a.git.requested = true
+	}
 	failures := batch.failures
 	a.extensions.programs.saved(len(failures) == 0)
 	for _, f := range batch.waiters {
@@ -302,6 +331,9 @@ func (batch *saveBatch) reconcile(a *app) {
 			continue
 		}
 		t.setFileError(nil)
+		if a.workspace != nil {
+			a.repoSaved(t.Name)
+		}
 		d := t.doc
 		d.disk, d.savedBOM = item.snapshot.disk, item.snapshot.bom
 		if d.version == item.snapshot.version {
@@ -326,4 +358,33 @@ func (batch *saveBatch) reconcile(a *app) {
 		}
 		t.logged = nil
 	}
+}
+
+// A stalled host must not hold up local writes or the uploads to another
+// server. Preserve the order of writes within each connection.
+func (batch *saveBatch) writeFiles() {
+	groups := map[*sshProject][]*saveItem{}
+	for i := range batch.items {
+		item := &batch.items[i]
+		var project *sshProject
+		if remote, ok := item.snapshot.disk.(*sshFile); ok {
+			project = remote.project
+		}
+		groups[project] = append(groups[project], item)
+	}
+	var wg sync.WaitGroup
+	write := func(items []*saveItem) {
+		for _, item := range items {
+			if item.err == nil {
+				item.err = item.writeShared()
+			}
+		}
+	}
+	for project, items := range groups {
+		if project != nil {
+			wg.Go(func() { write(items) })
+		}
+	}
+	write(groups[nil])
+	wg.Wait()
 }

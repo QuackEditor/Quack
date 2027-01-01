@@ -140,7 +140,10 @@ func TestWelcomeWithoutRecentProjects(t *testing.T) {
 		if l.list != (box{}) || l.divider != (box{}) || l.limit != 0 {
 			t.Fatal("empty history reserved space for Recent", l)
 		}
-		for id, b := range map[int]box{welcomeFolder: l.button, welcomeRemote: l.remote} {
+		if l.button.h >= 42 || l.button.y+l.button.h >= l.workspace.y || l.workspace.y+l.workspace.h >= l.remote.y || l.remote.y+l.remote.h > a.h-30 {
+			t.Fatal("startup buttons overlap", size, l)
+		}
+		for id, b := range map[int]box{welcomeFolder: l.button, welcomeWorkspace: l.workspace, welcomeRemote: l.remote} {
 			if b.x+b.w/2 != a.w/2 || l.hit(a.w/2, b.y+b.h/2, 0) != id {
 				t.Fatal("centered button and click target disagree", size, b)
 			}
@@ -293,7 +296,7 @@ func TestWelcomeControls(t *testing.T) {
 		e.kind, e.y = evUp, e.y+dy
 		return a.welcomeEvent(e)
 	}
-	if click(l.button, 0) != welcomeFolder || click(l.remote, 0) != welcomeRemote ||
+	if click(l.button, 0) != welcomeFolder || click(l.workspace, 0) != welcomeWorkspace || click(l.remote, 0) != welcomeRemote ||
 		click(l.list, 0) != firstRecent || click(l.list, recentHeight) != 0 {
 		t.Fatal("unexpected project on mouse release")
 	}
@@ -330,8 +333,12 @@ func TestWelcomeRemoteDialog(t *testing.T) {
 	key := func(k string) int { return a.welcomeEvent(event{kind: evKey, key: k}) }
 	key("Tab")
 	key("Tab")
+	if key("Return") != welcomeWorkspace {
+		t.Fatal("missing Open Workspace")
+	}
+	key("Tab")
 	if id := key("Return"); id != welcomeRemote {
-		t.Fatal("Open remote is not below Open folder")
+		t.Fatal("Open remote is not below Open Workspace")
 	}
 	a.chooseProject(ctx, welcomeRemote)
 	if a.form() != &a.field || !a.disabledPart(connectRemote) {
@@ -493,5 +500,103 @@ func TestWelcomeSettingsAndInstallLink(t *testing.T) {
 	a.welcomeEvent(event{kind: evText, key: "pond"})
 	if a.settings.keys.filter.text != "pond" {
 		t.Fatal("extension filter did not receive text")
+	}
+}
+
+func TestWorkspaceStartPaths(t *testing.T) {
+	a := previewApp(t)
+	a.win = &window{}
+	a.w, a.h = 1190, 790
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	a.workspace = &workspace{title: "Work"}
+	for _, path := range []string{"/home/me/site", "ssh://host/srv/api", strings.Repeat("/long", 90)} {
+		a.workspace.folders = append(a.workspace.folders, &workspaceFolder{workspaceLocation: workspaceLocation{Path: path}})
+	}
+	l := a.startLayout()
+	s := l.folders
+	if l.pathText != "" || s.count != 3 || s.stride != 21 || s.height != 3*s.stride || s.header+s.height > l.actions[0].y {
+		t.Fatal("workspace paths overlap or show manifest")
+	}
+	for i := range s.count {
+		b, label := a.startFolderRow(s, i)
+		if i < 2 && label != a.workspace.folders[i].Path || b.x+b.w > a.w {
+			t.Fatal(label, b)
+		}
+		if a.editorRegion(b.x+b.w-2, b.y+12) != editorFolderPath+editorRegion(i) {
+			t.Fatal("wrong copy target", i)
+		}
+	}
+	first, _ := a.startFolderRow(s, 0)
+	second, _ := a.startFolderRow(s, 1)
+	a.mouse(event{kind: evDown, button: 1, x: first.x + 5, y: first.y + 12})
+	a.mouse(event{kind: evUp, button: 1, x: second.x + 5, y: second.y + 12})
+	if !a.rootCopied.IsZero() || a.notice != "" {
+		t.Fatal("released on another row")
+	}
+	for len(a.workspace.folders) < 40 {
+		a.workspace.folders = append(a.workspace.folders, a.workspace.folders[0])
+	}
+	s = a.startLayout().folders
+	s.moveTo(s.limit())
+	last, _ := a.startFolderRow(s, s.count-1)
+	if s.limit() == 0 || a.editorRegion(last.x+4, last.y+12) != editorFolderPath+39 {
+		t.Fatal("last folder not reachable", last)
+	}
+}
+
+func TestWorkspaceStartRename(t *testing.T) {
+	a := workspaceFixture(t)
+	a.w, a.h = 1190, 790
+	a.win = &window{}
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	b := a.startLayout().title
+	x, y := b.x+b.w/2, b.y+b.h/2
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	if a.win.cursor != cursorText {
+		t.Fatal("missing title text cursor")
+	}
+	original := a.title()
+	clickAt(a, x, y)
+	a.typed("Cancel")
+	if a.startName.text != "Cancel" || a.picker != nil {
+		t.Fatal("expected inline edit", a.focus)
+	}
+	a.key(event{key: "Escape"})
+	if a.title() != original {
+		t.Fatal("escape renamed workspace")
+	}
+	clickAt(a, x, y)
+	a.typed("New name")
+	a.win = nil
+	a.key(event{key: "Return"})
+	if a.title() != "New name" || a.WorkspaceLayout.Name != "New name" || a.focus == startNameFocus {
+		t.Fatal("rename failed", a.title(), a.notice)
+	}
+}
+
+func TestWorkspaceStartTitleStaysCentered(t *testing.T) {
+	a := workspaceFixture(t)
+	a.w, a.h = 1190, 790
+	prepareStatusPainter(a)
+	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
+	a.focus = startNameFocus
+	f := &a.startName
+	f.set("Quack")
+	b := a.startLayout().title
+	b.x += 3
+	b.w -= 3
+	for _, key := range []string{"End", "Home", "Right", "Left", "End"} {
+		f.key(event{key: key})
+		a.inputBox(f, b, "", true)
+		if f.scroll != 0 || a.fieldMotion.pos == &f.scroll {
+			t.Fatal("title moved", key, f.scroll)
+		}
+	}
+	f.scroll = 20
+	a.inputBox(f, b, "", true)
+	if f.scroll != 0 {
+		t.Fatal("stale scroll after shortening title")
 	}
 }

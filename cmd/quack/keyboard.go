@@ -83,6 +83,19 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	if a.focus == startNameFocus {
+		a.drag = ""
+		switch e.key {
+		case "Escape":
+			a.endStartName(false)
+		case "Return", "Keypad Enter", "Tab":
+			a.endStartName(true)
+		default:
+			a.startName.key(e)
+		}
+		a.paint = true
+		return
+	}
 	a.extensions.input = time.Now()
 	a.bindEditor()
 	a.syncFind()
@@ -250,6 +263,11 @@ func skipsText(skip, s string) bool {
 // SDL can send the printable part of an Alt shortcut as a separate
 // text event. Suppress only the matching character until the next key.
 func (a *app) typed(s string) {
+	if a.focus == startNameFocus {
+		a.startName.insert(s)
+		a.paint = true
+		return
+	}
 	if a.picker != nil && (a.picker.keys.recording != 0 || a.treeMenu != nil) {
 		return
 	}

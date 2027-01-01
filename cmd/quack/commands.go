@@ -55,6 +55,13 @@ const (
 	newFile
 	newFolder
 	recoverDeleted
+	addWorkspaceRoot
+	addRemoteWorkspaceRoot
+	openWorkspaceFile
+	exportWorkspaceFile
+	sharedWindow
+	setupRemoteTools
+	workspaceGitGraph
 	openFolder
 	copyPath
 	closeSaved
@@ -244,6 +251,13 @@ var commands = []command{
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
 	{"Recover Deleted File...", "", 0, recoverDeleted},
+	{"Add Folder to Workspace...", "", 0, addWorkspaceRoot},
+	{"Add SSH Folder to Workspace...", "", 0, addRemoteWorkspaceRoot},
+	{"Open Workspace...", "", 0, openWorkspaceFile},
+	{"Save Workspace As...", "", 0, exportWorkspaceFile},
+	{"Open Folder in New Window", "", 0, sharedWindow},
+	{"Set Up Remote Tools...", "", 0, setupRemoteTools},
+	{"Workspace Git Graph", "", 0, workspaceGitGraph},
 	{"New Window", "", 0, openNewWindow},
 	{"Reopen Window", "", 0, reopenWindow},
 	{"Restart Quack", "", 0, restartQuack},
@@ -406,8 +420,20 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id == workspaceGitGraph {
+		return a.session != nil && !a.restricted() && (a.workspace != nil || a.remote != nil && a.remote.server != nil)
+	}
+	if c.id == setupRemoteTools {
+		return a.session != nil && a.remoteFor(a.activeName()) != nil && !a.restricted()
+	}
+	if c.id >= addWorkspaceRoot && c.id <= sharedWindow {
+		return a.session != nil && a.state != ""
+	}
+	if c.id == toggleGitView && a.session != nil && (a.workspace != nil || a.remote != nil && a.remote.server != nil) {
+		return true
+	}
 	if c.id == recoverDeleted {
-		return a.session != nil && a.state != "" && a.remote == nil
+		return a.session != nil && a.state != "" && (a.remote == nil || a.prefs.TimelineSSH)
 	}
 	if c.id >= foldBlock && c.id <= unfoldAll {
 		return a.canFold()
@@ -419,7 +445,7 @@ func (a *app) commandAvailable(c command) bool {
 		return a.grouped()
 	}
 	if c.id >= runTask && c.id <= cancelTask {
-		return a.session != nil && !a.restricted() && a.remote == nil
+		return a.session != nil && !a.restricted() && (a.remote == nil || a.remote.server != nil)
 	}
 	if c.id == toggleZen {
 		return a.canZen()
@@ -482,10 +508,10 @@ func (c command) available(d *document) bool {
 }
 
 func (a *app) commandKey(e event) bool {
-	if a.prefs.EnableLSP && a.focus == "code" && (e.ctrl || e.key == "F12") {
+	if (a.prefs.EnableLSP || a.workspace != nil) && a.focus == "code" && (e.ctrl || e.key == "F12") {
 		for _, action := range symbolActions {
 			k := action.event()
-			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift && a.lspAvailable() {
+			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift && (a.lspAvailable() || action.id == lspSymbols && a.workspace != nil) {
 				a.askLSP(action.id)
 				return true
 			}
@@ -539,6 +565,10 @@ func (a *app) runCommand(c command) {
 		a.runMergeAction(m, mergeAction(c.id-mergeUseCurrent), -1)
 		return
 	}
+	if (c.id == resolveConflicts || c.id == mergeOther) && a.workspaceGitEnabled() {
+		a.pickWorkspaceMerge(c.id == resolveConflicts)
+		return
+	}
 	if c.id == resolveConflicts {
 		a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
 		return
@@ -576,7 +606,7 @@ func (a *app) runCommand(c command) {
 	case reopenWindow, restartQuack:
 		a.restartFromPalette(c.id == restartQuack)
 	case checkoutBranch:
-		a.pickBranch()
+		a.pickStatusBranch()
 	case toggleGraph:
 		a.toggleBranchPanel()
 	case mergeOther:
@@ -833,6 +863,41 @@ func (a *app) runCommand(c command) {
 		a.toggleGitView()
 	case nextChangedFile, prevChangedFile:
 		a.stepChangedFile(c.id == prevChangedFile)
+	case workspaceGitGraph:
+		a.openWorkspaceGraph()
+	case setupRemoteTools:
+		a.initRemote(a.remoteFor(a.activeName()), true)
+	case sharedWindow:
+		a.openFolderWindow()
+	case addWorkspaceRoot:
+		a.askAddFolder()
+	case addRemoteWorkspaceRoot:
+		a.askAddSSHFolder()
+	case openWorkspaceFile:
+		a.workspaceLocationPrompt("Open .quack-workspace file", func(name string) error {
+			if !filepath.IsAbs(name) || !strings.HasSuffix(name, workspaceExt) {
+				return fmt.Errorf("Enter an absolute .quack-workspace path")
+			}
+			if _, err := readWorkspace(name); err != nil {
+				return err
+			}
+			a.nextWorkspace, a.closeProject = name, true
+			return nil
+		})
+	case exportWorkspaceFile:
+		a.workspaceLocationPrompt("Save Workspace As", func(name string) error {
+			if !filepath.IsAbs(name) {
+				return fmt.Errorf("Enter an absolute path")
+			}
+			if !strings.HasSuffix(name, workspaceExt) {
+				name += workspaceExt
+			}
+			if err := a.workspaceConfig().export(name); err != nil {
+				return err
+			}
+			a.message("Workspace saved · " + name)
+			return nil
+		})
 	case recoverDeleted:
 		a.recoverDeletedFiles("")
 	case newFile, newFolder:

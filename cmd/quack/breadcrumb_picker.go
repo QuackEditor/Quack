@@ -148,23 +148,31 @@ func (a *app) pickFolder(anchor box, dir string) {
 			items = append(items, item)
 		}
 	}
-	if a.remote != nil {
+	root, rel, r, err := a.fileTarget(dir)
+	if a.workspace != nil && dir == "." {
+		for _, f := range a.workspace.folders {
+			items = append(items, choice(iconFolder, f.label(), func() { a.pickFolder(anchor, f.key) }).more())
+		}
+	} else if err != nil {
+		a.message(err.Error())
+		return
+	} else if r != nil {
 		expanded := map[string]bool{}
-		for parent := dir; parent != "."; parent = filepath.Dir(parent) {
+		for parent := rel; parent != "."; parent = filepath.Dir(parent) {
 			expanded[parent] = true
 		}
-		entries, err := a.remote.list(expanded)
+		entries, err := r.list(expanded)
 		if err != nil {
 			a.message(err.Error())
 			return
 		}
 		for _, e := range entries {
-			if filepath.Dir(e.name) == dir && !(a.saving != nil && uploading(e)) {
-				add(e.name, e.dir)
+			if filepath.Dir(e.name) == rel && !(a.saving != nil && uploading(e)) {
+				add(filepath.Join(dir, filepath.Base(e.name)), e.dir)
 			}
 		}
 	} else {
-		entries, err := os.ReadDir(filepath.Join(a.root, dir))
+		entries, err := os.ReadDir(filepath.Join(root, rel))
 		if err != nil {
 			a.message(err.Error())
 			return

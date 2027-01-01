@@ -395,7 +395,7 @@ func (a *app) shortcutApplies(c command) bool {
 	case mergeUseCurrent, mergeUseIncoming, mergeUseBoth:
 		return code && a.syncUI.editor != nil
 	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols, lspRefactor, lspExtract, lspInline, lspRewrite, lspOrganizeImports, lspFixAll:
-		return code && a.prefs.EnableLSP && a.lspAvailable()
+		return code && (a.prefs.EnableLSP && a.lspAvailable() || c.id == lspSymbols && a.workspace != nil)
 	case acceptCompletion:
 		if a.syncUI.editor != nil {
 			return false // the same key resolves the merge

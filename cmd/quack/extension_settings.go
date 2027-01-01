@@ -101,7 +101,7 @@ func (a *app) extensionButtons(v *installedExtension) []extensionAction {
 
 // Pure data packs are available as soon as the user installs them.
 func (a *app) canGrantExtension(v *installedExtension) bool {
-	return a.session != nil && a.root != "" && !a.Restricted && a.remote == nil && (v.Main != "" || len(v.LanguageServers) > 0)
+	return a.session != nil && a.root != "" && !a.Restricted && a.desktopExtensions() && (v.Main != "" || len(v.LanguageServers) > 0)
 }
 
 func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extensionLines) {
@@ -429,7 +429,9 @@ func (a *app) allowExtension(x *installedExtension) {
 func (a *app) stopExtensionWorkers(x *installedExtension) {
 	a.removeFeeds(func(key statusSource) bool { return key.ext == x })
 	for id := range x.Permissions.BackgroundProcesses {
-		a.stopWorker(x, a.workerAddress(x, id))
+		for _, address := range a.workerAddresses(x, id) {
+			a.stopWorker(x, address)
+		}
 	}
 }
 

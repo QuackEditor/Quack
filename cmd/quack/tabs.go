@@ -45,6 +45,7 @@ type tabTitle struct {
 
 	owner        *tab
 	path, label  string
+	folder       string
 	name         string // the full label, before fitting
 	width, inset int
 	x, w         int
@@ -61,18 +62,35 @@ func (a *app) diffTabWidth(space, width int) int {
 func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
 	name := t.title()
+	folder := ""
+	if a.session != nil && a.workspace != nil && !t.Untitled && t.diff == nil && t.page == nil {
+		if f, _ := a.folderFor(path); f != nil {
+			folder = f.shortName()
+			// Cache the combined title as well as its width. Neither the file
+			// basename nor its folder changes during ordinary tab layout.
+			if title.path == path && title.folder == folder {
+				name = title.name
+			} else {
+				name += " · " + folder
+			}
+		}
+	}
 	if title.path != path {
 		*title = tabTitle{owner: t, path: path, name: name, width: a.width(&a.files, name)}
 	} else if title.name != name {
 		// Typing renames an unnamed tab. Keep its place in any animation.
 		title.name, title.width, title.w = name, a.width(&a.files, name), 0
 	}
-	kind := a.git.mark(path).kind
+	title.folder = folder
+	kind := a.displayMark(path).kind
 	end := tabEnd
 	if kind.badge() != "" {
 		end += tabBadge
 	}
 	limit := max(220, int(a.prefs.InterfaceSize*14))
+	if folder != "" {
+		limit = max(300, int(a.prefs.InterfaceSize*19))
+	}
 	if t.diff.whole() {
 		limit = max(limit, title.width+tabLabel+end) // always short, and ends in what tells it apart
 	}
@@ -100,21 +118,22 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 }
 
 type tabStrip struct {
-	profile     tabProfile
-	view        box
-	gitDigest   [32]byte
-	extent      int
-	offset      position
-	follow      bool // Reveal the selection until the user scrolls away.
-	titles      []tabTitle
-	drag        *tabDrag
-	landing     *tabLanding
-	transition  *tabTransition
-	swapPreview bool
-	guest       closingGuest
-	opening     time.Time // first temporary Git tab in an empty preview slot
-	overview    string    // the last title of the commit's own tab
-	last        time.Time
+	profile       tabProfile
+	view          box
+	gitDigest     [32]byte
+	folderVersion uint64
+	extent        int
+	offset        position
+	follow        bool // Reveal the selection until the user scrolls away.
+	titles        []tabTitle
+	drag          *tabDrag
+	landing       *tabLanding
+	transition    *tabTransition
+	swapPreview   bool
+	guest         closingGuest
+	opening       time.Time // first temporary Git tab in an empty preview slot
+	overview      string    // the last title of the commit's own tab
+	last          time.Time
 }
 
 func (a *app) tabList() scrollList {
@@ -129,8 +148,8 @@ func (a *app) layoutTabs(space int) {
 	r := &a.tabRow
 	r.profile = a.prefs.tabProfile(topBar - tabTop)
 	// Avoid looking up every open path and its ancestors on each frame.
-	refresh := r.view.w != space || r.gitDigest != a.git.digest
-	r.gitDigest = a.git.digest
+	refresh := r.view.w != space || r.gitDigest != a.git.digest || r.folderVersion != a.git.panel.version
+	r.gitDigest, r.folderVersion = a.git.digest, a.git.panel.version
 	r.syncTitles(a.Tabs, a.Active)
 	r.view = box{a.tabStart(), 0, space, topBar}
 	r.extent = 0

@@ -10,12 +10,14 @@ import (
 // Result storage is independent of the tab underneath and never shares the
 // ordinary editor's save or stage commands.
 type mergeEditor struct {
-	snap     syncSnapshot
-	record   *syncRecord
-	incoming string // the branch or commit being merged
-	field    input
-	problem  string
-	saveAt   time.Time // when to store what was typed
+	workspace *workspaceMerge
+	draftPath string
+	snap      syncSnapshot
+	record    *syncRecord
+	incoming  string // the branch or commit being merged
+	field     input
+	problem   string
+	saveAt    time.Time // when to store what was typed
 
 	view   *mergeView
 	indent indentation
@@ -69,7 +71,7 @@ func (c *mergeEditor) save() bool {
 		d.Scroll, d.WrapSub = v.lineAt(true, int(c.at))
 		d.Horizontal = int(c.col)
 	}
-	if e := c.record.save(); e != nil {
+	if e := c.saveDraft(); e != nil {
 		c.problem = e.Error()
 		return false
 	}

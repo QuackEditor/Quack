@@ -213,11 +213,15 @@ func (a *app) releaseLink(x, y int) {
 			}
 			return
 		}
+		if link.start >= editorFolderPath {
+			a.copyRoot(link.start)
+			return
+		}
 		switch link.start {
 		case editorDuck:
 			a.runCommand(command{id: switchProject})
 		case editorRootPath:
-			a.copyRoot()
+			a.copyRoot(link.start)
 		case editorOpenFile:
 			a.shortcutAction(event{key: "P", ctrl: true})
 		case editorSearchProject:
@@ -246,10 +250,12 @@ func (a *app) releaseLink(x, y int) {
 	}
 }
 
-type editorRegion uint8
+type editorRegion int
 
 // Whether a click does something while no file is open.
-func (r editorRegion) starts() bool { return r >= editorDuck && r <= editorTip }
+func (r editorRegion) starts() bool {
+	return r >= editorDuck && r <= editorTip || r >= editorFolderPath
+}
 
 const (
 	outsideEditor editorRegion = iota
@@ -265,6 +271,8 @@ const (
 	editorScrollbar
 	editorHexHeader
 	editorHexOpen
+	editorWorkspaceTitle
+	editorFolderPath // plus the workspace folder index
 )
 
 // Resize handles extend into the adjoining panes. They own the entire
@@ -303,8 +311,18 @@ func (a *app) editorRegion(x, y int) editorRegion {
 			if l.duck.has(x, y) {
 				return editorDuck
 			}
+			if a.workspace != nil && l.title.has(x, y) {
+				return editorWorkspaceTitle
+			}
 			if l.path.has(x, y) {
 				return editorRootPath
+			}
+			if s := l.folders; y >= s.header && y < s.header+s.height {
+				if i := s.index(y); i < s.count {
+					if b, _ := a.startFolderRow(s, i); b.has(x, y) {
+						return editorFolderPath + editorRegion(i)
+					}
+				}
 			}
 			if l.tip.has(x, y) {
 				return editorTip
@@ -443,6 +461,9 @@ func (a *app) inputHit(f *input, x int) cursor {
 	pos := 0
 	x = (x + f.scroll.pixels(1)) * 64
 	face := &a.files
+	if f == &a.startName {
+		face = &a.heading
+	}
 	for pos < len(f.text) {
 		n, w := a.labelUnit(face, f.text[pos:])
 		if x < w/2 || a.dragUnit == dragWords && x < w {
@@ -497,6 +518,9 @@ func (a *app) panelResizePress(e event) bool {
 }
 
 func (a *app) mouse(e event) {
+	if a.focus == startNameFocus && e.kind == evDown && a.editorRegion(e.x, e.y) != editorWorkspaceTitle {
+		a.endStartName(true)
+	}
 	if a.drag != "corner" && a.corner.active() {
 		a.corner, a.paint = splitCorner{}, true
 	}
@@ -912,6 +936,8 @@ func (a *app) mouse(e event) {
 			icon = cursorHand
 		case region == editorText && a.inGutter(x) && a.foldHit(x, y) >= 0:
 			icon = cursorHand
+		case region == editorWorkspaceTitle:
+			icon = cursorText
 		case !a.linkedSymbol.empty() || region.starts() || overBlame || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
 			icon = cursorHand
 		case virtual:
@@ -1252,6 +1278,19 @@ func (a *app) mouse(e event) {
 	region := a.editorRegion(x, y)
 	if region == editorDuck && e.button != 1 {
 		a.pressLogo(e)
+		return
+	}
+	if e.button == 1 && region == editorWorkspaceTitle {
+		if a.focus == startNameFocus {
+			b := a.startLayout().title
+			b.x += 3
+			a.clickInput(&a.startName, b, e)
+		} else {
+			a.focus = startNameFocus
+			a.startName.set(a.title())
+			a.startName.selectAll()
+		}
+		a.paint = true
 		return
 	}
 	if e.button == 1 && region.starts() {

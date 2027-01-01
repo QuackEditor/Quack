@@ -320,7 +320,7 @@ func (a *app) viewDue(v *extensionView) time.Time {
 // The view of the last time shows its place at once. It loads when the
 // extension is known and the user pauses.
 func (a *app) restoreExtensionView(s *savedExtensionView) {
-	if s == nil || a.remote != nil {
+	if s == nil || !a.desktopExtensions() {
 		return
 	}
 	v := &extensionView{extension: s.Extension, id: s.View, title: extensionText(s.Title, 40), selected: s.Selected, row: s.Row, expanded: make(map[string]bool)}

@@ -81,7 +81,7 @@ func (a *app) drawSearchResult(view *resultList, i, mid, maxLine int, wrap bool)
 		a.note(right, mid+4, count, a.dim)
 		right -= 12
 	} else {
-		color, _ = a.treeColors(entry{name: v.path}, a.git.mark(v.path).kind)
+		color, _ = a.treeColors(entry{name: v.path}, a.displayMark(v.path).kind)
 	}
 
 	const left = 36

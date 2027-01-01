@@ -2,37 +2,53 @@ package main
 
 // The file tree, editor, tabs and title bar duck share an anchored menu.
 type treeMenu struct {
-	dropdown     *dropdown
-	extension    *menuAction
-	git          *stageRequest
-	preview      *revisionPreview
-	gitOnly      bool
-	working      string // project-relative working file in Git Changes
-	discard      bool
-	blame        bool
-	fileTree     bool
-	fileHistory  bool
-	foldLine     int // one-based line of the gutter arrow that opened this menu
-	actions      []menuAction
-	links        []menuAction // additional commands for a web URL in a document
-	gitLabel     string
-	logo         bool
-	tab          *tab // nil on empty tab bar space
-	tabs         []tabMenuAction
-	doc          *document
-	symbolOffset int // -1 when the editor menu has no symbol actions
-	version      uint64
-	item         entry // An empty path denotes blank space below the tree.
-	x, y         int
-	selected     int
-	keyboard     bool
-	remote       bool
-	pressed      menuPress
+	dropdown                                *dropdown
+	extension                               *menuAction
+	git                                     *stageRequest
+	preview                                 *revisionPreview
+	gitOnly                                 bool
+	working                                 string // project-relative working file in Git Changes
+	discard                                 bool
+	blame                                   bool
+	fileTree                                bool
+	fileHistory                             bool
+	foldLine                                int // one-based line of the gutter arrow that opened this menu
+	actions                                 []menuAction
+	links                                   []menuAction // additional commands for a web URL in a document
+	gitLabel                                string
+	logo                                    bool
+	tab                                     *tab // nil on empty tab bar space
+	tabs                                    []tabMenuAction
+	doc                                     *document
+	symbolOffset                            int // -1 when the editor menu has no symbol actions
+	version                                 uint64
+	item                                    entry // An empty path denotes blank space below the tree.
+	x, y                                    int
+	selected                                int
+	keyboard                                bool
+	remote                                  bool
+	remoteCopy, remoteTrash, remoteRecovery bool
+	pressed                                 menuPress
 }
 
 func (a *app) showFileMenu(e event, item entry) {
-	m := &treeMenu{x: e.x, y: e.y, selected: -1, fileTree: true, remote: a.remote != nil, item: item}
-	m.fileHistory = (!m.remote || a.prefs.TimelineSSH) && !item.dir
+	if a.workspace != nil {
+		if f := a.workspace.byKey[item.name]; f != nil {
+			a.workspaceMenu(e, f)
+			return
+		}
+		if item.name == "" {
+			a.showRevisionMenu(e, a.addFolderActions()...)
+			return
+		}
+	}
+	m := &treeMenu{x: e.x, y: e.y, selected: -1, fileTree: true, remote: a.remoteFor(item.name) != nil, item: item}
+	if r := a.remoteFor(item.name); r != nil && r.server != nil && !a.restricted() {
+		m.remoteCopy = true
+		m.remoteTrash = true
+	}
+	m.remoteRecovery = m.remote && a.prefs.TimelineSSH
+	m.fileHistory = (!m.remote || m.remoteRecovery || m.remoteCopy) && !item.dir
 	kind := "file"
 	if item.dir {
 		kind = "folder"
@@ -72,7 +88,7 @@ func (m *treeMenu) treeItems() []treeAction {
 		if m.item.dir {
 			items = append(items, copyPath)
 		}
-		if !m.remote {
+		if !m.remote || m.remoteCopy {
 			items = append(items, treeAction{"duplicate", "Duplicate", iconDuplicate})
 		}
 		if !m.item.dir {
@@ -84,7 +100,7 @@ func (m *treeMenu) treeItems() []treeAction {
 		items = append(items, treeAction{"terminal", "Open in Terminal", iconTerminal})
 	}
 	if m.fileTree {
-		if !m.remote && (m.item.dir || m.item.name == "") {
+		if (!m.remote || m.remoteRecovery) && (m.item.dir || m.item.name == "") {
 			items = append(items, treeAction{"recoverDeleted", "Recover Deleted File...", iconTimeline})
 		}
 		items = append(items, treeAction{"collapseAll", "Collapse All", iconCollapseAll})
@@ -173,7 +189,7 @@ func (m *treeMenu) count() int {
 	return m.nativeCount()
 }
 
-func (m *treeMenu) hasDelete() bool { return m.item.name != "" && !m.remote }
+func (m *treeMenu) hasDelete() bool { return m.item.name != "" && (!m.remote || m.remoteTrash) }
 
 // Keep Delete last, with the extension group immediately above its divider.
 func (m *treeMenu) extensionIndex() int {

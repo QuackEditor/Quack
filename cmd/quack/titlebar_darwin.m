@@ -86,11 +86,15 @@ void layoutMacTitleBar(SDL_Window *win, int height) {
     }
 }
 
-char *pickFolder(void) {
+char *pickProjectPath(bool workspace) {
     @autoreleasepool {
         NSOpenPanel *panel = [NSOpenPanel openPanel];
-        panel.canChooseDirectories = YES;
-        panel.canChooseFiles = NO;
+        panel.canChooseDirectories = !workspace;
+        panel.canChooseFiles = workspace;
+        if (workspace) {
+            panel.title = @"Open Workspace";
+            panel.allowedFileTypes = @[@"quack-workspace"];
+        }
         panel.allowsMultipleSelection = NO;
         panel.prompt = @"Open";
         if ([panel runModal] != NSModalResponseOK) return NULL;

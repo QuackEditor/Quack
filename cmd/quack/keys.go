@@ -12,6 +12,8 @@ func (a *app) form() *input {
 		return f
 	}
 	switch a.focus {
+	case startNameFocus:
+		return &a.startName
 	case "historyQuery":
 		return a.historyField()
 	case "commit":
@@ -592,6 +594,20 @@ func (a *app) shortcutAction(e event) {
 			if e.shift && d != nil && len(d.conflict) > 0 {
 				a.prompt("conflict")
 			} else {
+				if a.workspace != nil {
+					for _, f := range a.workspace.folders {
+						if f.ssh != nil && a.WorkspaceSSH[f.Path] {
+							f.reload = true
+							if !a.Expanded[f.key] {
+								if f.pending != nil {
+									f.refresh = true
+								} else {
+									a.startWorkspaceList(f)
+								}
+							}
+						}
+					}
+				}
 				a.checkDisk()
 				a.rebuild()
 				a.scheduleSearch()

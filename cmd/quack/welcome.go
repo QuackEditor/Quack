@@ -15,6 +15,7 @@ import (
 // Hit targets are also the keyboard traversal order.
 const (
 	welcomeFolder = iota + 1
+	welcomeWorkspace
 	welcomeRemote
 	welcomeEdited
 	welcomeMissing
@@ -141,13 +142,13 @@ const (
 )
 
 type welcomeLayout struct {
-	button, remote, reopen, clear, list, divider, track box
-	headingX                                            int
-	reopenLabel, clearLabel                             string
-	untitled                                            bool // no room for the heading
-	recent                                              scrollList
-	offset, limit                                       int
-	compact                                             bool
+	button, workspace, remote, reopen, clear, list, divider, track box
+	headingX                                                       int
+	reopenLabel, clearLabel                                        string
+	untitled                                                       bool // no room for the heading
+	recent                                                         scrollList
+	offset, limit                                                  int
+	compact                                                        bool
 }
 
 func (a *app) welcomeLayout() welcomeLayout {
@@ -188,18 +189,24 @@ func (a *app) welcomeLayout() welcomeLayout {
 		l.list.w -= scrollW
 		l.track = box{l.list.x + l.list.w, l.list.y, scrollW, l.list.h}
 	}
-	l.button = box{center - 83, middle + 26, 166, 42}
+	h, gap, y := 34, 7, middle+16
 	if l.compact {
-		l.button.y -= 24
+		h, gap, y = 30, 5, middle-5
 	}
-	l.remote = l.button
-	l.remote.y += l.button.h + 10
+	l.button = box{center - 90, y, 180, h}
+	l.workspace = l.button
+	l.workspace.y += h + gap
+	l.remote = l.workspace
+	l.remote.y += h + gap
 	return l
 }
 
 func (l welcomeLayout) hit(x, y, n int) int {
 	if l.button.has(x, y) {
 		return welcomeFolder
+	}
+	if l.workspace.has(x, y) {
+		return welcomeWorkspace
 	}
 	if l.remote.has(x, y) {
 		return welcomeRemote
@@ -321,6 +328,7 @@ func (a *app) drawWelcome() {
 		a.iconLabel(b, icon, label, fg)
 	}
 	button(welcomeFolder, l.button, iconFolder, "Open folder")
+	button(welcomeWorkspace, l.workspace, iconPanelLeft, "Open Workspace")
 	button(welcomeRemote, l.remote, iconQuickOpen, "Open remote")
 
 	if len(w.projects) > 0 {
@@ -602,6 +610,10 @@ func (a *app) welcomeEvent(e event) int {
 	return 0
 }
 
+func (w *window) pickFolder(ctx context.Context) (string, error) {
+	return w.pickProjectPath(ctx, false)
+}
+
 func openWelcomeFolder(ctx context.Context, root string) projectResult {
 	if root == "" {
 		return projectResult{}
@@ -688,9 +700,9 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 		}
 		ctx, w.cancelRemote = context.WithCancel(ctx)
 		a.focus, a.drag, a.closeFocus = "connecting", "", noPart
-	case welcomeFolder:
+	case welcomeFolder, welcomeWorkspace:
 		if native {
-			root, err = a.win.pickFolder(ctx)
+			root, err = a.win.pickProjectPath(ctx, id == welcomeWorkspace)
 		}
 	case welcomeEdited:
 		projects = w.projects
@@ -705,11 +717,15 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 			done <- reopenEdited(ctx, projects, launchWindow)
 			return
 		}
-		if id == welcomeFolder && !native {
-			root, err = a.win.pickFolder(ctx)
+		if (id == welcomeFolder || id == welcomeWorkspace) && !native {
+			root, err = a.win.pickProjectPath(ctx, id == welcomeWorkspace)
 		}
 		if err != nil {
 			done <- projectResult{err: err}
+			return
+		}
+		if id == welcomeWorkspace && root != "" && !strings.HasSuffix(root, workspaceExt) {
+			done <- projectResult{err: errors.New("Choose a .quack-workspace file")}
 			return
 		}
 		done <- openWelcomeFolder(ctx, root)

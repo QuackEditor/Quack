@@ -91,7 +91,7 @@ func (a *app) newFeed(key statusSource) *statusFeed {
 
 func (a *app) setStatusCounts(id string, counts extbridge.StatusCounts) error {
 	ext := a.extensions.byID(id)
-	if ext == nil || !a.extensionAllowed(ext) || ext.API < 10 || len(ext.StatusBar) == 0 || a.remote != nil {
+	if ext == nil || !a.extensionAllowed(ext) || ext.API < 10 || len(ext.StatusBar) == 0 || !a.desktopExtensions() {
 		return extbridge.Errorf(extbridge.PermissionDenied, "Status items require project approval and API 10")
 	}
 	for key, n := range counts {
@@ -107,7 +107,7 @@ func (a *app) setStatusCounts(id string, counts extbridge.StatusCounts) error {
 }
 
 func (a *app) startStatusFeeds(ext *installedExtension) {
-	if a.remote != nil || len(ext.StatusBar) == 0 || !a.extensionAllowed(ext) {
+	if !a.desktopExtensions() || len(ext.StatusBar) == 0 || !a.extensionAllowed(ext) {
 		return
 	}
 	for id := range ext.Permissions.BackgroundProcesses {

@@ -40,6 +40,8 @@ The empty right sidebar lists available extension tools. Choose one to open its 
 
 A WebView can also own one interactive program. The project approval lists its command. The program runs in the project directory with your account's access. The extension can send it input and read its output. Closing the page, reloading extensions or revoking permission ends the program.
 
+In a workspace, an interactive WebView program starts in the active file’s folder, or the first folder when no workspace file is active. Select a local, unrestricted folder to run it. **Allow for this folder** keeps its approval separate. **Allow for all local folders** lets the extension use the current unrestricted local folders together. Folders added later need approval. You can revoke approvals in **Preferences → Git & tools**.
+
 On Linux, an extension can ask separately to keep a program running in the background. If you approve, it can keep using your account’s access even after Quack closes. Reopening its page can reconnect you to that program.
 
 ## Status bar counters

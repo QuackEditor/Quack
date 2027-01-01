@@ -83,7 +83,7 @@ func (a *app) showCodeActions(s lspSnapshot, actions []lspbridge.Action) {
 // Resolve only the chosen action against the snapshot used for the picker.
 // Even deferred edits must pass the same draft and disk checks as a rename.
 func (a *app) previewAction(s lspSnapshot, action lspbridge.Action) {
-	if !a.lspAvailable() || a.root != s.dir || a.activeName() != s.query.Name || !sameRenameText(a.doc().root, s.roots[s.query.Name]) {
+	if !a.lspAvailable() || a.languageRoot() != s.dir || a.activeName() != s.query.Name || !sameRenameText(a.doc().root, s.roots[s.query.Name]) {
 		a.message("Code action expired · request it again")
 		return
 	}

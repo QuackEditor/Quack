@@ -301,3 +301,55 @@ func TestExtensionFocusRefresh(t *testing.T) {
 		t.Fatal("started the host")
 	}
 }
+
+func TestWorkspaceExtensionGit(t *testing.T) {
+	a, c, git, push := pullFixture(t)
+	first, _ := syncFixture(t)
+	push("review")
+	target := a.root
+	git("commit", "-qm", "active folder", "--allow-empty")
+	a.root = t.TempDir()
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: first, Name: "First"}, {Path: target, Name: "Second"}, {Path: "ssh://user@example.com/srv/api"}}}))
+	name := filepath.Join(a.workspace.folders[1].key, "a")
+	a.open(name)
+	m := askQuack(t, a, c, "git.status", nil)
+	var s extbridge.GitStatus
+	must(t, json.Unmarshal(m.Data, &s))
+	if s.Subject != "active folder" {
+		t.Fatalf("wrong status %s", m.Data)
+	}
+	if _, ok := a.repoFor(a.workspace.folders[2]); ok {
+		t.Fatal("offline SSH Git")
+	}
+	a.focus = "tree"
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	if r := askQuack(t, a, c, "git.reviewPush", map[string]int{"run": 1}); r.Error != nil || a.picker == nil || a.picker.title.label != "Review Push" {
+		t.Fatal("no review", r.Error)
+	}
+	a.finishCommands(false)
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	sendQuack(c, "git.checkout", pull7)
+	waitExtensions(t, a, "checkout review", func() bool { return a.picker != nil })
+	if !strings.Contains(a.picker.title.label, "Second") {
+		t.Fatal(a.picker.title.label)
+	}
+	a.finishCommands(false)
+	if r := quackReply(t, a, c); r.Error == nil || r.Error.Code != extbridge.Cancelled {
+		t.Fatal("expected cancelled", r)
+	}
+	a.extensions.runs[1].origin = a.extensionOrigin()
+	sendQuack(c, "git.checkout", pull7)
+	waitExtensions(t, a, "checkout confirmation", func() bool { return a.picker != nil })
+	a.picker.selected = 1
+	a.finishCommands(true)
+	waitExtensions(t, a, "checkout", func() bool { a.pollRepoJob(); return a.repoJob == nil })
+	if r := quackReply(t, a, c); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	if s := snapshotFor(t, target); s.Branch != "pr/7" {
+		t.Fatal(s.Branch)
+	}
+	if s := snapshotFor(t, first); s.Branch == "pr/7" {
+		t.Fatal("switched unrelated repository")
+	}
+}

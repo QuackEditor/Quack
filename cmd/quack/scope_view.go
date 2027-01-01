@@ -256,7 +256,13 @@ func (a *app) drawBreadcrumbs(d *document, b box) {
 				break
 			}
 			end += start
-			add(name[start:end], name[:end], -1)
+			label := name[start:end]
+			if start == 0 && a.workspace != nil {
+				if f := a.workspace.byKey[label]; f != nil {
+					label = f.shortName()
+				}
+			}
+			add(label, name[:end], -1)
 			start = end + 1
 		}
 	}

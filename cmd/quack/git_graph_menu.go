@@ -28,6 +28,11 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	if h == nil || h.stale() || i < 0 || i >= len(h.rows) {
 		return
 	}
+	if h.workspaceGraph != nil {
+		h.selected, a.focus = i, a.commitFocus()
+		a.workspaceCommit(*h.workspaceGraph, h.rows[i])
+		return
+	}
 	if h.file != "" {
 		a.revisionMenu(e, i)
 		return

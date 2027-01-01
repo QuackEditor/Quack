@@ -36,7 +36,7 @@ func recentLocation(root string) (recentProject, bool) {
 		return recentProject{}, false
 	}
 	root = filepath.Clean(root)
-	return recentProject{root: root, name: filepath.Base(root)}, true
+	return recentProject{root: root, name: strings.TrimSuffix(filepath.Base(root), workspaceExt)}, true
 }
 
 func readRecent(dir string) ([]recentProject, error) {
@@ -125,6 +125,16 @@ func loadRecent() ([]recentProject, error) {
 			}
 		}
 	}
+	// Only read labels from private local state. A portable workspace
+	// file can live on an unavailable mount.
+	for i, p := range projects {
+		if strings.HasSuffix(p.root, workspaceExt) {
+			path := filepath.Join(sessionDir(base, p.root), "workspace-name")
+			if b, err := os.ReadFile(path); err == nil && len(b) > 0 && len(b) <= 4096 && !strings.ContainsAny(string(b), "\n\r\x00") {
+				projects[i].name = string(b)
+			}
+		}
+	}
 	return projects, err
 }
 
@@ -170,7 +180,7 @@ func folderMissing(root string) bool {
 	if err != nil {
 		return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 	}
-	return !info.IsDir()
+	return !info.IsDir() && !(info.Mode().IsRegular() && strings.HasSuffix(root, workspaceExt))
 }
 
 func rememberProject(root string) error {

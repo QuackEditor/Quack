@@ -74,17 +74,38 @@ type fileRules map[string]fileRule
 func (r fileRules) get(key string) string { return r[key].value }
 
 func (s *session) configureFile(t *tab, cfg projectSettings) {
+	root, rel, remote, err := s.fileTarget(t.Name)
+	if err != nil {
+		return
+	}
 	d := t.doc
-	if s.remote != nil || s.root == "" || d == nil || d.binary() || t.Untitled || !filepath.IsLocal(t.Name) {
+	if s.root == "" || d == nil || d.binary() || t.Untitled || !filepath.IsLocal(t.Name) {
 		return
 	}
 	r := fileRules{}
+	metadata := projectMetadata
+	if remote != nil {
+		if d.remoteSettings == nil {
+			return
+		}
+		metadata = func(_ string, name string) ([]byte, error) {
+			data, ok := d.remoteSettings[filepath.ToSlash(name)]
+			if !ok {
+				return nil, os.ErrNotExist
+			}
+			return data, nil
+		}
+		cfg = projectSettings{}
+		if err := json.Unmarshal(d.remoteSettings[projectSettingsPath], &cfg); err != nil {
+			cfg = projectSettings{}
+		}
+	}
 	// Resolve the closest declaration first. An explicit unset masks ancestors.
-	for dir := filepath.Dir(t.Name); ; dir = filepath.Dir(dir) {
+	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
 		name := filepath.Join(dir, ".editorconfig")
-		if b, err := projectMetadata(s.root, name); err == nil {
+		if b, err := metadata(root, name); err == nil {
 			if config, err := ec.ParseBytes(b); err == nil {
-				rel, _ := filepath.Rel(dir, t.Name)
+				rel, _ := filepath.Rel(dir, rel)
 				if def, err := config.GetDefinitionForFilename(filepath.ToSlash(rel)); err == nil {
 					for k, v := range def.Raw {
 						if _, set := r[k]; !set {
@@ -154,13 +175,28 @@ func (a *app) reloadProjectSettings() {
 		a.message("Project settings require a local project")
 		return
 	}
-	cfg, err := readProjectSettings(a.root)
+	var cfg projectSettings
+	var err error
+	if a.workspace == nil {
+		cfg, err = readProjectSettings(a.root)
+	}
 	if err != nil {
 		a.message(err.Error())
 		return
 	}
 	for _, t := range a.Tabs {
 		if t.doc != nil && t.diff == nil {
+			if a.workspace != nil {
+				root, _, r, e := a.fileTarget(t.Name)
+				if e != nil || r != nil {
+					continue
+				}
+				cfg, err = readProjectSettings(root)
+				if err != nil {
+					a.message(err.Error())
+					return
+				}
+			}
 			a.configureFile(t, cfg)
 		}
 	}

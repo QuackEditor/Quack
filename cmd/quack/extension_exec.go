@@ -178,7 +178,7 @@ func (p *extensionProgram) executable(c *extensionClient) (string, error) {
 				answer <- toolRequest{}
 				return
 			}
-			answer <- a.tool(req.ext, req.name, req.scope)
+			answer <- a.boundTool(req)
 		})
 	})
 	select {
@@ -209,7 +209,7 @@ func (p *extensionProgram) work(c *extensionClient) (any, error) {
 	case <-p.halt:
 		return nil, cancelled
 	}
-	if p.target != nil {
+	if p.target != nil && p.tool.server == nil {
 		root, err := os.OpenRoot(p.dir)
 		if err != nil {
 			return nil, err
@@ -221,18 +221,32 @@ func (p *extensionProgram) work(c *extensionClient) (any, error) {
 			return nil, extbridge.Errorf(extbridge.InvalidArgument, "Missing or invalid project target: "+p.target.Path)
 		}
 	}
-	path, err := p.executable(c)
-	if err != nil {
-		return nil, err
-	}
 	var output programOutput
-	cmd := backgroundCommand(context.Background(), path, p.args[1:]...)
-	programGroup(cmd)
-	cmd.Dir = p.dir
-	cmd.Env = toolpath.InheritedEnvironment()
-	if !p.capture {
-		cmd.Env = append(cmd.Env, "NO_COLOR=1")
+	var cmd *exec.Cmd
+	var err error
+	var feed func()
+	if p.tool.server != nil {
+		target := ""
+		if p.target != nil {
+			target = p.target.Path
+		}
+		cmd, feed, err = p.tool.remoteCommand(context.Background(), p.args[1:], "", target, slices.Contains(p.run.ext.Permissions.Targets[p.name], "{directory}"))
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		path, err := p.executable(c)
+		if err != nil {
+			return nil, err
+		}
+		cmd = backgroundCommand(context.Background(), path, p.args[1:]...)
+		cmd.Dir = p.dir
+		cmd.Env = toolpath.InheritedEnvironment()
+		if !p.capture {
+			cmd.Env = append(cmd.Env, "NO_COLOR=1")
+		}
 	}
+	programGroup(cmd)
 	cmd.Stdout, cmd.Stderr = &output, &output // the same, so the order stays
 	if p.stream != nil {
 		cmd.Stdout, cmd.Stderr = p.stream, p.stream
@@ -246,6 +260,9 @@ func (p *extensionProgram) work(c *extensionClient) (any, error) {
 	}
 	if err = cmd.Start(); err == nil {
 		p.cmd = cmd
+		if feed != nil {
+			feed()
+		}
 	}
 	p.mu.Unlock()
 	if err != nil {
@@ -336,7 +353,43 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 		if q.Args != nil {
 			scope = "arguments"
 		}
-		c.start(a, r, m.ID, q.Program, args, q.Target, channel, q.Stream, a.tool(r.ext, args[0], scope))
+		target := q.Target
+		name := a.activeName()
+		if target != nil && a.workspace != nil {
+			name = filepath.FromSlash(target.Path)
+			_, rel, _, err := a.extensionFileTarget(name)
+			if err != nil {
+				c.reply(m.ID, nil, err)
+				return
+			}
+			copy := *target
+			copy.Path = filepath.ToSlash(rel)
+			target = &copy
+			q.Target = target
+			args, err = r.ext.Permissions.ExecArguments(q)
+			if err != nil || len(args) == 0 {
+				c.reply(m.ID, nil, errToolDenied)
+				return
+			}
+		}
+		req, err := a.extensionTool(r.ext, args[0], scope, name)
+		if err != nil {
+			c.reply(m.ID, nil, err)
+			return
+		}
+		launch := func() { c.start(a, r, m.ID, q.Program, args, target, channel, q.Stream, req) }
+		if req.server != nil && req.approved.Path == "" {
+			a.reviewTool(req, func(ok bool) {
+				if !ok || r.cancelled || !a.extensionAllowed(r.ext) {
+					c.reply(m.ID, nil, errToolDenied)
+					return
+				}
+				req = a.boundTool(req)
+				launch()
+			})
+			return
+		}
+		launch()
 	}
 	if args == nil {
 		line := a.Programs[programKey(r.ext.ID, q.Program)]
@@ -362,7 +415,7 @@ func (c *extensionClient) execFor(a *app, m extbridge.Message, q extbridge.Exec)
 func (c *extensionClient) start(a *app, r *extensionRun, call uint64, name string, args []string, target *extbridge.Target, channel *outputChannel, stream bool, tool toolRequest) {
 	set := &a.extensions.programs
 	p := &extensionProgram{tool: tool,
-		ext: r.ext.ID, name: name, call: call, target: target, capture: channel != nil, run: r, args: args, dir: a.root,
+		ext: r.ext.ID, name: name, call: call, target: target, capture: channel != nil, run: r, args: args, dir: firstText(tool.root, a.root),
 		ready: make(chan bool, 1), halt: make(chan struct{}), done: make(chan struct{}),
 	}
 	// Running it again means that the user wants a new result.

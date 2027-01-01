@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/remotehost"
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
 )
 
@@ -33,6 +36,9 @@ var makeTarget = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$`)
 
 // Inspect manifests only. Running make to list targets can execute recipes.
 func discoverTasks(root string) []buildTask {
+	return tasksFromFiles(func(name string) ([]byte, error) { return projectMetadata(root, name) })
+}
+func tasksFromFiles(read func(string) ([]byte, error)) []buildTask {
 	var tasks []buildTask
 	add := func(name string, args ...string) {
 		if len(args) > 256 || len(args) == 0 || args[0] == "" || len(tasks) >= 1500 {
@@ -45,11 +51,16 @@ func discoverTasks(root string) []buildTask {
 		}
 		tasks = append(tasks, buildTask{name, args})
 	}
-	cfg, _ := readProjectSettings(root)
+	var cfg projectSettings
+	if data, e := read(projectSettingsPath); e == nil {
+		if json.Unmarshal(data, &cfg) != nil {
+			cfg = projectSettings{}
+		}
+	}
 	for _, name := range sortedPaths(cfg.Tasks) {
 		add("Project · "+name, cfg.Tasks[name]...)
 	}
-	exists := func(name string) bool { _, err := projectMetadata(root, name); return err == nil }
+	exists := func(name string) bool { _, err := read(name); return err == nil }
 	if exists("go.mod") {
 		add("Go · build", "go", "build", "./...")
 		add("Go · test", "go", "test", "./...")
@@ -64,7 +75,7 @@ func discoverTasks(root string) []buildTask {
 		Scripts        map[string]string
 		PackageManager string
 	}
-	if data, err := projectMetadata(root, "package.json"); err == nil && json.Unmarshal(data, &pkg) == nil {
+	if data, err := read("package.json"); err == nil && json.Unmarshal(data, &pkg) == nil {
 		runner := "npm"
 		if strings.HasPrefix(pkg.PackageManager, "bun@") || exists("bun.lock") || exists("bun.lockb") {
 			runner = "bun"
@@ -76,7 +87,7 @@ func discoverTasks(root string) []buildTask {
 		}
 	}
 	for _, file := range []string{"GNUmakefile", "makefile", "Makefile"} {
-		data, err := projectMetadata(root, file)
+		data, err := read(file)
 		if err != nil {
 			continue
 		}
@@ -107,10 +118,7 @@ func (a *app) taskCommand(id commandID) {
 	if a.blockRestricted() {
 		return
 	}
-	if a.remote != nil {
-		a.message("Tasks require a local project")
-		return
-	}
+
 	if id == cancelTask {
 		var names []string
 		var stops []func()
@@ -132,10 +140,55 @@ func (a *app) taskCommand(id commandID) {
 		return
 	}
 	if id == runLastTask && a.lastTask.name != "" {
-		a.startTask(a.lastTask)
+		a.startFolderTask(a.lastTask, a.lastTaskKey)
 		return
 	}
-	tasks := discoverTasks(a.root)
+	if server := a.activeRemoteServer(); server != nil {
+		key := ""
+		if a.workspace != nil {
+			key = a.activeFolder().key
+		}
+		a.asyncScan(func(ctx context.Context) func() {
+			reply, err := server.request(ctx, remotehost.Request{Op: "metadata"})
+			tasks := tasksFromFiles(func(name string) ([]byte, error) {
+				b, ok := reply.Metadata[name]
+				if !ok {
+					return nil, os.ErrNotExist
+				}
+				return b, nil
+			})
+			return func() {
+				if server != a.activeRemoteServer() {
+					return
+				}
+				if err != nil {
+					a.message(err.Error())
+					return
+				}
+				a.chooseFolderTasks(tasks, key)
+			}
+		})
+		return
+	}
+	if a.remote != nil {
+		a.message("Set up remote tools first")
+		return
+	}
+	root, key := a.root, ""
+	if a.workspace != nil {
+		f := a.activeFolder()
+		if f.ssh != nil {
+			a.message("Use the SSH terminal to run tasks")
+			return
+		}
+		if !a.canRunIn(f) {
+			return
+		}
+		root, key = f.Path, f.key
+	}
+	a.chooseFolderTasks(discoverTasks(root), key)
+}
+func (a *app) chooseFolderTasks(tasks []buildTask, key string) {
 	if len(tasks) == 0 {
 		a.message("No tasks found · add tasks to .quack/settings.json")
 		return
@@ -144,55 +197,105 @@ func (a *app) taskCommand(id commandID) {
 	for i, v := range tasks {
 		names[i] = v.name + "    " + v.command()
 	}
-	a.choices("Run Task", names, func(i int) {
+	title := "Run Task"
+	if key != "" {
+		title += " · " + key
+	}
+	a.choices(title, names, func(i int) {
 		task := tasks[i]
 		a.askMenu(choice(iconWarning, "Run in project terminal?", nil), cancelChoice(),
-			choice(iconWarning, task.command(), nil), choice(iconCheck, "Run", func() { a.startTask(task) }))
+			choice(iconWarning, task.command(), nil), choice(iconCheck, "Run", func() { a.startFolderTask(task, key) }))
 	})
 }
 
-func (a *app) startTask(task buildTask) {
-	if a.remote != nil || a.blockRestricted() {
+func (a *app) startTask(task buildTask) { a.startFolderTask(task, "") }
+func (a *app) startFolderTask(task buildTask, key string) {
+	remote := a.remote
+	if key != "" {
+		if a.workspace == nil {
+			return
+		}
+		f := a.workspace.byKey[key]
+		if f == nil || !a.canRunIn(f) {
+			return
+		}
+		remote = f.ssh
+	}
+	if remote != nil && remote.server == nil || a.blockRestricted() {
 		return
 	}
-	a.lastTask = task
+	label := task.name
+	if key != "" {
+		label = key + " · " + label
+	}
+	a.lastTask, a.lastTaskKey = task, key
 	if a.term != nil {
 	restart:
 		for _, section := range a.term.sections {
 			for _, p := range section.tabs {
-				if p.task == task.name {
+				if p.task == label && p.folderKey == key {
 					a.closeTerminal(section, p)
 					break restart
 				}
 			}
 		}
 	}
-	a.newTerminal("", true, false)
+	a.newTerminal(key, remote == nil, false)
+	if a.term == nil || a.term.current == nil || a.term.current.active.folderKey != key {
+		return
+	}
 	p := a.term.current.active
-	p.task = task.name
+	p.task = label
 	p.start.Task = slices.Clone(task.args)
-	a.session.problems.publish(taskProblemID(task.name), nil)
+	a.session.problems.publish(taskProblemID(p.task), nil)
 }
 
 func taskProblemID(name string) string { return "task:" + name }
 
 func (a *app) taskPath(name string) string {
+	key := ""
+	if a.term != nil && a.term.current != nil && a.term.current.active != nil {
+		key = a.term.current.active.folderKey
+	}
+	return a.folderTaskPath(key, name)
+}
+func (a *app) folderTaskPath(key, name string) string {
+	root := a.root
+	remote := a.remote
+	if a.workspace != nil {
+		f := a.workspace.byKey[key]
+		if f == nil {
+			return ""
+		}
+		root = f.Path
+		remote = f.ssh
+	}
+	if remote != nil {
+		root = filepath.FromSlash(remote.root)
+		if remote.windowsPath() {
+			root = strings.TrimPrefix(root, string(filepath.Separator))
+		}
+	}
 	if filepath.IsAbs(name) {
-		rel, err := filepath.Rel(a.root, name)
+		rel, err := filepath.Rel(root, name)
 		if err != nil {
 			return ""
 		}
 		name = rel
 	}
 	name = filepath.Clean(name)
-	if !filepath.IsLocal(name) || !a.projectFile(name) {
+	if !filepath.IsLocal(name) {
+		return ""
+	}
+	name = filepath.Join(key, name)
+	if !a.projectFile(name) {
 		return ""
 	}
 	return name
 }
 
 func (a *app) taskProblem(p *termPane, loc tb.TaskLocation) {
-	name := a.taskPath(loc.Path)
+	name := a.folderTaskPath(p.folderKey, loc.Path)
 	if name == "" || p.task == "" {
 		return
 	}

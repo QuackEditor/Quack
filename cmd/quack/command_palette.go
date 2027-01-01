@@ -54,11 +54,17 @@ func (a *app) offers(c command) bool {
 		return a.remote == nil && a.comparison == nil
 	case nextChange, prevChange, toggleChange:
 		return a.remote == nil || a.comparison != nil
-	case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile, toggleGitView:
+	case toggleGitView:
+		return a.remote == nil || a.workspaceGitEnabled()
+	case copyOriginal, changedFiles, openFolder, nextChangedFile, prevChangedFile:
 		return a.remote == nil
 	case resolveConflicts:
-		return a.conflictsShown()
-	case checkoutBranch, toggleGraph, searchCommits, mergeOther, rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
+		return a.conflictsShown() || a.workspaceGitEnabled() && !a.restricted()
+	case mergeOther:
+		return a.workspaceGitEnabled() && !a.restricted() || a.remote == nil && a.git.branch != ""
+	case checkoutBranch, toggleGraph, searchCommits:
+		return a.selectedRepo() != nil || a.remote == nil && a.git.branch != ""
+	case rebaseOnto, rebaseEdit, amendCommit, undoLastCommit, stashWork, listStashes:
 		return a.remote == nil && a.git.branch != ""
 	case toggleSemantic:
 		return a.prefs.EnableLSP
@@ -108,8 +114,10 @@ func (a *app) commandList(recentOnly bool) {
 	if c := (command{name: "Git: Resolve Conflicts", id: resolveConflicts}); a.offers(c) {
 		p.all = append(p.all, c)
 	}
-	if a.offers(gitCommands[0]) {
-		p.all = append(p.all, gitCommands...)
+	for _, c := range gitCommands {
+		if a.offers(c) {
+			p.all = append(p.all, c)
+		}
 	}
 	if a.prefs.EnableLSP {
 		p.all = append(p.all, command{name: "Disable LSP", id: toggleLSP})
@@ -128,6 +136,9 @@ func (a *app) commandList(recentOnly bool) {
 		}
 	} else {
 		p.all = append(p.all, command{name: "Enable LSP", id: toggleLSP})
+	}
+	if a.session != nil && a.workspace != nil {
+		p.all = append(p.all, command{"Go to Project Symbol", "T", ctrl, lspSymbols}, command{"Workspace Git Changes", "G", ctrl | shift, toggleGitView})
 	}
 	p.all = append(p.all, a.extensionPalette()...)
 	if a.prefs.customKeys() {

@@ -107,6 +107,13 @@ func TestTrashFailureLeavesOriginal(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != "replacement" {
 		t.Fatal("replacement affected", err)
 	}
+	rows, err := localTimeline(a.timelineDir("a.go"), "a.go")
+	must(t, err)
+	for _, row := range rows {
+		if row.file.event == timelineDelete {
+			t.Fatal("failed Trash recorded as a deletion")
+		}
+	}
 }
 
 func TestSystemTrash(t *testing.T) {
@@ -154,6 +161,13 @@ func TestSystemTrash(t *testing.T) {
 			if e.name == name {
 				t.Fatal("stale tree entry", name)
 			}
+		}
+	}
+	for _, name := range []string{"a.go", "src/main.go"} {
+		rows, err := localTimeline(a.timelineDir(name), name)
+		must(t, err)
+		if len(rows) != 2 || rows[0].subject != "Deleted" || rows[0].file.blob != rows[1].file.blob {
+			t.Fatal(name, rows)
 		}
 	}
 	if _, err := os.Stat(file("b.go")); err != nil {

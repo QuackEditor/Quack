@@ -211,7 +211,7 @@ func TestTimelineFirstRename(t *testing.T) {
 	rename("middle", "final")
 	rows, err := localTimeline(a.timelineDir("final"), "final")
 	must(t, err)
-	if len(rows) != 2 || !rows[0].file.renamed || !strings.Contains(rows[0].subject, "middle → final") {
+	if len(rows) != 2 || rows[0].file.event != timelineRename || !strings.Contains(rows[0].subject, "middle → final") {
 		t.Fatal(rows)
 	}
 	data, err := readSnapshot(rows[0].file.blob)
@@ -225,7 +225,7 @@ func TestTimelineFirstRename(t *testing.T) {
 	waitTimelineWrite(t, a)
 	list, err := timelineEntries(a.timelineDir("final"), true)
 	must(t, err)
-	if len(list) != 1 || list[0].renamed {
+	if len(list) != 1 || list[0].event != "" {
 		t.Fatal("stale rename after snapshot expired", list)
 	}
 	rename(".env", "plain")

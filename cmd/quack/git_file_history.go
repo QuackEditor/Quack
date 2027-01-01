@@ -10,11 +10,12 @@ import (
 
 // A path names the file at that commit, never the restore destination.
 type fileVersion struct {
-	path, blob                        string
-	before, from                      string
-	local, original, current, renamed bool
-	beforeCommit                      string
-	plus, minus                       int
+	path, blob               string
+	before, from             string
+	local, original, current bool
+	event                    timelineEvent
+	beforeCommit             string
+	plus, minus              int
 }
 
 // --follow can cross directories and omit parents. Read the resulting blob

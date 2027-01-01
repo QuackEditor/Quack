@@ -390,6 +390,7 @@ func TestRemoteTrashRecovery(t *testing.T) {
 	writer := a.timelineWriter()
 	defer func() { close(writer.queue); <-writer.done }()
 	a.prefs.TimelineExclude = ".env"
+	a.prefs.TimelineVersions = 1 // a deletion and its recovery share the same snapshot
 	target := "folder"
 	must(t, os.Mkdir(filepath.Join(dir, target), 0700))
 	for name, content := range map[string]string{"code ü.go": "text\n", ".env": "secret", "binary": "\x00\x00\x00\x00"} {
@@ -413,14 +414,20 @@ func TestRemoteTrashRecovery(t *testing.T) {
 		t.Fatalf("wrong captures: %+v", files)
 	}
 	f := files[0]
-	must(t, r.restoreDeleted(f.name, f.versions[0].path))
+	capture := timelineCapture{writer, a.timelineJob(f.name, a.prefs)}
+	must(t, capture.recoverDeleted(r.url, f.name, r, f.versions[0].path))
 	got, err := os.ReadFile(filepath.Join(dir, f.name))
 	must(t, err)
 	if string(got) != "text\n" {
 		t.Fatal("wrong recovery contents")
 	}
-	if err = r.restoreDeleted(f.name, f.versions[0].path); err == nil {
+	if err = capture.recoverDeleted(r.url, f.name, r, f.versions[0].path); err == nil {
 		t.Fatal("overwrote an existing file")
+	}
+	rows, err := localTimeline(a.timelineDir(f.name), f.name)
+	must(t, err)
+	if len(rows) != 3 || rows[0].subject != "Restored" || rows[1].subject != "Deleted" {
+		t.Fatal("wrong events after recovery and failed overwrite", rows)
 	}
 	files, _, err = deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
 	must(t, err)

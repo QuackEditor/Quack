@@ -57,7 +57,7 @@ func (a *app) saveFiles(all bool) bool {
 		if a.shared != nil {
 			a.shared.send(sharedMessage{Op: "save-all", Roots: a.sharedRoots()})
 		}
-		return a.queueSave(nil, nil, true)
+		return a.queueSave(nil, nil, saveNormal)
 	}
 	if a.current() == nil {
 		return false
@@ -66,14 +66,24 @@ func (a *app) saveFiles(all bool) bool {
 		a.promptSaveAs(false)
 		return false
 	}
-	return a.queueSave(a.current(), nil, true)
+	return a.queueSave(a.current(), nil, saveNormal)
 }
 
 // A nil target saves all dirty tabs that have a file. Staging can save a specific background tab.
 func (a *app) saveSelected(target *tab, include func(*tab) bool) bool {
-	return a.queueSave(target, include, false)
+	return a.queueSave(target, include, saveUnformatted)
 }
-func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool {
+
+type saveMode int
+
+const (
+	saveNormal saveMode = iota
+	saveUnformatted
+	saveRestore
+)
+
+func (a *app) queueSave(target *tab, include func(*tab) bool, mode saveMode) bool {
+	format := mode == saveNormal
 	if a.moving != nil {
 		a.message(waitForRename)
 		return false
@@ -122,6 +132,9 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			}
 			item.snapshot = *t.doc
 			item.capture = a.captureTimeline(t.Name, t.doc)
+			if mode == saveRestore {
+				item.capture.job.event = timelineRestore
+			}
 			if format && (a.remoteFor(t.Name) == nil || a.remoteFor(t.Name).server != nil) && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]
 				switch value := rules.get("format_on_save"); value {

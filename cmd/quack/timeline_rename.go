@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -69,19 +67,6 @@ func (j timelineWrite) moveFile(files, old, next string) error {
 	if err := mergeTimeline(src, files, next); err != nil {
 		return err
 	}
-	dir := filepath.Join(files, sessionID(next))
-	list, err := timelineEntries(dir, true)
-	if err != nil || len(list) == 0 {
-		return err
-	}
-	when := max(j.when, list[len(list)-1].when+1)
 	label := filepath.Base(j.move.old) + " → " + filepath.Base(j.move.next)
-	path := filepath.Join(dir, fmt.Sprintf("%019d.rename", when))
-	if err := atomicWrite(path, 0600, func(w io.Writer) error {
-		_, err := io.WriteString(w, label)
-		return err
-	}, nil); err != nil {
-		return err
-	}
-	return j.prune(append(list, snapshot{path: path, renamed: true}))
+	return j.recordEvent(filepath.Join(files, sessionID(next)), timelineRename, label)
 }

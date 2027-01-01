@@ -387,7 +387,9 @@ func (a *app) confirmRevision(accept bool) {
 		d.set(point(0))
 		a.editDone()
 	}
-	a.saveForGit(t, nil)
+	if a.queueSave(t, nil, saveRestore) {
+		a.saving.labelAt = gitProgressDeadline()
+	}
 }
 
 func (a *app) restoreRevisionChange(p *revisionPreview, h *gitHunk) {

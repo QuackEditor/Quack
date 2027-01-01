@@ -23,7 +23,24 @@ type timelineWriter struct {
 	done            chan struct{}
 	failed, changed atomic.Bool
 }
+type timelineEvent string
+
+const (
+	timelineRename  timelineEvent = ".rename"
+	timelineDelete  timelineEvent = ".delete"
+	timelineRestore timelineEvent = ".restore"
+)
+
+func timelineEventType(name string) timelineEvent {
+	switch ext := timelineEvent(filepath.Ext(name)); ext {
+	case timelineRename, timelineDelete, timelineRestore:
+		return ext
+	}
+	return ""
+}
+
 type timelineWrite struct {
+	event                   timelineEvent
 	dir, name               string
 	move                    *timelineMove
 	done                    chan struct{}
@@ -121,7 +138,7 @@ func (c timelineCapture) save(d *document, write func() error, existing bool) er
 
 type snapshot struct {
 	path                            string
-	renamed                         bool
+	event                           timelineEvent
 	when                            int64
 	original, lines, added, removed int
 }
@@ -140,7 +157,7 @@ func snapshots(dir string) ([]snapshot, error) {
 	return timelineEntries(dir, false)
 }
 
-func timelineEntries(dir string, renames bool) ([]snapshot, error) {
+func timelineEntries(dir string, events bool) ([]snapshot, error) {
 	if dir == "" {
 		return nil, nil
 	}
@@ -156,13 +173,13 @@ func timelineEntries(dir string, renames bool) ([]snapshot, error) {
 		}
 		v.path = filepath.Join(dir, e.Name())
 		if !v.parse(e.Name()) {
-			if !renames || !strings.HasSuffix(e.Name(), ".rename") {
+			v.event = timelineEventType(e.Name())
+			if !events || v.event == "" {
 				continue
 			}
-			if _, err := fmt.Sscanf(e.Name(), "%d.rename", &v.when); err != nil {
+			if _, err := fmt.Sscanf(e.Name(), "%d"+string(v.event), &v.when); err != nil {
 				continue
 			}
-			v.renamed = true
 		}
 		list = append(list, v)
 	}
@@ -217,7 +234,12 @@ func (j timelineWrite) store() error {
 	if j.move != nil {
 		err = j.rename()
 	} else {
-		err = j.saveSnapshot(files)
+		if j.event != timelineDelete {
+			err = j.saveSnapshot(files)
+		}
+		if err == nil && j.event != "" {
+			err = j.recordEvent(j.dir, j.event, "")
+		}
 	}
 	if err == nil && j.budget > 0 {
 		err = trimTimeline(filepath.Dir(files), int64(j.budget)<<20)
@@ -249,7 +271,7 @@ func (j timelineWrite) append() error {
 	if len(list) > 0 {
 		j.when = max(j.when, list[len(list)-1].when+2)
 		for _, last := range slices.Backward(list) {
-			if last.renamed {
+			if last.event != "" {
 				continue
 			}
 			prev, err = readSnapshot(last.path)
@@ -301,14 +323,15 @@ func (j timelineWrite) append() error {
 	return j.prune(list)
 }
 
-// Renames share the preceding snapshot. Bound their count separately
-// so a rename never evicts a saved version.
+// Events share the preceding snapshot. Bound each kind separately so
+// even a single retained version can show both deletion and recovery.
 func (j timelineWrite) prune(list []snapshot) error {
-	saves, renames := 0, 0
+	saves := 0
+	events := make(map[timelineEvent]int)
 	for _, v := range slices.Backward(list) {
-		if v.renamed {
-			renames++
-			if renames <= j.versions && saves < j.versions {
+		if v.event != "" {
+			events[v.event]++
+			if events[v.event] <= j.versions && saves < j.versions {
 				continue
 			}
 		} else {
@@ -339,7 +362,7 @@ func trimTimeline(root string, limit int64) error {
 			return err
 		}
 		var v snapshot
-		if d.Type().IsRegular() && (v.parse(d.Name()) || strings.HasSuffix(d.Name(), ".rename")) {
+		if d.Type().IsRegular() && (v.parse(d.Name()) || timelineEventType(d.Name()) != "") {
 			info, e := d.Info()
 			if e != nil {
 				return e
@@ -393,4 +416,20 @@ func writeSnapshot(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+func (j timelineWrite) recordEvent(dir string, event timelineEvent, label string) error {
+	list, err := timelineEntries(dir, true)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	when := max(j.when, list[len(list)-1].when+1)
+	path := filepath.Join(dir, fmt.Sprintf("%019d%s", when, event))
+	if err := atomicWrite(path, 0600, func(w io.Writer) error {
+		_, err := io.WriteString(w, label)
+		return err
+	}, nil); err != nil {
+		return err
+	}
+	return j.prune(append(list, snapshot{path: path, event: event}))
 }

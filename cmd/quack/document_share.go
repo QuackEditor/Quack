@@ -349,7 +349,7 @@ func (a *app) receiveShared(m sharedMessage) {
 	}
 	if m.Op == "save" {
 		if v.rev == m.Revision && !v.pending && !v.blocked && t.dirty() && !a.busy(t) {
-			a.queueSave(t, nil, true)
+			a.queueSave(t, nil, saveNormal)
 		}
 		return
 	}

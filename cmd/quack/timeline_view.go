@@ -31,7 +31,7 @@ func loadTimeline(ctx context.Context, root string, remote *sshProject, dir, nam
 	rows, err := localTimeline(dir, name)
 	lock.Close()
 	for i := range rows {
-		if rows[i].file.renamed {
+		if rows[i].file.event != "" {
 			continue
 		}
 		if err == nil && !rows[i].file.original && matchesSavedFile(ctx, root, remote, rows[i].file) {
@@ -74,12 +74,24 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 	var rows []historyCommit
 	var previous string
 	for _, v := range list {
-		if v.renamed {
-			label, err := os.ReadFile(v.path)
-			if err == nil && len(label) > 0 && previous != "" {
-				f := &fileVersion{local: true, renamed: true, path: name, before: previous, blob: previous, plus: -1}
-				rows = append(rows, historyCommit{file: f, id: fmt.Sprintf("rename-%d", v.when), subject: "Renamed · " + string(label), when: v.when / 1e9})
+		if v.event != "" {
+			if previous == "" {
+				continue
 			}
+			title := "Deleted"
+			switch v.event {
+			case timelineRename:
+				label, err := os.ReadFile(v.path)
+				if err != nil || len(label) == 0 {
+					continue
+				}
+				title = "Renamed · " + string(label)
+			case timelineRestore:
+				title = "Restored"
+			}
+			f := &fileVersion{local: true, event: v.event, path: name, before: previous, blob: previous, plus: -1}
+			id := fmt.Sprintf("%s-%d", v.event[1:], v.when)
+			rows = append(rows, historyCommit{file: f, id: id, subject: title, when: v.when / 1e9})
 			continue
 		}
 		f := &fileVersion{local: true, path: name, blob: v.path, before: previous, plus: v.added, minus: v.removed}
@@ -263,10 +275,17 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 		}
 	}
 	glyph, tint, title := iconSave, a.dim, c.subject
-	if f.renamed {
+	switch f.event {
+	case timelineRename:
 		glyph = iconRename
-	} else if !f.local {
-		glyph, tint = iconTimelineCommit, a.laneColor(c.lane)
+	case timelineDelete:
+		glyph = iconTrash
+	case timelineRestore:
+		glyph = iconRestore
+	default:
+		if !f.local {
+			glyph, tint = iconTimelineCommit, a.laneColor(c.lane)
+		}
 	}
 	if right > 26 {
 		a.icon(glyph, 16, mid, tint)

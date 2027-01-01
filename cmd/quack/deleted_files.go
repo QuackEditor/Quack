@@ -14,7 +14,8 @@ import (
 
 // Trash is still the primary backup. Bound the extra work for large folders
 // and never follow a link or descend into Git's private data.
-func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
+func captureDeleted(s *session, p preferences, w *timelineWriter, name string) []string {
+	var dirs []string
 	remaining, files := 32<<20, 1000
 	var last timelineWrite
 	filepath.WalkDir(filepath.Join(s.root, name), func(path string, d fs.DirEntry, err error) error {
@@ -46,6 +47,7 @@ func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
 			w.queue <- last
 		}
 		j.after, j.when = data, time.Now().UnixNano()
+		dirs = append(dirs, j.dir)
 		last = j
 		remaining -= len(data)
 		files--
@@ -60,6 +62,7 @@ func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
 		w.queue <- last
 		<-last.done
 	}
+	return dirs
 }
 
 func recoveryPath(name string) bool {
@@ -264,12 +267,9 @@ func (a *app) recoverVersion(file deletedFile) {
 				return
 			}
 			a.copying = j
+			capture := timelineCapture{a.timelineWriter(), a.timelineJob(file.name, a.prefs)}
 			go func() {
-				if r != nil {
-					j.done <- r.restoreDeleted(rel, v.path)
-				} else {
-					j.done <- restoreDeleted(root, rel, v.path)
-				}
+				j.done <- capture.recoverDeleted(root, rel, r, v.path)
 			}()
 		})
 		if i == 0 {
@@ -284,7 +284,7 @@ func (a *app) recoverVersion(file deletedFile) {
 
 // Read and verify the whole snapshot before creating anything. An exclusive
 // create protects files recreated by another window while the picker was open.
-func restoreDeleted(root, name, path string) error {
+func (c timelineCapture) recoverDeleted(root, name string, remote *sshProject, path string) error {
 	if !recoveryPath(name) {
 		return os.ErrInvalid
 	}
@@ -292,6 +292,22 @@ func restoreDeleted(root, name, path string) error {
 	if err != nil {
 		return err
 	}
+	if remote != nil {
+		err = remote.writeRecovered(name, data)
+	} else {
+		err = writeRecovered(root, name, data)
+	}
+	if err == nil && c.writer != nil {
+		j := c.job
+		j.after, j.when, j.event = data, time.Now().UnixNano(), timelineRestore
+		j.done = make(chan struct{})
+		c.writer.queue <- j
+		<-j.done
+	}
+	return err
+}
+
+func writeRecovered(root, name string, data []byte) error {
 	project, err := os.OpenRoot(root)
 	if err != nil {
 		return err
@@ -330,17 +346,10 @@ func restoreDeleted(root, name, path string) error {
 
 // The existing Save As protocol creates parent directories and installs
 // the file exclusively, even if a different window recreated it meanwhile.
-func (r *sshProject) restoreDeleted(name, snapshot string) error {
-	if !recoveryPath(name) {
-		return os.ErrInvalid
-	}
-	data, err := readSnapshot(snapshot)
-	if err != nil {
-		return err
-	}
+func (r *sshProject) writeRecovered(name string, data []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	content := (*tree)(nil).replace(0, 0, string(data))
-	_, err = r.exchange(ctx, &r.saves, sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: len(data), Parents: true}, nil, content)
+	_, err := r.exchange(ctx, &r.saves, sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: len(data), Parents: true}, nil, content)
 	return err
 }

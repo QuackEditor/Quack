@@ -33,6 +33,11 @@ func TestRecoverDeletedFile(t *testing.T) {
 		a.finishCopy()
 		time.Sleep(time.Millisecond)
 	}
+	rows, err := localTimeline(a.timelineDir("a.go"), "a.go")
+	must(t, err)
+	if len(rows) != 2 || rows[0].subject != "Restored" {
+		t.Fatal("recovery missing from history", rows)
+	}
 	data, err := os.ReadFile(path)
 	must(t, err)
 	if string(data) != "hello world\n" || a.current().missing || contents(a.doc().root) != "drafthello world\n" {
@@ -130,4 +135,8 @@ func TestRecoverDeletedAfterSave(t *testing.T) {
 	if string(data) != "hello world\n" {
 		t.Fatal(string(data))
 	}
+}
+
+func restoreDeleted(root, name, path string) error {
+	return (timelineCapture{}).recoverDeleted(root, name, nil, path)
 }

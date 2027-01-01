@@ -79,7 +79,7 @@ func TestMacSidebar(t *testing.T) {
 		row, list := a.searchRow(), a.sidebarList()
 		if row.y != a.barHeight() || row.x != 0 || row.w != a.Width || row.h < a.fieldLine() ||
 			list.top() != row.y+row.h || list.top()+list.height != a.contentBottom() ||
-			a.sidebarTrack(list).y != list.top() || a.editorList().top() != row.y {
+			a.sidebarTrack(list).y != list.top() || a.editorList().top() != row.y+a.breadcrumbHeight(a.doc()) {
 			t.Fatal("misaligned Mac sidebar", row, list)
 		}
 	}

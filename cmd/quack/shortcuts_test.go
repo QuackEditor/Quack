@@ -125,6 +125,9 @@ func TestCustomShortcutInEveryMode(t *testing.T) {
 			t.Fatal("expected edits")
 		}
 		pressKeys(a, "Alt+F")
+		if a.saving == nil || !a.finishSave(true) {
+			t.Fatal(mode, "save shortcut did not finish")
+		}
 		a.typed("f") // SDL can send the letter as well
 		if a.dialog != "" {
 			t.Fatal(mode, "opened", a.dialog)

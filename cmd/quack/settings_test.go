@@ -396,7 +396,7 @@ func TestCompactInputLayouts(t *testing.T) {
 		a.prefs.InterfaceSize = size
 		a.fonts()
 		h := a.barHeight()
-		if size <= 24 && h != bar || a.editorList().top() != h || a.sidebarList().top() != h {
+		if size <= 24 && h != bar || a.editorList().top() != h+a.breadcrumbHeight(a.doc()) || a.sidebarList().top() != h {
 			t.Fatal("mismatched top offsets", size, h)
 		}
 		for _, mode := range []string{"find", "replace", "goto"} {

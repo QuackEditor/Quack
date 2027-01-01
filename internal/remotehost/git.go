@@ -27,9 +27,19 @@ type GitRequest struct {
 	Remote, Ref, Tip                   string `json:",omitempty"`
 }
 
-// GraphArgs keeps the local and SSH graph wire format identical.
-func GraphArgs() []string {
-	return []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "--max-count=500", "--date-order", "--all", "-z", "--format=%H%x00%ct%x00%aN%x00%aE%x00%s%x00%P"}
+// StreamGraph runs only the fixed graph and count commands. The client
+// sends full object IDs on stdin so a ref change cannot reorder later pages.
+func StreamGraph(root string, q GitRequest, tips string, out io.Writer) error {
+	if q.Operation != "Graph" && q.Operation != "GraphCount" {
+		return os.ErrInvalid
+	}
+	for id := range strings.SplitSeq(strings.TrimSuffix(tips, "\n"), "\n") {
+		if !objectID(id) {
+			return os.ErrInvalid
+		}
+	}
+	_, err := gitContext(context.Background(), root, q, tips, out)
+	return err
 }
 
 func patchOptions() []string {
@@ -54,9 +64,13 @@ func Git(root string, q GitRequest) (GitReply, error) {
 }
 
 func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error) {
-	var reply GitReply
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
+	return gitContext(ctx, root, q, "", nil)
+}
+
+func gitContext(ctx context.Context, root string, q GitRequest, tips string, stream io.Writer) (GitReply, error) {
+	var reply GitReply
 	// Read-only history requests have a separate, bounded reply. Never run
 	// them through the mutation lock or let an oversized blob fill memory.
 	var history bool
@@ -66,6 +80,10 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		c.WaitDelay = time.Second
 		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 		c.Stdin = strings.NewReader(input)
+		if history && stream != nil {
+			c.Stdout = stream
+			return "", c.Run()
+		}
 		if history {
 			pipe, err := c.StdoutPipe()
 			if err != nil {
@@ -127,9 +145,28 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		history = true
 		_, err = git("", "for-each-ref", "--sort=-committerdate", "--format=%(objectname)%00%(refname:strip=2)", "refs/heads")
 		return reply, err
-	case "Graph":
+	case "Graph", "GraphCount":
+		if stream == nil {
+			return reply, os.ErrInvalid
+		}
 		history = true
-		_, err = git("", GraphArgs()...)
+		if q.Operation == "GraphCount" {
+			_, err = git(tips, "rev-list", "--count", "--stdin")
+			return reply, err
+		}
+		format := "--format=%H%x00%ct%x00%aN%x00%aE%x00%s%x00%P"
+		if q.Mode == "message" {
+			format += "%x00%B"
+		}
+		args := []string{"log", "--no-show-signature", "--no-notes", "--no-decorate", "--no-color", "-z", "--date-order", format, "--stdin"}
+		if q.Name != "" {
+			name, e := nativeName(q.Name)
+			if e != nil {
+				return reply, e
+			}
+			args = append(args, "--full-history", "--", ":(top,literal)"+filepath.ToSlash(name))
+		}
+		_, err = git(tips, args...)
 		return reply, err
 	case "Timeline":
 		name, e := nativeName(q.Name)

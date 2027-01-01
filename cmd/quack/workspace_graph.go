@@ -1,8 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -73,20 +77,14 @@ func (a *app) showRepoGraph(g workspaceGraph) {
 }
 
 func startRepoGraph(g workspaceGraph) *gitHistory {
-	h, ctx, _ := newHistoryWalk("")
+	h, ctx, count := newHistoryWalk("")
 	h.workspaceGraph = &g
-	h.head, h.branch = g.repo.status.head, g.repo.status.branch
-	h.count, h.next = nil, nil
-	close(h.source.ready)
 	repo := g.repo
+	h.head, h.branch, h.server = repo.status.head, repo.status.branch, repo.server
 	go func() {
-		b, err := readRepoGraph(ctx, repo)
-		b.done, b.err = true, err
-		select {
-		case h.result <- b:
-			postWake()
-		case <-ctx.Done():
-		}
+		h.source.refs, h.source.err = repoHistoryRefs(ctx, repo)
+		close(h.source.ready)
+		h.walk(ctx, repo.root, "", nil, count)
 	}()
 	return h
 }
@@ -120,31 +118,38 @@ func (s *remoteServer) gitData(ctx context.Context, op, name string) ([]byte, er
 	return reply.Git.Data, err
 }
 
-func readRepoGraph(ctx context.Context, repo folderRepo) (historyBatch, error) {
-	var data []byte
-	var err error
-	if repo.server != nil {
-		data, err = repo.server.gitData(ctx, "Graph", "")
-	} else {
-		var extra bool
-		data, extra, err = readGitOutput(gitCommand(ctx, repo.root, remotehost.GraphArgs()...), maxDiffBytes)
-		if extra {
-			err = errPreviewLarge
+// Use one SSH pipe for the walk. Backpressure at historyPage boundaries
+// pauses Git without retaining the rest of the output in either process.
+func (s *remoteServer) graphCommand(ctx context.Context, tips string, q *historyQuery, count bool) (*exec.Cmd, error) {
+	req := remotehost.Request{Op: "graph", Root: s.project.root, Protocol: remotehost.Protocol, InputSize: len(tips)}
+	req.Git.Operation = "Graph"
+	if count {
+		req.Git.Operation = "GraphCount"
+	} else if q != nil {
+		req.Git.Name = q.path
+		if q.text != "" {
+			req.Git.Mode = "message"
 		}
 	}
+	header, err := json.Marshal(req)
 	if err != nil {
-		return historyBatch{}, err
+		return nil, err
 	}
-	b, err := parseRepoHistory(data, false)
-	if err != nil {
-		return b, err
-	}
+	cmd := s.project.sshCommand(ctx, s.command)
+	cmd.Stdin = io.MultiReader(bytes.NewReader(append(header, '\n')), strings.NewReader(tips))
+	return cmd, nil
+}
+
+func repoHistoryRefs(ctx context.Context, repo folderRepo) (map[string][]historyRef, error) {
 	var refs []gitRef
 	for name, id := range repo.snapshot.Refs {
 		refs = append(refs, gitRef{name: name, id: id})
 	}
 	if repo.server != nil {
-		raw, _ := repo.server.gitData(ctx, "MergeRefs", "")
+		raw, err := repo.server.gitData(ctx, "MergeRefs", "")
+		if err != nil {
+			return nil, err
+		}
 		for line := range strings.SplitSeq(string(raw), "\n") {
 			f := strings.Split(line, "\x00")
 			if len(f) == 4 && f[2] == "" {
@@ -153,30 +158,20 @@ func readRepoGraph(ctx context.Context, repo folderRepo) (historyBatch, error) {
 		}
 	}
 	slices.SortFunc(refs, func(a, b gitRef) int { return strings.Compare(a.name, b.name) })
-	labels := groupHistoryRefs(refs)
-	for i := range b.rows {
-		b.rows[i].refs = labels[b.rows[i].id]
-	}
-	return b, nil
+	return groupHistoryRefs(refs), nil
 }
 
 // The server uses the same NUL-delimited commit and file records as a
 // single-folder walk. No display names or repository paths are parsed.
-func parseRepoHistory(data []byte, file bool) (historyBatch, error) {
+func parseRepoTimeline(data []byte) (historyBatch, error) {
 	var b historyBatch
-	var graph historyGraph
 	r := gitReader{data: string(data)}
 	for len(r.data) > 0 {
 		c, ok := r.commit()
 		if !ok {
 			return historyBatch{}, r.err
 		}
-		if file {
-			r.fileChange(&c)
-		} else {
-			graph.connect(&c, r.field())
-			b.columns = max(b.columns, len(graph), c.lane+1)
-		}
+		r.fileChange(&c)
 		if r.err != nil {
 			return historyBatch{}, r.err
 		}
@@ -190,7 +185,7 @@ func (h *gitHistory) walkFolder(ctx context.Context, root, path string, server *
 		data, err := server.gitData(ctx, "Timeline", filepath.ToSlash(path))
 		var b historyBatch
 		if err == nil {
-			b, err = parseRepoHistory(data, true)
+			b, err = parseRepoTimeline(data)
 		}
 		b.err, b.done = err, true
 		select {

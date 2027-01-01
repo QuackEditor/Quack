@@ -278,6 +278,9 @@ func (a *app) pollRepoGraph() {
 	if full {
 		next.fromPanel, next.query = h.fromPanel, h.query
 		a.history = next
+		if next.query.text != "" {
+			a.updateHistoryQuery()
+		}
 	} else {
 		a.graph = next
 	}

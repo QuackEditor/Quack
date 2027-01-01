@@ -167,16 +167,20 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 		t.Fatal("replayed a stale commit")
 	}
 	must(t, repo.readRemote(t.Context()))
-	graph, e := readRepoGraph(t.Context(), repo)
-	must(t, e)
 	o, e := repo.patch(t.Context(), "CommitPatch", repo.status.head)
 	must(t, e)
 	if o.count != 1 || o.files[0].name != "go.mod" || o.added != 1 || !o.external {
 		t.Fatal("bad remote commit diff", o)
 	}
-	if len(graph.rows) != 2 || graph.rows[0].subject != "remote commit" {
-		t.Fatal("remote graph", graph.rows)
-	}
+	t.Run("paging", func(t *testing.T) {
+		dir, _ := gitFixture(t)
+		project, e := parseSSH("ssh://test.invalid" + dir)
+		must(t, e)
+		defer project.close()
+		helper, e := project.installRemote(t.Context(), p, data)
+		must(t, e)
+		testWorkspaceGraphPaging(t, dir, helper)
+	})
 	t.Run("repository selector", func(t *testing.T) {
 		local, _ := syncFixture(t)
 		a := historyApp(t, t.TempDir())
@@ -213,7 +217,7 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 	})
 	log, e := server.gitData(t.Context(), "Timeline", "go.mod")
 	must(t, e)
-	history, e := parseRepoHistory(log, true)
+	history, e := parseRepoTimeline(log)
 	must(t, e)
 	if len(history.rows) != 1 || history.rows[0].subject != "remote commit" {
 		t.Fatal("remote Timeline", history.rows)

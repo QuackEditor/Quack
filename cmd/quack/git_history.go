@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -296,9 +297,17 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 			args = append(args, "--full-history", "--", ":(top,literal)"+q.path)
 		}
 	}
-	cmd := gitCommand(ctx, root, args...)
-	if revisions != "" {
-		cmd.Stdin = strings.NewReader(revisions)
+	var cmd *exec.Cmd
+	if h.server != nil && h.file == "" {
+		cmd, err = h.server.graphCommand(ctx, revisions, q, false)
+		if err != nil {
+			return batch, err
+		}
+	} else {
+		cmd = gitCommand(ctx, root, args...)
+		if revisions != "" {
+			cmd.Stdin = strings.NewReader(revisions)
+		}
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -363,7 +372,16 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 		if count != nil {
 			// Short graphs already have an exact count at EOF.
 			go func(done chan<- int) {
-				out, _ := gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
+				var out string
+				if h.server != nil {
+					if cmd, e := h.server.graphCommand(ctx, revisions, nil, true); e == nil {
+						if data, e := cmd.Output(); e == nil {
+							out = strings.TrimSpace(string(data))
+						}
+					}
+				} else {
+					out, _ = gitRun(ctx, root, revisions, "rev-list", "--count", "--stdin")
+				}
 				n, _ := strconv.Atoi(out)
 				done <- n
 			}(count)
@@ -727,9 +745,6 @@ func (a *app) readHistory(h *gitHistory) bool {
 				a.notify(iconWarning, b.err.Error())
 			} else {
 				h.total = len(h.rows)
-				if h == a.history && h.workspaceGraph != nil && h.query.text != "" {
-					a.updateHistoryQuery()
-				}
 			}
 		}
 		return true

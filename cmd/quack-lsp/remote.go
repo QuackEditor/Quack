@@ -68,6 +68,15 @@ func remoteSession(in io.Reader, out io.Writer) error {
 	case "duplicate", "trash-review", "trash":
 		reply.Revision, err = remotehost.Entry(root, req)
 		return send(err)
+	case "graph":
+		if req.InputSize <= 0 || req.InputSize > 32<<20 {
+			return os.ErrInvalid
+		}
+		tips := make([]byte, req.InputSize)
+		if _, err = io.ReadFull(reader, tips); err != nil {
+			return err
+		}
+		return remotehost.StreamGraph(root, req.Git, string(tips), out)
 	case "git":
 		if req.InputSize != 0 {
 			if req.Git.Operation != "ResolveConflict" && req.Git.Operation != "SaveConflict" || req.InputSize < 0 || req.InputSize > remotehost.MaxMergeFile {

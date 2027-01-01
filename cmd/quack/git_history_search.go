@@ -80,9 +80,6 @@ func (a *app) updateHistoryQuery() {
 	a.stopScroll()
 	a.paint = true
 	next := graph
-	if graph.workspaceGraph != nil && graph.loading {
-		return
-	}
 	if strings.TrimSpace(h.query.text) != "" {
 		next = a.searchHistory(graph)
 	}
@@ -122,19 +119,11 @@ func (a *app) searchHistory(graph *gitHistory) *gitHistory {
 	start := time.Now().Add(100 * time.Millisecond) // debounce typing before the search
 	h := &gitHistory{match: matchOptions{IgnoreCase: true}.compile(q.text), graph: graph, source: graph.source, query: graph.query, base: graph.base, branch: graph.branch, head: graph.head,
 		selected: -1, total: -1, cancel: cancel, loading: true, labelAt: time.Now().Add(historyHold), result: ch, next: next}
+	root := a.root
 	if graph.workspaceGraph != nil {
 		h.workspaceGraph = graph.workspaceGraph
-		h.loading = false
-		h.next = nil
-		for _, c := range graph.rows {
-			if q.matches(c, c.subject) {
-				h.rows = append(h.rows, c)
-			}
-		}
-		h.total = len(h.rows)
-		h.columns = graph.columns
-		h.selectLoaded(0, true)
-		return h
+		h.server = graph.server
+		root = graph.workspaceGraph.repo.root
 	}
 	go func(root string) {
 		select {
@@ -143,7 +132,7 @@ func (a *app) searchHistory(graph *gitHistory) *gitHistory {
 		case <-time.After(time.Until(start)):
 		}
 		h.walk(ctx, root, "", &q, nil)
-	}(a.root)
+	}(root)
 	return h
 }
 

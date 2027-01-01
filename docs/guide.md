@@ -200,7 +200,7 @@ The folder name at the left of the status bar selects a Git repository. By defau
 
 Click the branch name beside the folder to show or hide the Git panel below the file tree. The arrow beside the branch opens **Switch Branch…** for that repository. You can switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching. Click the change count to review files in the selected repository. The gear in the panel header reveals Git actions.
 
-Use the panel’s search button or **Workspace Git Graph** in the palette to search up to 500 recent commits by subject, author or commit ID. Changing repositories keeps the search text. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions.
+Use the panel’s search button or **Workspace Git Graph** in the palette to search the full history by message, author or commit ID. The graph loads older commits as you scroll. Changing repositories keeps the search text. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions.
 
 Extensions read Git status and request push or checkout reviews for the active file’s folder. Without an active file, Quack uses the first workspace folder. Check the folder, remote and ref before confirming a checkout. An existing branch can only be updated by fast-forward.
 

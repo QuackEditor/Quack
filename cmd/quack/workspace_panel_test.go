@@ -87,6 +87,7 @@ func TestWorkspaceRepoPanel(t *testing.T) {
 	a.openHistorySearch()
 	a.history.query.set("server")
 	a.updateHistoryQuery()
+	waitRepoPanel(t, a)
 	if a.history.total != 1 {
 		t.Fatal("selected repo search")
 	}

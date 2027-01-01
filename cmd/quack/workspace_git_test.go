@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"github.com/QuackEditor/Quack/internal/remotehost"
 	"os"
 	"path/filepath"
@@ -66,6 +67,7 @@ func TestWorkspaceTimelineAndGraph(t *testing.T) {
 	}
 	a.history.query.set("author:Quack move")
 	a.updateHistoryQuery()
+	waitHistory(t, a)
 	if a.history.total != 1 || a.history.rows[0].subject != "move file" {
 		t.Fatal("graph search", a.history.rows)
 	}
@@ -150,5 +152,71 @@ func TestWorkspacePatches(t *testing.T) {
 	}
 	if _, e := repo.patch(ctx, "Stage", "a"); e == nil {
 		t.Fatal("preview accepted mutation")
+	}
+}
+
+func TestWorkspaceGraphPaging(t *testing.T) {
+	dir, _ := gitFixture(t)
+	testWorkspaceGraphPaging(t, dir, nil)
+}
+
+func testWorkspaceGraphPaging(t *testing.T, dir string, server *remoteServer) {
+	t.Helper()
+	const commits = historyPage*3 + 9
+	var input strings.Builder
+	for i := 0; i < commits; i++ {
+		msg := fmt.Sprintf("change-%04d", i)
+		fmt.Fprintf(&input, "commit refs/heads/test/main\ncommitter Quack <test@example.org> %d +0000\ndata %d\n%s\n\n", 1700000000+i, len(msg), msg)
+	}
+	_, err := gitRun(t.Context(), dir, input.String(), "fast-import", "--quiet")
+	must(t, err)
+	a := historyApp(t, t.TempDir())
+	a.w, a.h = 1100, 700
+	loc := dir
+	if server != nil {
+		loc = server.project.url
+	}
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: loc}}}))
+	if server != nil {
+		f := a.workspace.folders[0]
+		f.ssh.server = server
+		a.WorkspaceSSH = map[string]bool{f.Path: true}
+	}
+	a.prefs.GraphPanel, a.git.requested = true, true
+	waitRepoPanel(t, a)
+	h := a.graph
+	if h == nil {
+		t.Fatal("missing graph", a.notice)
+	}
+	if len(h.rows) != historyPage || h.total != commits || h.next == nil {
+		t.Fatal("first page", len(h.rows), h.total, h.err)
+	}
+	// Find a commit outside the loaded page before scrolling.
+	a.openHistorySearch()
+	a.history.query.set("change-0000")
+	a.updateHistoryQuery()
+	waitRepoPanel(t, a)
+	if len(a.history.rows) != 1 || a.history.rows[0].subject != "change-0000" {
+		t.Fatal("search", len(a.history.rows), a.history.err)
+	}
+	a.clearHistorySearch()
+	a.clearHistorySearch()
+	waitRepoPanel(t, a)
+	h = a.graph
+	for h.next != nil {
+		before := len(h.rows)
+		h.row = position(before - 4)
+		waitRepoPanel(t, a)
+		if len(h.rows) <= before {
+			t.Fatal("stalled", before, h.err)
+		}
+	}
+	if len(h.rows) != commits {
+		t.Fatal("loaded", len(h.rows))
+	}
+	for i, c := range h.rows {
+		if c.subject != fmt.Sprintf("change-%04d", commits-i-1) {
+			t.Fatal(i, c.subject)
+		}
 	}
 }

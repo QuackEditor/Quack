@@ -16,10 +16,29 @@ import (
 // Only the latest save can represent the editable file. Check its bytes on
 // the history worker because another tool or a checkout may have changed it.
 func loadTimeline(ctx context.Context, root string, remote *sshProject, dir, name string) ([]historyCommit, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	files := filepath.Dir(dir)
+	lock, err := lockTimeline(files)
+	if err != nil {
+		return nil, err
+	}
+	if err = importTimeline(files, timelineFull(root, name)); err != nil {
+		lock.Close()
+		return nil, err
+	}
 	rows, err := localTimeline(dir, name)
-	if err == nil && len(rows) > 0 && !rows[0].file.original && matchesSavedFile(ctx, root, remote, rows[0].file) {
-		rows[0].file.current = true
-		rows[0].subject = "Current"
+	lock.Close()
+	for i := range rows {
+		if rows[i].file.renamed {
+			continue
+		}
+		if err == nil && !rows[i].file.original && matchesSavedFile(ctx, root, remote, rows[i].file) {
+			rows[i].file.current = true
+			rows[i].subject = "Current"
+		}
+		break
 	}
 	return rows, err
 }
@@ -51,21 +70,29 @@ func matchesSavedFile(ctx context.Context, root string, remote *sshProject, f *f
 }
 
 func localTimeline(dir, name string) ([]historyCommit, error) {
-	list, err := snapshots(dir)
+	list, err := timelineEntries(dir, true)
 	var rows []historyCommit
-	for i, v := range list {
-		f := &fileVersion{local: true, path: name, blob: v.path, plus: v.added, minus: v.removed}
-		if i > 0 {
-			f.before = list[i-1].path
-		} else {
+	var previous string
+	for _, v := range list {
+		if v.renamed {
+			label, err := os.ReadFile(v.path)
+			if err == nil && len(label) > 0 && previous != "" {
+				f := &fileVersion{local: true, renamed: true, path: name, before: previous, blob: previous, plus: -1}
+				rows = append(rows, historyCommit{file: f, id: fmt.Sprintf("rename-%d", v.when), subject: "Renamed · " + string(label), when: v.when / 1e9})
+			}
+			continue
+		}
+		f := &fileVersion{local: true, path: name, blob: v.path, before: previous, plus: v.added, minus: v.removed}
+		if previous == "" {
 			f.plus = v.lines
 			f.minus = 0
 		}
 		label := "File saved"
-		if v.original != 0 {
+		if v.original != 0 && previous == "" {
 			f.original = true
 			label = "Original version"
 		}
+		previous = v.path
 		rows = append(rows, historyCommit{file: f, id: fmt.Sprintf("save-%d", v.when), subject: label, when: v.when / 1e9})
 	}
 	slices.Reverse(rows)
@@ -105,15 +132,17 @@ func (h *gitHistory) filterTimeline() {
 }
 
 func (a *app) pollTimeline() {
-	if a.session == nil || a.timeline == nil {
+	if a.session == nil {
 		return
 	}
 	w := a.timeline
-	if w.failed.Swap(false) {
+	if w != nil && w.failed.Swap(false) {
 		a.notify(iconWarning, "Could not update local history")
 	}
 	h := a.history
-	if h != nil && h.file != "" && h.localResult == nil && !h.loading && h.inspect == nil && a.treeMenu == nil && w.changed.Swap(false) {
+	if h != nil && h.file != "" && h.localResult == nil && !h.loading && h.inspect == nil && a.treeMenu == nil &&
+		(w != nil && w.changed.Swap(false) || h.localRefresh) {
+		h.localRefresh = false
 		// Reload just the local rows without disturbing a draft comparison.
 		dir, name := a.timelineDir(h.file), h.file
 		root, rel, remote, e := a.fileTarget(name)
@@ -234,7 +263,9 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 		}
 	}
 	glyph, tint, title := iconSave, a.dim, c.subject
-	if !f.local {
+	if f.renamed {
+		glyph = iconRename
+	} else if !f.local {
 		glyph, tint = iconTimelineCommit, a.laneColor(c.lane)
 	}
 	if right > 26 {

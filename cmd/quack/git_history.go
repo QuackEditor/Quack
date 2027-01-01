@@ -134,6 +134,7 @@ type gitHistory struct {
 
 	timelineRows             []historyCommit
 	localResult              chan historyBatch
+	localRefresh             bool
 	hideLocal, hideGit       bool
 	fromBlame, returnChanges bool
 	fromPanel                bool        // an inspection or search opened from the panel

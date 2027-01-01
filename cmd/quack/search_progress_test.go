@@ -495,7 +495,7 @@ func TestQuickOpenProjectHistory(t *testing.T) {
 	must(t, os.Remove(filepath.Join(root, "garden.out")))
 	search("", "d.go")
 	a.clearSearch()
-	must(t, a.session.rename("d.go", "new.go"))
+	must(t, a.session.rename("d.go", "new.go", a.prefs))
 	search("", "new.go")
 	other, err := openSession(t.TempDir())
 	must(t, err)

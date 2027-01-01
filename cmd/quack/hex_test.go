@@ -69,7 +69,7 @@ func TestBinaryHeaderOpen(t *testing.T) {
 command -p printf '%s\n' "$@" >> "$OPEN_LOG"
 `), 0700))
 	const name = "-my duck #1 & $photo.png"
-	must(t, a.session.rename("sample", name))
+	must(t, a.session.rename("sample", name, a.prefs))
 	a.typed("ff")
 	d := a.doc()
 	before := d.main()

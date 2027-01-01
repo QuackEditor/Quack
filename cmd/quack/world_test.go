@@ -175,7 +175,7 @@ func TestWorldLocalTimeline(t *testing.T) {
 	a.Tabs = nil
 	a.session.capture = a.captureWorld
 	a.open(name)
-	job := a.prefs.timelineJob(a.timelineDir(name), name)
+	job := a.timelineJob(name, a.prefs)
 	job.before, job.after, job.original, job.when = []byte("before"), []byte("current"), true, time.Now().UnixNano()
 	must(t, job.store())
 	a.loadHistory(name)

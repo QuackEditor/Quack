@@ -189,7 +189,7 @@ func TestStatusIndentationAndSession(t *testing.T) {
 	if a.doc().indent != (indentation{4, true}) {
 		t.Fatal("override leaked to another file")
 	}
-	must(t, a.session.rename("a.go", "moved.go"))
+	must(t, a.session.rename("a.go", "moved.go", a.prefs))
 	a.session.close()
 	s, err := openSession(root)
 	must(t, err)

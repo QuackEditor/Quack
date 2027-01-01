@@ -427,6 +427,9 @@ func (a *app) receiveShared(m sharedMessage) {
 		}
 		d.disk, d.saved, d.savedBOM = disk, saved, m.SavedBOM
 		t.logged = nil
+		if h := a.history; h != nil && h.file == t.Name {
+			h.localRefresh = true
+		}
 	} else if v.base != m.Base {
 		conflict()
 		return

@@ -187,11 +187,11 @@ func TestSSHCreateRenameAndBinary(t *testing.T) {
 		t.Fatal("binary transfer")
 	}
 	if runtime.GOOS == "linux" {
-		if err := s.rename(name, "empty"); err == nil {
+		if err := s.rename(name, "empty", defaults()); err == nil {
 			t.Fatal("rename replaced destination")
 		}
-		must(t, s.rename(name, "other"))
-		must(t, s.rename("src", "dir"))
+		must(t, s.rename(name, "other", defaults()))
+		must(t, s.rename("src", "dir", defaults()))
 		name = "dir/other"
 	}
 	d.apply([]change{{0, 1, "X"}}, false)

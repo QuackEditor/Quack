@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -32,22 +31,13 @@ func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
 		if d.IsDir() || !d.Type().IsRegular() || !p.timelineEligible(rel, false) {
 			return nil
 		}
-		j := p.timelineJob(s.timelineDir(rel), rel)
+		j := s.timelineJob(rel, p)
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > int64(min(remaining, j.limit)) {
-			return nil
-		}
-		f, err := openCopySource(path, false)
 		if err != nil {
 			return nil
 		}
-		defer f.Close()
-		current, err := f.Stat()
-		if err != nil || !os.SameFile(info, current) {
-			return nil
-		}
-		data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
-		if err != nil || int64(len(data)) != info.Size() || binarySample(data, false) {
+		data := readTimelineFile(path, info, min(remaining, j.limit))
+		if data == nil {
 			return nil
 		}
 		// Enforce the global budget once for the whole batch.
@@ -96,10 +86,28 @@ func missingHistory(root, dir, name, folder string, p preferences) deletedFile {
 	if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 		return deletedFile{}
 	}
-	return historyVersions(dir, name)
+	return historyVersions(root, dir, name)
 }
-func historyVersions(dir, name string) deletedFile {
-	versions, err := snapshots(filepath.Join(dir, sessionID(name)))
+
+// Older snapshots have only a hash. A supplied relative path lets us
+// locate them under every possible project root and record their name.
+func olderHistory(root, dir, name, folder string, p preferences) (deletedFile, error) {
+	if !recoveryPath(name) || !p.timelineEligible(name, false) || folder != "" && !withinEntry(name, folder) {
+		return deletedFile{}, nil
+	}
+	lock, err := lockTimeline(dir)
+	if err != nil {
+		return deletedFile{}, err
+	}
+	defer lock.Close()
+	if err := importTimeline(dir, filepath.Join(root, name)); err != nil {
+		return deletedFile{}, err
+	}
+	return missingHistory(root, dir, name, folder, p), nil
+}
+
+func historyVersions(root, dir, name string) deletedFile {
+	versions, err := snapshots(filepath.Join(dir, sessionID(timelineFull(root, name))))
 	if err != nil || len(versions) == 0 {
 		return deletedFile{}
 	}
@@ -113,34 +121,27 @@ func deletedFiles(ctx context.Context, root, dir, folder string, p preferences) 
 
 func deletedHistory(ctx context.Context, root, dir, folder string, p preferences, r *sshProject) ([]deletedFile, bool, error) {
 	var candidates []string
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, false, nil
-	}
+	var files []deletedFile
+	lock, err := lockTimeline(dir)
 	if err != nil {
 		return nil, false, err
 	}
-	var files []deletedFile
-	legacy := false
-	for _, entry := range entries {
-		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
+	legacy, err := visitTimelines(ctx, dir, root, folder, func(full, name string) error {
+		if p.timelineEligible(name, r != nil) {
+			candidates = append(candidates, name)
 		}
-		if !entry.IsDir() {
-			continue
-		}
-		history := filepath.Join(dir, entry.Name())
-		raw, err := os.ReadFile(filepath.Join(history, "path"))
-		if os.IsNotExist(err) && len(entry.Name()) == sessionIDLength {
-			legacy = true
-		}
-		if err == nil && sessionID(string(raw)) == entry.Name() {
-			if r != nil {
-				name := string(raw)
-				if recoveryPath(name) && p.timelineEligible(name, true) && (folder == "" || withinEntry(name, folder)) {
-					candidates = append(candidates, name)
-				}
-			} else if f := missingHistory(root, dir, string(raw), folder, p); f.name != "" {
+		return nil
+	})
+	lock.Close()
+	if err != nil {
+		return nil, false, err
+	}
+	if r == nil {
+		for _, name := range candidates {
+			if ctx.Err() != nil {
+				return nil, false, ctx.Err()
+			}
+			if f := missingHistory(root, dir, name, folder, p); f.name != "" {
 				files = append(files, f)
 			}
 		}
@@ -159,7 +160,7 @@ func deletedHistory(ctx context.Context, root, dir, folder string, p preferences
 			}
 			for i, name := range names {
 				if result.Files[name].Missing {
-					if v := historyVersions(dir, batch[i]); v.name != "" {
+					if v := historyVersions(root, dir, batch[i]); v.name != "" {
 						files = append(files, v)
 					}
 				}
@@ -204,7 +205,7 @@ func (a *app) recoverDeletedFiles(folder string) {
 		rel = ""
 	}
 	folder = rel
-	dir, p := filepath.Dir(a.timelineDir(prefix)), a.prefs
+	dir, p := a.timelineFiles(), a.prefs
 	a.asyncScan(func(ctx context.Context) func() {
 		files, legacy, err := deletedHistory(ctx, root, dir, folder, p, r)
 		return func() {
@@ -226,13 +227,19 @@ func (a *app) recoverDeletedFiles(folder string) {
 			if legacy {
 				items = append(items, choice(iconSearch, "Find older history by path...", func() {
 					a.askText("Original project-relative path", "", func(name string) {
-						file := missingHistory(root, dir, filepath.FromSlash(name), folder, p)
-						if file.name == "" {
-							a.message("No deleted file with local history at this path")
-							return
-						}
-						file.name = filepath.Join(prefix, file.name)
-						a.recoverVersion(file)
+						a.asyncScan(func(ctx context.Context) func() {
+							file, err := olderHistory(root, dir, filepath.FromSlash(name), folder, p)
+							return func() {
+								if err != nil {
+									a.notify(iconWarning, err.Error())
+								} else if file.name == "" {
+									a.message("No deleted file with local history at this path")
+								} else {
+									file.name = filepath.Join(prefix, file.name)
+									a.recoverVersion(file)
+								}
+							}
+						})
 					})
 				}))
 			}

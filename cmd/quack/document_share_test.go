@@ -143,6 +143,12 @@ func TestSharedWorkspaceSaveAll(t *testing.T) {
 	if b.Tabs[0].dirty() || !b.Tabs[1].dirty() {
 		t.Fatal("Save All crossed workspace boundary")
 	}
+	waitTimelineWrite(t, b)
+	a.loadHistory(rel)
+	waitHistory(t, a)
+	if rows := a.history.rows; len(rows) != 2 || !rows[0].file.current {
+		t.Fatal("project missing the save performed by its workspace", rows)
+	}
 	for _, f := range []*workspaceFolder{left, right} {
 		data, err := os.ReadFile(filepath.Join(f.Path, rel))
 		must(t, err)

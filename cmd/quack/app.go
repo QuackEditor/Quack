@@ -685,7 +685,7 @@ func (a *app) checkDisk() {
 	a.indexGoTypes(true)
 	a.recheckProblems()
 	a.git.requested = true
-	if a.history != nil && a.history.workspaceGraph == nil {
+	if a.history != nil && a.history.workspaceGraph == nil && a.history.file == "" {
 		a.history.refresh = true
 	}
 	if a.graph != nil && a.graph.workspaceGraph == nil {
@@ -1200,7 +1200,7 @@ func (a *app) finishRename() error {
 		a.startMove(old, path)
 		return nil
 	}
-	if err := a.session.rename(old, name); err != nil {
+	if err := a.session.rename(old, name, a.prefs); err != nil {
 		return err
 	}
 	a.nav.rename(old, path)
@@ -1242,6 +1242,7 @@ func (a *app) finishMove() {
 	if err != nil {
 		a.notify(iconWarning, "Could not rename "+j.old+" · "+err.Error())
 	} else {
+		a.session.renameTimeline(j.old, j.next, true, nil, a.prefs)
 		a.nav.rename(j.old, j.next)
 		if err := a.session.renamed(j.old, j.next); err != nil {
 			a.notify(iconWarning, "Renamed, but could not save session · "+err.Error())

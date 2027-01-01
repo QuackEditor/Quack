@@ -502,6 +502,10 @@ func (a *app) gainFocus() {
 	a.syncUI.next = time.Time{}
 	a.blink.restart()
 	if !a.focused && a.checkout == nil && a.syncUI.peer == nil && !a.syncUI.writing {
+		// Another project window may have saved the same file.
+		if h := a.history; h != nil && h.file != "" {
+			h.localRefresh = true
+		}
 		if a.remote != nil {
 			a.refreshRemote()
 		} else {

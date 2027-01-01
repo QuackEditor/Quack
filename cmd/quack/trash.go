@@ -187,7 +187,7 @@ func (t *trashRequest) backupSSH(ctx context.Context, state string, p preference
 	if err != nil {
 		return err
 	}
-	s := &session{root: t.remote.project.url, state: state}
+	s := &session{root: t.remote.project.url, remote: t.remote.project, state: state}
 	var last timelineWrite
 	remaining := 32 << 20
 	if len(result.Metadata) > 1000 {
@@ -206,7 +206,7 @@ func (t *trashRequest) backupSSH(ctx context.Context, state string, p preference
 			last.budget = 0
 			w.queue <- last
 		}
-		last = p.timelineJob(s.timelineDir(name), name)
+		last = s.timelineJob(name, p)
 		last.after, last.when = data, time.Now().UnixNano()
 	}
 	if last.dir != "" {

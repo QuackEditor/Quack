@@ -13,15 +13,16 @@ type menuAction struct {
 	run   func()
 	refs  []menuRef
 
-	section  string    // heading of a group in the palette, a divider in a context menu
-	shortcut string    // resolved key binding in a context menu
-	note     string    // in the palette, at the right, like the time of the last fetch
-	noteRefs []menuRef // inside the note
-	opens    bool      // another menu or a question
-	disabled bool      // visible but unavailable in the palette
-	danger   bool      // loses work, here or on a server
-	whole    string    // the full text, if the label is only one line of it
-	rest     bool      // a line below the first one
+	section    string    // heading of a group in the palette, a divider in a context menu
+	shortcut   string    // resolved key binding in a context menu
+	note       string    // in the palette, at the right, like the time of the last fetch
+	noteRefs   []menuRef // inside the note
+	opens      bool      // another menu or a question
+	disabled   bool      // visible but unavailable in the palette
+	danger     bool      // loses work, here or on a server
+	whole      string    // the full text, if the label is only one line of it
+	rest       bool      // a line below the first one
+	filePrefix bool      // draw the file tree prefix for the filename in label
 }
 
 // A branch, tag or commit ID inside a label, drawn as in the graph.

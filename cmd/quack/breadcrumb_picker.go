@@ -143,7 +143,9 @@ func (a *app) pickFolder(anchor box, dir string) {
 		if isDir {
 			items = append(items, choice(iconFolder, label, func() { a.pickFolder(anchor, path) }).more())
 		} else {
-			items = append(items, choice(iconFile, label, func() { a.open(path) }))
+			item := choice(iconFile, label, func() { a.open(path) })
+			item.filePrefix = true
+			items = append(items, item)
 		}
 	}
 	if a.remote != nil {

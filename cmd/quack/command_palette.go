@@ -773,7 +773,9 @@ func (a *app) drawChoice(r box, v menuAction, i int) {
 		v.refs, v.noteRefs = strongRefs(v.refs), strongRefs(v.noteRefs)
 	}
 	left := r.x - 8 // the edge of the panel
-	if !v.rest {
+	if v.filePrefix {
+		a.fileIcon(left+menuIcon-7, mid, v.label)
+	} else if !v.rest {
 		a.icon(v.icon, left+menuIcon, mid, glyph)
 	}
 	x, right := left+menuText, r.x+r.w-12

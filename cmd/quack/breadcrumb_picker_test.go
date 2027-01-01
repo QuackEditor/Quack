@@ -182,3 +182,27 @@ func TestBreadcrumbRootAndHover(t *testing.T) {
 		t.Fatal("root file opened under the wrong path", a.activeName())
 	}
 }
+
+func TestBreadcrumbFilePrefixes(t *testing.T) {
+	a := previewApp(t)
+	a.h = 640
+	prepareStatusPainter(a)
+	a.ui = a.small
+	for _, name := range []string{"README.md", "LICENSE", "widget.tsx"} {
+		must(t, os.WriteFile(filepath.Join(a.root, name), nil, 0600))
+	}
+	a.pickFolder(box{a.Width, bar, 60, 24}, ".")
+	p := a.picker
+	p.selected = -1
+	r := box{240, 100, 360, 32}
+	for i, item := range p.menu {
+		a.list = nil
+		a.fileIcon(r.x-8+menuIcon-7, r.y+r.h/2, item.label)
+		want := slices.Clone(a.list)
+		a.list = nil
+		a.drawChoice(r, item, i)
+		if len(want) == 0 || len(a.list) < len(want) || !slices.Equal(a.list[:len(want)], want) {
+			t.Errorf("picker prefix differs from file tree for %s", item.label)
+		}
+	}
+}

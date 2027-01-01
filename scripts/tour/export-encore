@@ -8,6 +8,17 @@ test ! -e "$name.mp4" && test ! -e "$name-master.mp4" || {
     exit 1
 }
 end=$(PYTHONPATH="$tools" python3 -c 'from encore import END;print(END)')
+# Never reuse the first cut's terminal chunks after replacing the prompts.
+refresh_terminal=0
+for shot in shots/localPrompt.png shots/localEcho{1..10}.png shots/localOutput.png shots/localSplit.png; do
+    test -s "$shot" || { echo "Missing anonymous terminal capture $shot" >&2; exit 1; }
+    if [[ -z "${REDO:-}" && ( "$shot" -nt chunks/p020.mp4 || "$shot" -nt chunks/p024.mp4 ) ]]; then
+        refresh_terminal=1
+    fi
+done
+if [[ $refresh_terminal == 1 ]]; then
+    REDO=1 FILM=premiere bash "$tools/render" 20 28
+fi
 FILM=premiere bash "$tools/render" 0 "$end"
 for ((i=0;i<end;i+=4)); do
     printf "file 'chunks/p%03d.mp4'\n" "$i"

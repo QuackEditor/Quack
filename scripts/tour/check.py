@@ -9,7 +9,7 @@ from pathlib import Path
 from timeline import END, FPS
 
 if "--encore" in sys.argv:
-    from encore import END
+    from encore import END, shots
 
 movie = Path(sys.argv[1])
 
@@ -34,6 +34,33 @@ packets = probe("-select_streams", "v", "-show_packets", "-show_entries", "packe
 ]
 pts = sorted(float(p["pts_time"]) for p in packets)
 assert len(pts) == END * FPS and all(abs(t - i / FPS) < 1e-6 for i, t in enumerate(pts))
+if "--encore" in sys.argv:
+    # The fresh shell has only "$ " and a cursor. The space after it must
+    # stay dark, even for one frame while a second pane is starting up.
+    for i, (start, name) in enumerate(shots):
+        if name != "localSplit":
+            continue
+        count = round((shots[i + 1][0] - start) * FPS)
+        pixels = sp.check_output(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-ss",
+                str(start),
+                "-i",
+                movie,
+                "-frames:v",
+                str(count),
+                "-vf",
+                "crop=300:32:1146:802,format=gray",
+                "-f",
+                "rawvideo",
+                "-",
+            ]
+        )
+        assert len(pixels) == count * 300 * 32
+        assert max(pixels) < 96, "Unexpected text after the split shell prompt"
 with movie.open("rb") as f:
     data = f.read(1024 * 1024)
     assert 0 < data.find(b"moov") < data.find(b"mdat")

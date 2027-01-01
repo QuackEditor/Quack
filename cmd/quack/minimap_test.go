@@ -291,7 +291,7 @@ func TestMinimapTrack(t *testing.T) {
 				a.list = a.list[:0]
 				a.drawMinimap(s)
 				handle, texture, fades := minimapLayers(t, a.list)
-				if texture.y != uint16(a.px(bar)) || texture.y+texture.h != uint16(a.px(a.contentBottom())) {
+				if texture.y != uint16(a.px(s.top())) || texture.y+texture.h != uint16(a.px(a.contentBottom())) {
 					t.Fatal("minimap does not fill the track", texture)
 				}
 				if handle.x != uint16(panel.x) || handle.w != uint16(panel.w) || handle.y != uint16(a.px(top)) || handle.y+handle.h != uint16(a.px(top+thumb)) {
@@ -341,7 +341,7 @@ func TestMinimapScrollPastEnd(t *testing.T) {
 			if mark.color != a.gitNew || int(texture.v) != -min(lines, mapRows) || last != handle.y || mark.y != handle.y {
 				t.Fatalf("scale %g, %d lines: last stroke %d, Git marker %d, handle top %d", dpi, lines, last, mark.y, handle.y)
 			}
-			if handle.y+handle.h != uint16(a.px(a.contentBottom())) || texture.y != uint16(a.px(bar)) {
+			if handle.y+handle.h != uint16(a.px(a.contentBottom())) || texture.y != uint16(a.px(s.top())) {
 				t.Fatal("track moved away from editor edges")
 			}
 		}
@@ -662,6 +662,7 @@ func TestMinimapMarkerStrokeAlignment(t *testing.T) {
 func TestMinimapDenseHandle(t *testing.T) {
 	a := problemsApp(t)
 	a.h = bar + statusHeight + 721
+	a.h += a.breadcrumbHeight(a.doc()) // retain a 721px text viewport
 	a.prefs.SmoothFactor = 1
 	a.doc().root = tiny(strings.Repeat("x\n", 8192))
 	for _, past := range []bool{false, true} {

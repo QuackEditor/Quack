@@ -25,6 +25,8 @@ const (
 	scaleDown
 	scaleUp
 	showNumbers
+	stickyScrollSetting
+	breadcrumbSetting
 	showCurrent
 	fontLigatures
 	indentGuides
@@ -59,7 +61,7 @@ const (
 	fetchMore
 	themeFamily
 	firstTheme
-	firstKeyboard setting = 51
+	firstKeyboard setting = firstTheme + setting(len(themes))
 	firstWordWrap         = firstKeyboard + setting(len(keyboardModes))
 	firstAvatar           = firstWordWrap + setting(len(wrapModes))
 )
@@ -503,6 +505,10 @@ func (a *app) changeSetting(id setting) {
 	case id == fetchLess || id == fetchMore:
 		p.FetchMinutes = clamp(p.FetchMinutes+int(id-fetchLess)*2-1, 1, 120)
 		a.syncUI.auto = time.Time{}
+	case id == stickyScrollSetting:
+		p.StickyScroll = !p.StickyScroll
+	case id == breadcrumbSetting:
+		p.Breadcrumbs = !p.Breadcrumbs
 	case id == showNumbers:
 		p.LineNumbers = !p.LineNumbers
 	case id == showCurrent:

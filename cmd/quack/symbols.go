@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 type symbolCache struct {
@@ -18,9 +19,20 @@ type declaration struct {
 	row, pos int
 }
 
-// Only compile a language's patterns when its outline is requested. Every
-// rule captures the declaration name, not the complete signature.
+// Breadcrumbs and outline searches share the same immutable expressions.
+// Compile only for languages actually encountered.
+var patternsByLanguage sync.Map // syntaxKind -> []*regexp.Regexp
+
 func symbolRules(kind syntaxKind) []*regexp.Regexp {
+	if rules, ok := patternsByLanguage.Load(kind); ok {
+		return rules.([]*regexp.Regexp)
+	}
+	rules, _ := patternsByLanguage.LoadOrStore(kind, compileSymbolRules(kind))
+	return rules.([]*regexp.Regexp)
+}
+
+// Every rule captures the declaration name.
+func compileSymbolRules(kind syntaxKind) []*regexp.Regexp {
 	const id = "([\\pL_$][\\pL\\pN_$]*)"
 	var patterns []string
 	switch kind {

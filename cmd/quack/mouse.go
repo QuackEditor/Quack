@@ -293,6 +293,8 @@ func (a *app) editorRegion(x, y int) editorRegion {
 		return outsideEditor
 	case a.editorSeparatorAt(x, y):
 		return outsideEditor
+	case a.scopeAt(x, y) != nil:
+		return outsideEditor
 	case (a.revision != nil || a.workBar()) && y < topBar+revisionBar:
 		return outsideEditor
 	case a.doc() == nil:
@@ -795,6 +797,9 @@ func (a *app) mouse(e event) {
 		}
 	}
 	if a.settings == nil && a.groupMouse(e) {
+		return
+	}
+	if a.settings == nil && a.scopeMouse(e, wasX, wasY) {
 		return
 	}
 	if a.settings == nil && a.dialog == "" && (a.pageMouse(e) || a.overviewMouse(e)) {

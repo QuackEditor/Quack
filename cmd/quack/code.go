@@ -152,7 +152,7 @@ func (p *painter) codeShift(x0 int, scroll scrollShift) scrollShift {
 	return scrollShift{scroll.logical - x0, scroll.physical - p.px(x0)}
 }
 
-func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
+func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right, covered int) {
 	t := d.root
 	size := d.indent.size()
 	topBar := s.top()
@@ -212,7 +212,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	} else if d.folds != nil {
 		sourceLine = d.folds.source
 	}
-	firstRow := s.index(topBar - 1)
+	firstRow := s.index(topBar + covered - 1)
 	var problems map[int]*diagnosticRow
 	var colors map[int]*semanticLine
 	if diagnostics := a.paneDiagnostics(d); diagnostics != nil {

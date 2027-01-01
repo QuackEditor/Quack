@@ -13,7 +13,7 @@ type editorHandlers struct {
 	textLineAt    func(a *app, x, y int) (line, top int, ok bool)
 	selectionAt   func(a *app, x, y int) cursor
 	dragSpan      func(a *app, s scrollList, x, y int) cursor
-	drawCodePane  func(a *app, s scrollList, d *document, edge, right int)
+	drawCodePane  func(a *app, s scrollList, d *document, edge, right, covered int)
 	viewRow       func(a *app, line int) int
 	sourceLine    func(a *app, row int) int
 	symbolAt      func(a *app, x, y int) (cursor, box, bool)
@@ -81,7 +81,10 @@ func (a *app) textLineAt(x, y int) (line, top int, ok bool) { return a.editor().
 func (a *app) selectionAt(x, y int) cursor                  { return a.editor().selectionAt(a, x, y) }
 func (a *app) dragSpan(s scrollList, x, y int) cursor       { return a.editor().dragSpan(a, s, x, y) }
 func (a *app) drawCodePane(s scrollList, d *document, edge, right int) {
-	a.editor().drawCodePane(a, s, d, edge, right)
+	pins := a.pinned(s, d, s.origin())
+	// Skip fully covered lines in both renderers, including their syntax and diagnostics.
+	a.editor().drawCodePane(a, s, d, edge, right, pins.height(s.stride))
+	a.drawScopes(s, d, edge, right, pins)
 }
 func (a *app) viewRow(line int) int                  { return a.editor().viewRow(a, line) }
 func (a *app) sourceLine(row int) int                { return a.editor().sourceLine(a, row) }

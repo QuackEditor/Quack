@@ -12,7 +12,7 @@ type palette struct {
 	incoming                                                ink // beside gitNew in a merge
 }
 
-var themes = []palette{
+var themes = [...]palette{
 	{
 		name: appName,
 		bg:   0x17191f, pane: 0x121419, top: 0x101217, border: 0x282c35,

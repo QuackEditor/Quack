@@ -1098,6 +1098,12 @@ func (t *tree) walk(a, b int, visit func(*source, int, int) bool) bool {
 	return b <= end || t.right.walk(max(0, a-end), b-end, visit)
 }
 func (t *tree) read(a, b int) []byte {
+	return t.readInto(a, b, nil)
+}
+
+// A range inside one piece can be borrowed. Otherwise use the caller's
+// scratch space, when available, to join pieces without allocating.
+func (t *tree) readInto(a, b int, scratch []byte) []byte {
 	a = max(0, a)
 	b = min(b, t.len())
 	if a >= b {
@@ -1110,7 +1116,11 @@ func (t *tree) read(a, b int) []byte {
 			buf = v
 		} else {
 			if buf == nil {
-				buf = make([]byte, 0, b-a)
+				if cap(scratch) >= b-a {
+					buf = scratch[:0]
+				} else {
+					buf = make([]byte, 0, b-a)
+				}
 			}
 			buf = append(buf, v...)
 		}

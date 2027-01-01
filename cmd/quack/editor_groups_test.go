@@ -435,14 +435,14 @@ func TestEditorGroupGeometry(t *testing.T) {
 	gs := a.groups
 	a.layoutGroups()
 	b := gs.focus.area
-	if b.x <= a.Width || b.y <= 0 || a.editorList().top() != b.y+bar || a.editorEdge() != a.w {
+	if b.x <= a.Width || b.y <= 0 || a.editorList().top() != b.y+bar+a.breadcrumbHeight(a.doc()) || a.editorEdge() != a.w {
 		t.Fatal("wrong geometry", b)
 	}
 	a.mouse(event{kind: evWheel, x: a.Width + 100, y: 150, dy: -3})
 	if a.doc().row != 0 || a.current().parked[gs.root.first.leaf].Row <= 0 {
 		t.Fatal("wheel changed wrong viewport")
 	}
-	x, y := a.codeX()+2*a.cw, a.editorTop()+codePad+a.lh/2
+	x, y := a.codeX()+2*a.cw, a.editorList().top()+codePad+a.lh/2
 	a.mouse(event{kind: evDown, x: x, y: y, button: 1})
 	a.mouse(event{kind: evUp, x: x, y: y, button: 1})
 	if c := a.doc().main(); c != point(2) {

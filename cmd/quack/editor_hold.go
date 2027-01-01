@@ -160,6 +160,8 @@ func (a *app) drawEditor(held []quad) {
 		a.blame.hits = a.blame.hits[:0]
 		a.list = append(a.list, held...)
 	} else {
+		clear(a.scopeHits)
+		a.scopeHits = a.scopeHits[:0]
 		if c := a.merging(); c != nil {
 			a.drawMergeEditor(c)
 		} else if a.grouped() {

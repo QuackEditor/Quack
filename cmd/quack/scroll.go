@@ -134,8 +134,10 @@ func (a *app) plainEditorList() scrollList {
 	}
 	if a.workBar() {
 		s.inset = revisionBar
-		s.height -= s.inset
+	} else {
+		s.inset = a.breadcrumbHeight(d)
 	}
+	s.height -= s.inset
 	if d.binary() {
 		grid := a.hexGrid()
 		if d.hexCols != grid.cols {

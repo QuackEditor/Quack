@@ -25,6 +25,7 @@ type entry struct {
 
 type app struct {
 	passive        *editorGroup
+	scopeHits      []scopeHit
 	zen            bool
 	term           *terminalPanel
 	web            webViews
@@ -776,8 +777,10 @@ func (a *app) editDone() {
 	}
 	a.scheduleSearch()
 }
-func (a *app) visibleRows() int { return max(1, (a.editorFloor()-a.editorTop()-codePad)/a.lh) }
-func (a *app) gutter() int      { return a.documentGutter(a.doc()) }
+func (a *app) visibleRows() int {
+	return max(1, (a.editorFloor()-a.editorTop()-a.breadcrumbHeight(a.doc())-codePad)/a.lh)
+}
+func (a *app) gutter() int { return a.documentGutter(a.doc()) }
 func (a *app) documentGutter(doc *document) int {
 	if a.zen {
 		return a.zenMargin()
@@ -869,7 +872,7 @@ func (a *app) plainReveal() {
 	} else {
 		x, y := d.root.xy(d.main().Head, d.indent.size())
 		x = d.root.lineDirections(y, d.indent.size()).edge(x)
-		a.revealRow(s, a.plainViewRow(y), 1)
+		a.revealCodeRow(s, a.plainViewRow(y))
 		a.revealRow(a.plainEditorColumns(), x, 2)
 	}
 	a.paint = true

@@ -256,6 +256,8 @@ func (a *app) preferenceRows() []preferenceRow {
 	add(showNumbers, "Line numbers", "", "", p.LineNumbers)
 	add(showCurrent, "Highlight current line", "", "", p.HighlightLine)
 	add(indentGuides, "Indent guides", "Show vertical lines for nested code.", "", p.IndentGuides)
+	add(stickyScrollSetting, "Sticky scroll", "Pin enclosing code at the top of the editor.", "scope headers", p.StickyScroll)
+	add(breadcrumbSetting, "Breadcrumbs", "Show the file path and symbols above the code.", "navigation", p.Breadcrumbs)
 	add(showMinimap, "Minimap", "", "map width file overview", p.Minimap)
 	section = "Editing"
 	add(firstWordWrap, "Word wrap", "Auto wraps plain text and Markdown.", "long lines", false)

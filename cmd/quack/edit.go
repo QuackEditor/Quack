@@ -33,6 +33,7 @@ type document struct {
 	wrap             *wrapLayout
 	folds, foldHints *foldSet
 	foldVersion      uint64
+	scopes           *scopeCache
 	readOnly         bool // temporary Git revision, never a session tab
 	capture          *macroState
 	snippet          *snippetSession

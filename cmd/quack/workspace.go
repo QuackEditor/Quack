@@ -44,10 +44,12 @@ type workspaceFolder struct {
 	pending chan workspaceList
 	cancel  context.CancelFunc
 	refresh bool
+	reload  bool
 	retry   time.Time
 	failure string
 }
 type workspaceList struct {
+	reload    bool
 	entries   []entry
 	err       error
 	remote    remoteState
@@ -193,11 +195,9 @@ func (s *session) remoteFor(name string) *sshProject {
 	return nil
 }
 
+func (f *workspaceFolder) shortName() string { return firstText(f.Name, f.key) }
 func (f *workspaceFolder) label() string {
-	label := f.Name
-	if label == "" {
-		label = f.key
-	}
+	label := f.shortName()
 	if f.ssh != nil {
 		label += strings.TrimPrefix(f.ssh.title, path.Base(f.ssh.root))
 		if f.pending != nil && f.listing == nil {
@@ -272,6 +272,8 @@ func (a *app) startWorkspaceList(f *workspaceFolder) {
 			expanded[rel] = true
 		}
 	}
+	reload := f.reload
+	f.reload = false
 	q := sshRequest{Op: "stats"}
 	revisions := make(map[*tab]tabRevision)
 	read := make(map[*tab]tabRevision)
@@ -282,7 +284,7 @@ func (a *app) startWorkspaceList(f *workspaceFolder) {
 		}
 		q.Files = append(q.Files, filepath.ToSlash(rel))
 		revisions[t] = t.revision()
-		if !t.dirty() {
+		if reload || !t.dirty() {
 			read[t] = tabRevision{rel, t.doc.disk}
 		}
 	}
@@ -305,7 +307,7 @@ func (a *app) startWorkspaceList(f *workspaceFolder) {
 			list[i].name = filepath.Join(f.key, list[i].name)
 			list[i].depth++
 		}
-		result := workspaceList{entries: list, err: err, revisions: revisions}
+		result := workspaceList{reload: reload, entries: list, err: err, revisions: revisions}
 		if err == nil && len(q.Files) > 0 {
 			v, err = f.ssh.exchange(ctx, &f.ssh.checks, q, nil, nil)
 			result.err = err
@@ -363,6 +365,22 @@ func (a *app) pollWorkspace() {
 						before, ok := v.revisions[t]
 						if !ok || before != t.revision() {
 							return false
+						}
+						if v.reload && !a.busy(t) && t.download == nil {
+							if data, ok := v.remote.files[t]; ok {
+								file, err := data.store()
+								if err != nil {
+									a.notify(iconWarning, err.Error())
+									return false
+								}
+								t.fetched = file
+								a.reloadTab(t)
+								return false
+							}
+							if info, err := v.remote.stat(t.Name); err == nil && !sameFile(t.doc.disk, info) {
+								t.offline = ""
+								return true
+							}
 						}
 						need, _ := a.checkLive(t, &v.remote)
 						return need

@@ -70,6 +70,18 @@ func TestSharedDocuments(t *testing.T) {
 	if a.doc().dirty() || b.doc().dirty() {
 		t.Fatal("Redo to saved state remained dirty")
 	}
+	b.typed("keep")
+	settle("xhykeepello")
+	b.removeTab(0, false)
+	if !b.sharedClose() {
+		t.Fatal("no shared draft confirmation")
+	}
+	b.dialogAction(closeDiscard)
+	b.pollShared()
+	if len(b.Tabs) != 0 || !a.doc().dirty() || contents(a.doc().root) != "xhykeepello" {
+		t.Fatal("discarded the other window's draft")
+	}
+
 }
 func TestSharedDraftRecovery(t *testing.T) {
 	a := []delta{{At: 2, Remove: 2, Add: []byte("a")}}
@@ -136,5 +148,48 @@ func TestSharedWorkspaceSaveAll(t *testing.T) {
 		if (data[0] == '/') != (f == left) {
 			t.Fatalf("wrong file saved %s", data)
 		}
+	}
+}
+
+func TestSharedConflictingDrafts(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, "note.txt"), []byte("base"), 0600))
+	hub := &documentHub{docs: map[string]*hubDocument{}}
+	open := func(text string) *app {
+		a := historyApp(t, dir)
+		a.open("note.txt")
+		a.typed(text)
+		a.shared = newSharedSession(func(context.Context) (net.Conn, error) {
+			server, client := net.Pipe()
+			go hub.serve(server)
+			return client, nil
+		})
+		t.Cleanup(a.shared.stop)
+		a.pollShared()
+		return a
+	}
+	a := open("first ")
+	ready := time.Now().Add(2 * time.Second)
+	for a.shared.views[a.doc().sharedPath].pending && time.Now().Before(ready) {
+		a.pollShared()
+		time.Sleep(time.Millisecond)
+	}
+	b := open("second ")
+	ready = time.Now().Add(2 * time.Second)
+	for len(b.doc().conflict) == 0 && time.Now().Before(ready) {
+		b.pollShared()
+		time.Sleep(time.Millisecond)
+	}
+	if contents(b.doc().root) != "first base" || len(b.doc().conflict) == 0 {
+		t.Fatal("missing recovery", b.notice)
+	}
+	b.doc().history(false)
+	if contents(b.doc().root) != "second base" {
+		t.Fatal("lost the original draft")
+	}
+	data, e := os.ReadFile(filepath.Join(dir, "note.txt"))
+	must(t, e)
+	if string(data) != "base" {
+		t.Fatal("wrote an unresolved conflict")
 	}
 }

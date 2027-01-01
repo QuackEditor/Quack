@@ -505,11 +505,6 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	color, marker := a.treeColors(e, kind)
 	clip := a.clip
 	name := filepath.Base(e.name)
-	if a.workspace != nil && e.depth == 0 && e.dir {
-		if f := a.workspace.byKey[e.name]; f != nil {
-			name = f.label()
-		}
-	}
 	if kind > gitIgnored {
 		// Reserve the right gutter for the marker, even on long names.
 		cx := a.Width - 21
@@ -539,7 +534,31 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	if showBadge {
 		room -= badgeSpace
 	}
-	if kind > gitIgnored || showBadge {
+	if a.workspace != nil && e.depth == 0 && e.dir && a.workspace.byKey[e.name] != nil {
+		f := a.workspace.byKey[e.name]
+		status := f.failure
+		if status == "" && f.pending != nil && f.listing == nil {
+			status = "Connecting…"
+		}
+		if status != "" {
+			status = a.fitLabel(&a.small, status, room/2, ellipsisEnd)
+			w := a.width(&a.small, status)
+			a.label(&a.small, left+room-w-9, baseline, status, a.dim)
+			room -= w + 18
+		}
+		name = f.shortName()
+		if f.ssh != nil {
+			host := " · " + strings.TrimPrefix(f.ssh.authority(), "ssh://")
+			right := left + room - 9
+			label := a.fitLabel(&a.files, name, room-9, ellipsisEnd)
+			left = a.label(&a.files, left, baseline, label, color)
+			host = a.fitName(&a.small, host, right-left)
+			a.label(&a.small, left, baseline, host, a.dim)
+			a.clip = clip
+			return
+		}
+		name = a.fitName(&a.files, name, room-9)
+	} else if kind > gitIgnored || showBadge {
 		name = a.fitName(&a.files, name, room)
 	}
 	end := a.label(&a.files, left, baseline, name, color)

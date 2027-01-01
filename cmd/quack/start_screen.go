@@ -102,7 +102,11 @@ func (a *app) drawStart() {
 		return
 	}
 	if l.showName {
-		name := a.fitName(&a.heading, filepath.Base(a.root), a.w-a.Width-40)
+		project := filepath.Base(a.root)
+		if a.workspace != nil {
+			project = a.title()
+		}
+		name := a.fitName(&a.heading, project, a.w-a.Width-40)
 		a.label(&a.heading, x-a.width(&a.heading, name)/2, y+30, name, a.fg)
 	}
 	region := outsideEditor

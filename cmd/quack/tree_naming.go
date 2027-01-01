@@ -29,7 +29,7 @@ func (a *app) beginNaming(mode string, target entry) {
 		a.message("Use the workspace folder menu")
 		return
 	}
-	if a.remoteFor(target.name) != nil && mode == "duplicate" {
+	if r := a.remoteFor(target.name); r != nil && (r.server == nil || a.restricted()) && mode == "duplicate" {
 		a.message("Duplicate is unavailable over SSH")
 		return
 	}

@@ -99,6 +99,8 @@ func (s *session) signalShare() {
 }
 
 type sharedView struct {
+	doc                       *document
+	owners                    int
 	tab                       *tab
 	root, saved               *tree
 	rev                       uint64
@@ -219,7 +221,7 @@ func (a *app) pollShared() {
 	}
 	for _, t := range a.Tabs {
 		if t.doc != nil {
-			if v := c.views[t.doc.sharedPath]; v != nil && v.tab == t {
+			if v := c.views[t.doc.sharedPath]; v != nil && v.tab == t && v.doc == t.doc {
 				v.present = true
 			}
 		}
@@ -247,7 +249,7 @@ func (a *app) pollShared() {
 		op := "edit"
 		if v == nil {
 			op = "open"
-			v = &sharedView{tab: t}
+			v = &sharedView{tab: t, doc: d}
 		} else {
 			if v.blocked || v.pending || v.tab != t {
 				continue
@@ -277,11 +279,16 @@ func (a *app) pollShared() {
 
 func (a *app) receiveShared(m sharedMessage) {
 	v := a.shared.views[m.Path]
-	if v == nil || v.tab.doc == nil || !slices.Contains(a.Tabs, v.tab) {
+	if v == nil || v.tab.doc == nil || v.doc != v.tab.doc || !slices.Contains(a.Tabs, v.tab) {
 		return
 	}
 	t := v.tab
 	d := t.doc
+	if m.Op == "owners" {
+		v.owners = m.Owners
+		a.paint = true
+		return
+	}
 	if m.Op == "save" {
 		if v.rev == m.Revision && !v.pending && !v.blocked && t.dirty() && !a.busy(t) {
 			a.queueSave(t, nil, true)
@@ -296,6 +303,26 @@ func (a *app) receiveShared(m sharedMessage) {
 		return
 	}
 	conflict := func() {
+		// Only interpret offsets when both peers verified the same base.
+		// Keep our version in undo and its divergent edits in the existing
+		// recovery panel. Never overwrite the shared draft during review.
+		if m.Base != "" && m.Base == v.base && m.Revision >= v.rev && v.saved == d.saved && !a.busy(t) && len(d.conflict) == 0 {
+			mine := d.root
+			if d.acceptShared(m) {
+				d.conflict = diff(d.root, mine)
+				v.pending = false
+				v.root, v.bom, v.rev = d.root, d.bom, m.Revision
+				if t == a.current() {
+					a.bindEditor()
+				}
+				a.checkpointSoon()
+				a.paint = true
+				if len(d.conflict) > 0 {
+					a.notify(iconWarning, "Divergent draft · Ctrl+Shift+R to review · "+t.Name)
+				}
+				return
+			}
+		}
 		v.blocked = true
 		a.notify(iconWarning, "Divergent drafts · both kept · "+t.Name)
 	}
@@ -439,4 +466,12 @@ func (item *saveItem) writeShared() error {
 		}
 	}
 	return item.capture.save(&item.snapshot, item.snapshot.save, true)
+}
+
+func (a *app) sharedClose() bool {
+	if a.dialog != "close" || a.shared == nil || a.current() == nil || a.current().doc == nil {
+		return false
+	}
+	v := a.shared.views[a.current().doc.sharedPath]
+	return v != nil && !v.blocked && v.owners > 1 && len(a.current().doc.conflict) == 0
 }

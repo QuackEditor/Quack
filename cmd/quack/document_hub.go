@@ -19,6 +19,7 @@ import (
 // The broker never opens a user's files. It orders changes to shared drafts
 // and asks the owning window to perform saves through its normal save path.
 type sharedMessage struct {
+	Owners                    int
 	Op, Path, Base            string
 	Revision                  uint64
 	Edits                     []delta
@@ -87,6 +88,13 @@ func (h *documentHub) leave(p *sharedPeer, path string) {
 	}
 	if len(d.owners) == 0 {
 		delete(h.docs, path)
+	} else {
+		d.announceOwners(path)
+	}
+}
+func (d *hubDocument) announceOwners(path string) {
+	for peer := range d.owners {
+		peer.send(sharedMessage{Op: "owners", Path: path, Owners: len(d.owners)})
 	}
 }
 func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
@@ -123,6 +131,7 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 	}
 	if m.Op == "open" {
 		d.owners[p] = true
+		d.announceOwners(m.Path)
 	}
 	if !d.owners[p] {
 		return
@@ -146,7 +155,8 @@ func (h *documentHub) dispatch(p *sharedPeer, m sharedMessage) {
 		if m.Revision != prev.Revision {
 			joined, ok := combineDrafts(prev.Edits, m.Edits)
 			if !ok || m.BOM != prev.BOM {
-				p.send(sharedMessage{Op: "conflict", Path: m.Path, Edits: prev.Edits})
+				prev.Op = "conflict"
+				p.send(prev)
 				return
 			}
 			m.Edits = joined

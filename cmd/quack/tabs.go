@@ -63,7 +63,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	name := t.title()
 	if a.session != nil && a.workspace != nil && !t.Untitled && t.diff == nil {
 		if f, _ := a.folderFor(path); f != nil {
-			name += " · " + f.key
+			name += " · " + f.shortName()
 		}
 	}
 	if title.path != path {

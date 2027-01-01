@@ -1,17 +1,23 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
 )
 
 type trashRequest struct {
-	name string
-	info os.FileInfo
-	done chan error
+	remote  *remoteServer
+	request remotehost.Request
+	name    string
+	info    os.FileInfo
+	done    chan error
 }
 
 func (a *app) trashing() bool { return a.trash != nil && a.trash.done != nil }
@@ -40,8 +46,8 @@ func (a *app) promptTrash(item entry) {
 		a.message("Choose an item inside a workspace folder")
 		return
 	}
-	if r != nil {
-		a.message("Trash is unavailable over SSH")
+	if r != nil && (r.server == nil || a.restricted() || r.server.platform.os == "windows") {
+		a.message("Trash is unavailable on this host")
 		return
 	}
 	if a.moving != nil {
@@ -54,6 +60,31 @@ func (a *app) promptTrash(item entry) {
 	}
 	if j := a.copying; j != nil && (withinEntry(j.source, item.name) || withinEntry(item.name, j.source)) {
 		a.message("Wait for the copy to finish before deleting this item")
+		return
+	}
+	if r != nil {
+		server := r.server
+		request := remotehost.Request{Op: "trash-review", Target: filepath.ToSlash(rel), Directory: item.dir}
+		a.asyncScan(func(ctx context.Context) func() {
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			reply, err := server.request(ctx, request)
+			return func() {
+				if err != nil {
+					a.notify(iconWarning, err.Error())
+					return
+				}
+				if a.remoteFor(item.name) != r || r.server != server || a.restricted() || a.saving != nil || a.moving != nil || a.trash != nil || a.dialog != "" {
+					return
+				}
+				request.Op, request.Revision = "trash", reply.Revision
+				a.selectEntry(item.name)
+				a.trash = &trashRequest{name: item.name, remote: server, request: request}
+				a.dialog, a.focus, a.closeFocus = "trash", "dialog", closeCancel
+				a.dialogPressed = noPart
+				a.paint = true
+			}
+		})
 		return
 	}
 	_, info, err := trashTarget(root, rel)
@@ -70,6 +101,12 @@ func (a *app) promptTrash(item entry) {
 }
 
 func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) error {
+	if t.remote != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, err := t.remote.request(ctx, t.request)
+		return err
+	}
 	root, rel, r, e := s.fileTarget(t.name)
 	if e != nil || r != nil {
 		return os.ErrInvalid

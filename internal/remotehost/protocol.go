@@ -7,6 +7,8 @@ import "github.com/QuackEditor/Quack/internal/toolpath"
 const Protocol = 1
 
 type Request struct {
+	To                string            `json:",omitempty"`
+	Revision          string            `json:",omitempty"`
 	Approved          toolpath.Location `json:",omitzero"`
 	Args              []string          `json:",omitempty"`
 	InputSize         int               `json:",omitempty"`
@@ -18,6 +20,7 @@ type Request struct {
 }
 
 type Reply struct {
+	Revision        string            `json:",omitempty"`
 	Git             GitReply          `json:",omitzero"`
 	Metadata        map[string][]byte `json:",omitempty"`
 	OS, Arch, Error string

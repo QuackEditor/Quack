@@ -193,6 +193,15 @@ func TestRemoteExtensionTools(t *testing.T) {
 	r.server = s
 	name := "remote project.txt"
 	must(t, os.WriteFile(filepath.Join(dir, name), []byte("hello"), 0600))
+	copyRequest := remotehost.Request{Op: "duplicate", Target: name, To: "duplicate.txt"}
+	_, err = s.request(t.Context(), copyRequest)
+	must(t, err)
+	if _, err = s.request(t.Context(), copyRequest); err == nil {
+		t.Fatal("overwrote a duplicate")
+	}
+	if _, err = s.request(t.Context(), remotehost.Request{Op: "trash", Target: name, Revision: "stale"}); err == nil {
+		t.Fatal("trashed an unreviewed item")
+	}
 	got, err := extensionFileText(t.Context(), r.url, name, r)
 	must(t, err)
 	if got != "hello" {

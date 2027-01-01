@@ -264,3 +264,28 @@ func TestWorkspaceRemoteChanges(t *testing.T) {
 		t.Fatal("wrote over a remote edit")
 	}
 }
+
+func TestWorkspaceRemoteSymbols(t *testing.T) {
+	dir, raw := sshFixture(t)
+	r, err := parseSSH(raw)
+	must(t, err)
+	defer r.close()
+	must(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package server\nfunc Serve() {}\n"), 0600))
+	must(t, os.WriteFile(filepath.Join(dir, "lib.py"), []byte("def greet(): pass\n"), 0600))
+	jobs := []folderQuery{{key: "API", root: raw, remote: r}}
+	for _, query := range []string{"", "Serve"} {
+		out := make(chan result, 8)
+		go collectWorkspaceSymbols(t.Context(), jobs, query, nil, out)
+		var names []string
+		for row := range out {
+			if row.problem != "" || !withinEntry(row.path, "API") {
+				t.Fatalf("bad row %#v", row)
+			}
+			names = append(names, row.preview)
+		}
+		slices.Sort(names)
+		if !slices.Contains(names, "Serve") || (query == "") != slices.Contains(names, "greet") {
+			t.Fatal(query, names)
+		}
+	}
+}

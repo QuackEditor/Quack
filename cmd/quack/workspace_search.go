@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"strings"
@@ -127,7 +128,7 @@ func (j folderQuery) symbols(ctx context.Context, query string, out chan<- resul
 	if j.remote != nil {
 		s.dir = ""
 	}
-	s.projectOutlines(ctx, func(label string, loc lspbridge.Location) bool {
+	emit := func(label string, loc lspbridge.Location) bool {
 		if query != "" && !subsequence(strings.ToLower(label), query) {
 			return ctx.Err() == nil
 		}
@@ -137,7 +138,42 @@ func (j folderQuery) symbols(ctx context.Context, query string, out chan<- resul
 		case <-ctx.Done():
 			return false
 		}
-	})
+	}
+	s.projectOutlines(ctx, emit)
+	if j.remote == nil || ctx.Err() != nil {
+		return
+	}
+	// Filter on the host so the desktop only receives candidate lines.
+	// Apply the same language-specific declarations as the local outline.
+	const candidates = `^[ \t]*(?:#{1,6}[ \t]+|(?:[A-Za-z_$@*][A-Za-z0-9_$@*]*[ \t]+){0,6}(?:def|class|type|interface|enum|func|fn|sub|module|function|record|namespace|trait|struct|union|mod|fun|let|const|var)\b|[A-Za-z_$][A-Za-z0-9_$* ]*\()`
+	err := j.remote.search(ctx, candidates, func(v sshReply) bool {
+		if _, ok := j.drafts[v.Name]; ok || v.Line < 1 {
+			return true
+		}
+		line := bytes.TrimSpace(v.Preview)
+		kind := syntaxFor(v.Name)
+		for _, rule := range symbolRules(kind) {
+			match := rule.FindSubmatchIndex(line)
+			if match == nil {
+				continue
+			}
+			label := string(line[match[2]:match[3]])
+			switch label {
+			case "if", "while", "for", "switch", "catch", "with", "return":
+				return true
+			}
+			col := bytes.Index(v.Preview, line) + match[2]
+			return emit(label, lspbridge.Location{Name: v.Name, Line: v.Line - 1, Character: lspbridge.UTF16Len(string(v.Preview[:col]))})
+		}
+		return ctx.Err() == nil
+	}, matchOptions{Regexp: true})
+	if err != nil && ctx.Err() == nil {
+		select {
+		case out <- result{problem: "Offline · open files only"}:
+		case <-ctx.Done():
+		}
+	}
+
 }
 func (a *app) workspaceSymbols() {
 	drafts := map[string]*tree{}
@@ -149,5 +185,65 @@ func (a *app) workspaceSymbols() {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.output = make(chan result, 128)
-	go searchWorkspace(ctx, a.workspaceQueries(drafts, nil), a.search.text, true, true, a.output)
+	jobs := []folderQuery{{remote: a.remote, drafts: drafts}}
+	if a.workspace != nil {
+		jobs = a.folderQueries(drafts, nil, matchOptions{}, true, false)
+	}
+	var replies chan lspbridge.Reply
+	if c := a.lsp; c != nil && c.prefix == a.languagePrefix() && c.server == a.activeRemoteServer() && a.lspAvailable() {
+		if s, err := a.lspSnapshot(lspbridge.WorkspaceSymbol, 0, ""); err == nil {
+			s.query.Query = strings.TrimSpace(a.search.text)
+			replies = make(chan lspbridge.Reply, 1)
+			go func() { reply, _ := s.run(ctx, c); replies <- reply }()
+		}
+	}
+	go collectWorkspaceSymbols(ctx, jobs, a.search.text, replies, a.output)
+}
+
+// An already-running language server may know symbols absent from the
+// lightweight outlines. Never start one just to search another folder.
+func collectWorkspaceSymbols(ctx context.Context, jobs []folderQuery, query string, replies <-chan lspbridge.Reply, out chan<- result) {
+	defer close(out)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	rows := make(chan result, 128)
+	go searchWorkspace(ctx, jobs, query, true, true, rows)
+	seen := map[lspbridge.Location]bool{}
+	add := func(v result) bool {
+		if v.problem == "" {
+			key := lspbridge.Location{Name: v.path, Line: v.line - 1, Character: v.pos}
+			if seen[key] {
+				return true
+			}
+			seen[key] = true
+		}
+		select {
+		case out <- v:
+			return len(seen) < maxResults
+		case <-ctx.Done():
+			return false
+		}
+	}
+	for rows != nil || replies != nil {
+		select {
+		case <-ctx.Done():
+			return
+		case row, ok := <-rows:
+			if !ok {
+				rows = nil
+				continue
+			}
+			if !add(row) {
+				return
+			}
+		case reply := <-replies:
+			replies = nil
+			for _, symbol := range reply.Symbols {
+				loc := symbol.Location
+				if !add(result{path: loc.Name, line: loc.Line + 1, pos: loc.Character, preview: symbol.Label}) {
+					return
+				}
+			}
+		}
+	}
 }

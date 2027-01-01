@@ -50,7 +50,7 @@ func (a *app) projectSymbolIndex(s lspSnapshot, c *lspClient) *projectSymbolInde
 // Each query owns its output channel. The search field detaches old channels
 // before scheduling a new query so late results can never become selectable.
 func (a *app) searchProjectSymbols() {
-	if a.workspace != nil {
+	if a.workspace != nil || a.remote != nil {
 		a.workspaceSymbols()
 		return
 	}

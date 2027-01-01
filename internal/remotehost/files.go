@@ -60,6 +60,11 @@ func errorReply(err error) metadata {
 }
 func nativeName(name string) (string, error) {
 	path := filepath.FromSlash(name)
+	for part := range strings.SplitSeq(name, "/") {
+		if strings.EqualFold(part, ".git") {
+			return "", os.ErrInvalid
+		}
+	}
 	if !filepath.IsLocal(path) || path == "." || filepath.ToSlash(filepath.Clean(path)) != name {
 		return "", os.ErrInvalid
 	}

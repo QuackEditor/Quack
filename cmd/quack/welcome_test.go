@@ -508,7 +508,7 @@ func TestWorkspaceStartPaths(t *testing.T) {
 	}
 	l := a.startLayout()
 	s := l.folders
-	if l.pathText != "" || s.count != 3 || s.height != 3*s.stride || s.header+s.height > l.actions[0].y {
+	if l.pathText != "" || s.count != 3 || s.stride != 21 || s.height != 3*s.stride || s.header+s.height > l.actions[0].y {
 		t.Fatal("workspace paths overlap or show manifest")
 	}
 	for i := range s.count {

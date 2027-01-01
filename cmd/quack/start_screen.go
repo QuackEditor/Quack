@@ -69,10 +69,14 @@ func (a *app) startLayout() startLayout {
 				head += pathHeight
 			} else {
 				n := len(a.workspace.folders)
-				h := min(n, (room-head-rows)/pathHeight) * pathHeight
-				l.folders = scrollList{pos: &a.startFolders, motion: &a.wheel, stride: pathHeight, count: n, height: h}
+				const stride = 21
+				// Keep the outer spacing of one path, tightening only the gaps between folders.
+				visible := min(n, 1+(room-head-rows-pathHeight)/stride)
+				l.folders = scrollList{pos: &a.startFolders, motion: &a.wheel, stride: stride, count: n, height: visible * stride}
 				l.folders.bound()
-				head += h
+				if visible > 0 {
+					head += pathHeight + (visible-1)*stride
+				}
 			}
 		}
 	}

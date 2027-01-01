@@ -408,14 +408,17 @@ func (a *app) drawCommits(s scrollList) {
 			}
 		}
 	}
+	labelX := 10
 	if h.file != "" {
+		a.icon(iconTimeline, 16, heading.mid, a.dim)
+		labelX = 31
 		label = "Timeline"
 		a.gitHeaderIcon(a.timelineCloseButton(), iconClose, false)
 		b := a.timelineFilterButton()
 		right = b.x - 5
 		a.gitHeaderIcon(b, iconFilter, h.hideGit || h.hideLocal)
 	}
-	end := a.note(10, heading.mid+4, label, a.dim)
+	end := a.note(labelX, heading.mid+4, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
 		if h.base == nil && h.graph == nil && label != "" {

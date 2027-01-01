@@ -333,3 +333,44 @@ func TestWorkspaceTabTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceFolderPicker(t *testing.T) {
+	a := workspaceFixture(t)
+	saved := pickDesktopFolder
+	defer func() { pickDesktopFolder = saved }()
+	start := len(a.workspace.folders)
+	choose := func(path string, err error) {
+		t.Helper()
+		calls := 0
+		pickDesktopFolder = func(*app, context.Context) (string, error) { calls++; return path, err }
+		a.askAddFolder()
+		a.askAddFolder()
+		waitExtensions(t, a, "workspace folder picker", func() bool { return a.extensions.chosen == nil })
+		if calls != 1 {
+			t.Fatal("picker count", calls)
+		}
+	}
+	choose("", nil)
+	if a.picker != nil || len(a.workspace.folders) != start || a.closeProject {
+		t.Fatal("cancel changed workspace")
+	}
+	dir := filepath.Join(t.TempDir(), "Test Folder")
+	must(t, os.Mkdir(dir, 0700))
+	choose(dir, nil)
+	if a.picker != nil || len(a.workspace.folders) != start+1 || filepath.Base(a.workspace.folders[start].Path) != "Test Folder" {
+		t.Fatal("selection not applied", a.notice)
+	}
+	choose(dir, nil)
+	if len(a.workspace.folders) != start+1 {
+		t.Fatal("duplicate folder added")
+	}
+	choose("", os.ErrNotExist)
+	if a.picker == nil {
+		t.Fatal("no fallback when system picker unavailable")
+	}
+	press(a, "Escape", 0)
+	a.askAddSSHFolder()
+	if a.picker == nil || a.picker.field.text != "" {
+		t.Fatal("expected a separate SSH prompt")
+	}
+}

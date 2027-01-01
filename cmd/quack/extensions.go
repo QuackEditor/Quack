@@ -1387,7 +1387,7 @@ func (a *app) askExtensionAddress() {
 }
 
 // Tests replace it, as they have no desktop.
-var pickExtensionFolder = func(a *app, ctx context.Context) (string, error) {
+var pickDesktopFolder = func(a *app, ctx context.Context) (string, error) {
 	if a.win == nil {
 		return "", errors.New("There is no window")
 	}
@@ -1395,6 +1395,12 @@ var pickExtensionFolder = func(a *app, ctx context.Context) (string, error) {
 }
 
 func (a *app) chooseExtensionFolder() {
+	a.chooseDesktopFolder((*app).extensionFolderChosen)
+}
+
+// Use the same native chooser as the welcome screen. Dispatch its result
+// on the window thread and cancel it when leaving the current project.
+func (a *app) chooseDesktopFolder(done func(*app, string, error)) {
 	x := &a.extensions
 	if x.chosen != nil {
 		return // the picker is already open
@@ -1403,8 +1409,8 @@ func (a *app) chooseExtensionFolder() {
 	chosen := make(chan func(*app), 1)
 	x.chosen, x.stopChoice = chosen, stop
 	pick := func() {
-		dir, err := pickExtensionFolder(a, ctx)
-		chosen <- func(a *app) { a.extensionFolderChosen(dir, err) }
+		dir, err := pickDesktopFolder(a, ctx)
+		chosen <- func(a *app) { done(a, dir, err) }
 		postWake()
 	}
 	// AppKit and the Windows shell run modal dialogs on the window thread.

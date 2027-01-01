@@ -645,8 +645,8 @@ func TestWorldExtensionView(t *testing.T) {
 
 func TestExtensionFolderPicker(t *testing.T) {
 	a := manifestApp(t, viewExtension)
-	real := pickExtensionFolder
-	defer func() { pickExtensionFolder = real }()
+	real := pickDesktopFolder
+	defer func() { pickDesktopFolder = real }()
 	dir := filepath.Join(t.TempDir(), "other")
 	must(t, os.MkdirAll(dir, 0o755))
 	must(t, os.WriteFile(filepath.Join(dir, "quack.json"), []byte(strings.ReplaceAll(viewExtension, "test.ext", "test.other")), 0o600))
@@ -655,7 +655,7 @@ func TestExtensionFolderPicker(t *testing.T) {
 	choose := func(name string, err error) {
 		t.Helper()
 		calls = 0
-		pickExtensionFolder = func(*app, context.Context) (string, error) { calls++; return name, err }
+		pickDesktopFolder = func(*app, context.Context) (string, error) { calls++; return name, err }
 		a.chooseExtensionFolder()
 		a.chooseExtensionFolder() // a second click opens no other one
 		waitExtensions(t, a, "the picker", func() bool { return a.extensions.chosen == nil && a.extensions.scanning == nil })
@@ -687,7 +687,7 @@ func TestExtensionFolderPicker(t *testing.T) {
 	}
 
 	// Closing the window closes an open picker.
-	pickExtensionFolder = func(_ *app, ctx context.Context) (string, error) { <-ctx.Done(); return "", ctx.Err() }
+	pickDesktopFolder = func(_ *app, ctx context.Context) (string, error) { <-ctx.Done(); return "", ctx.Err() }
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		a.chooseExtensionFolder()
 		a.stopChoosing()

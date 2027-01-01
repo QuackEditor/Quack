@@ -163,7 +163,7 @@ Ctrl-click a location in task output to open the corresponding project file. Qua
 
 ## Workspaces
 
-Open a folder, press `Ctrl+Shift+P` and choose **Add Folder to Workspace**. Enter an absolute local path or an SSH URL. Quack remembers the collection in **Recent**. Right-click a root in the file tree to rename the workspace or change a folder’s label or position. Close its tabs before removing a folder. Removing it leaves the files on disk.
+Open a folder, press `Ctrl+Shift+P` and choose **Add Folder to Workspace**. Select a folder in the system folder picker. For remote projects, choose **Add SSH Folder to Workspace** and enter an SSH URL. Quack remembers the collection in **Recent**. Right-click a root in the file tree to rename the workspace or change a folder’s label or position. Close its tabs before removing a folder. Removing it leaves the files on disk.
 
 **Save Workspace As** writes a new `.quack-workspace` file. **Open Workspace** and `quack team.quack-workspace` open one. Local paths are relative to the workspace file when possible.
 

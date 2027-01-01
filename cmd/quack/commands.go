@@ -56,6 +56,7 @@ const (
 	newFolder
 	recoverDeleted
 	addWorkspaceRoot
+	addRemoteWorkspaceRoot
 	openWorkspaceFile
 	exportWorkspaceFile
 	sharedWindow
@@ -251,6 +252,7 @@ var commands = []command{
 	{"New Folder", "", 0, newFolder},
 	{"Recover Deleted File...", "", 0, recoverDeleted},
 	{"Add Folder to Workspace...", "", 0, addWorkspaceRoot},
+	{"Add SSH Folder to Workspace...", "", 0, addRemoteWorkspaceRoot},
 	{"Open Workspace...", "", 0, openWorkspaceFile},
 	{"Save Workspace As...", "", 0, exportWorkspaceFile},
 	{"Open Folder in New Window", "", 0, sharedWindow},
@@ -865,6 +867,8 @@ func (a *app) runCommand(c command) {
 		a.openFolderWindow()
 	case addWorkspaceRoot:
 		a.askAddFolder()
+	case addRemoteWorkspaceRoot:
+		a.askAddSSHFolder()
 	case openWorkspaceFile:
 		a.workspaceLocationPrompt("Open .quack-workspace file", func(name string) error {
 			if !filepath.IsAbs(name) || !strings.HasSuffix(name, workspaceExt) {

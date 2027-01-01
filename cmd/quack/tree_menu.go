@@ -38,7 +38,7 @@ func (a *app) showFileMenu(e event, item entry) {
 			return
 		}
 		if item.name == "" {
-			a.showRevisionMenu(e, choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder))
+			a.showRevisionMenu(e, a.addFolderActions()...)
 			return
 		}
 	}

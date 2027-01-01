@@ -167,7 +167,38 @@ func (a *app) workspaceLocationPrompt(title string, submit func(string) error) {
 	})
 }
 func (a *app) askAddFolder() {
-	a.workspaceLocationPrompt("Add folder · absolute path or ssh://user@host/path", a.addWorkspaceFolder)
+	a.chooseDesktopFolder(func(a *app, dir string, err error) {
+		switch {
+		case a.quit || a.closeProject:
+			return
+		case err != nil && a.picker == nil && a.dialog == "":
+			a.notify(iconWarning, "Could not open the folder picker · Enter the path instead")
+			a.workspaceLocationPrompt("Add folder · absolute path", a.addWorkspaceFolder)
+		case err != nil:
+			a.notify(iconWarning, err.Error())
+		case dir != "":
+			if err := a.addWorkspaceFolder(dir); err != nil {
+				a.notify(iconWarning, err.Error())
+			}
+		}
+	})
+}
+
+func (a *app) askAddSSHFolder() {
+	a.askText("SSH folder · ssh://user@host/path", "", func(location string) {
+		location = strings.TrimSpace(location)
+		if !strings.HasPrefix(location, "ssh:") {
+			a.message("Enter an SSH URL with an absolute folder path")
+			return
+		}
+		if err := a.addWorkspaceFolder(location); err != nil {
+			a.notify(iconWarning, err.Error())
+		}
+	})
+}
+
+func (a *app) addFolderActions() []menuAction {
+	return []menuAction{choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder), choice(iconTerminal, "Add SSH Folder to Workspace…", a.askAddSSHFolder)}
 }
 
 func (a *app) addWorkspaceFolder(location string) error {
@@ -313,7 +344,8 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 	if index+1 < len(a.workspace.folders) {
 		items = append(items, choice(iconDown, "Move Folder Down", func() { a.moveWorkspaceFolder(f, 1) }))
 	}
-	items = append(items, choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder),
+	items = append(items, a.addFolderActions()...)
+	items = append(items,
 		choice(iconRename, "Rename Workspace Folder…", func() {
 			a.askText("Folder label", f.Name, func(name string) {
 				c := a.workspaceConfig()

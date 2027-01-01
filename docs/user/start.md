@@ -59,4 +59,4 @@ Opening a local or SSH folder that's already open brings its window to the front
 
 Click anywhere on the **Did you know?** card below the duck for another tip. Quack shuffles the tips when you open a project and shows each available tip once before reshuffling. The keys follow your [keyboard mode](keys.md) and [custom shortcuts](bindings.md).
 
-The welcome pond uses your theme and keeps moving while the window has focus, even without mouse or keyboard input. It pauses when Quack loses focus, a dialog opens or a project is opening. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
+The welcome pond uses your theme and keeps moving while the window has focus, even without mouse or keyboard input. It pauses when Quack loses focus, a dialog opens or a project is opening. To keep the pond still, turn off **Startup animation** in **Settings → Preferences → Interface & tabs**. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.

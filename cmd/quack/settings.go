@@ -56,6 +56,7 @@ const (
 	curveDown
 	curveUp
 	autoStatusColor
+	startupAnimation
 	autoFetchSetting
 	fetchLess
 	fetchMore
@@ -498,6 +499,8 @@ func (a *app) changeSetting(id setting) {
 		p.LineHeight = clamp(p.LineHeight+step, 120, 200)
 	case id == autoStatusColor:
 		p.AutoStatusColor = !p.AutoStatusColor
+	case id == startupAnimation:
+		p.StartupAnimation = !p.StartupAnimation
 	case id == autoFetchSetting:
 		p.AutoFetch = !p.AutoFetch
 		a.syncUI.auto = time.Time{}

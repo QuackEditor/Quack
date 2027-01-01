@@ -55,6 +55,7 @@ type preferences struct {
 	Pack                                          savedTheme `json:",omitzero"`
 	LogoColor                                     string     `json:",omitempty"`
 	AutoStatusColor                               bool       `json:",omitempty"`
+	StartupAnimation                              bool
 	Theme, FontFile, KeyboardMode                 string
 	Shortcuts                                     string  `json:",omitempty"` // a preset
 	FontSize                                      float64 // in steps of half a pixel
@@ -85,7 +86,8 @@ func defaults() preferences {
 		WordWrap: wrapAuto, FetchMinutes: 5, GitAvatars: avatarLocal, SemanticHighlighting: true,
 		KeyboardMode: regularMode, Theme: themes[0].name, FontSize: 16, InterfaceSize: 16, LineHeight: 150, LineNumbers: true, HighlightLine: true, StickyScroll: true, Breadcrumbs: true,
 		InlineHints: true, FontLigatures: true, IndentGuides: true, SmoothCaretBlink: true, Minimap: true, MinimapWidth: 104,
-		TabSlantAngle: originalTabShape, TabCurveRadius: originalTabShape,
+		StartupAnimation: true,
+		TabSlantAngle:    originalTabShape, TabCurveRadius: originalTabShape,
 		ScrollSpeed: 1, SmoothFactor: 0.30, AdaptivePower: 1, OverscrollBounce: true, ScrollPastEnd: true,
 	}
 }

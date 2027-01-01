@@ -88,7 +88,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.InlineHints || !p.SmoothCaretBlink || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
+	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.InlineHints || !p.SmoothCaretBlink || !p.StartupAnimation || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }
@@ -729,6 +729,26 @@ func TestFontPickerPreview(t *testing.T) {
 		press(a, "Return", 0)
 		if s.open || *a.prefs.fontPath(family) != dejavuMonoPath {
 			t.Fatal("did not apply hovered font", family)
+		}
+	}
+}
+
+func TestStartupAnimation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := settingsApp(1100)
+	a.showCategory(interfaceTabs)
+	for _, want := range []bool{false, true} {
+		a.settingsView()
+		for _, c := range a.settings.controls {
+			if c.id == startupAnimation {
+				a.clickAt(c.x+c.w/2, c.y+c.h/2)
+				break
+			}
+		}
+		p, err := loadPreferences()
+		must(t, err)
+		if a.prefs.StartupAnimation != want || p.StartupAnimation != want {
+			t.Fatalf("startup animation live=%v saved=%v, want %v", a.prefs.StartupAnimation, p.StartupAnimation, want)
 		}
 	}
 }

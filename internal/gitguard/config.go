@@ -63,6 +63,10 @@ func ProgramSetting(key string) bool {
 		case "uploadpack", "receivepack", "vcs", "proxy", "proxyauthmethod", "proxycommand":
 			return true
 		}
+	case "branch":
+		// Local merge options can select an external strategy or silently
+		// replace a reviewed merge with a different operation.
+		return option == "mergeoptions"
 	case "merge", "diff":
 		switch option {
 		case "driver", "command", "textconv", "external", "tool", "guitool":

@@ -15,7 +15,7 @@ import (
 func (repo folderRepo) patch(ctx context.Context, op, name string) (*commitOverview, error) {
 	title := repo.label() + " · "
 	switch op {
-	case "CommitPatch":
+	case "CommitPatch", "MergePatch":
 		if len(name) != 40 && len(name) != 64 {
 			return nil, errors.New("Invalid Git commit")
 		}
@@ -27,7 +27,12 @@ func (repo folderRepo) patch(ctx context.Context, op, name string) (*commitOverv
 	default:
 		return nil, errors.New("Unknown preview")
 	}
-	result, err := repo.gitRequest(ctx, remotehost.GitRequest{Operation: op, Name: filepath.ToSlash(name)})
+	q := remotehost.GitRequest{Operation: op, Name: filepath.ToSlash(name)}
+	if op == "MergePatch" {
+		q.Tip = name
+		title += " · Incoming"
+	}
+	result, err := repo.gitRequest(ctx, q)
 	if err != nil {
 		return nil, err
 	}

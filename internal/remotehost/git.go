@@ -20,6 +20,8 @@ import (
 // Only expose the operations the workspace review can submit. The project
 // cannot supply Git flags, environment, commands or credentials.
 type GitRequest struct {
+	Mode, ConflictRevision             string `json:",omitempty"`
+	Result                             []byte `json:"-"`
 	Operation, Expected, Name, Message string
 	Remote, Ref, Tip                   string `json:",omitempty"`
 }
@@ -34,11 +36,15 @@ func patchOptions() []string {
 }
 
 type GitReply struct {
-	Extension                *extbridge.GitStatus `json:",omitempty"`
-	Data                     []byte               `json:",omitempty"`
-	Status                   []byte
-	Revision, Remote, Branch string
-	Uncertain                bool
+	MergeHead, MergeMessage, AbortRevision string               `json:",omitempty"`
+	Plan                                   *MergePlan           `json:",omitempty"`
+	Conflict                               *MergeConflict       `json:",omitempty"`
+	Diverged                               bool                 `json:",omitempty"`
+	Extension                              *extbridge.GitStatus `json:",omitempty"`
+	Data                                   []byte               `json:",omitempty"`
+	Status                                 []byte
+	Revision, Remote, Branch               string
+	Uncertain                              bool
 }
 
 func Git(root string, q GitRequest) (GitReply, error) {
@@ -101,6 +107,19 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 	switch q.Operation {
 	case "ExtensionStatus":
 		reply.Extension, err = extensionStatus(git)
+		return reply, err
+	case "MergeRefs":
+		history = true
+		_, err = git("", "for-each-ref", "--sort=-committerdate", "--format=%(objectname)%00%(refname)%00%(symref)%00%(*objectname)", "refs/heads", "refs/remotes", "refs/tags")
+		return reply, err
+	case "MergePatch":
+		plan, e := mergePlan(git, q)
+		if e != nil {
+			return reply, e
+		}
+		args := append([]string{"diff", "--no-abbrev", "--no-ext-diff", "--no-relative", "--find-renames", "--ignore-submodules=dirty"}, patchOptions()...)
+		history = true
+		_, err = git("", append(args, plan.Base, q.Tip, "--")...)
 		return reply, err
 	case "Branches":
 		history = true
@@ -166,12 +185,8 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		return reply, err
 	}
 	dir = strings.TrimSuffix(dir, "\n")
-	if q.Operation != "" {
-		for _, operation := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"} {
-			if _, err := os.Stat(filepath.Join(dir, operation)); !os.IsNotExist(err) {
-				return reply, errors.New("Finish pending Git work first")
-			}
-		}
+	readOnly := q.Operation == "" || q.Operation == "ReadConflict" || q.Operation == "MergePlan" || q.Operation == "ReviewAbort"
+	if !readOnly {
 		lock := filepath.Join(dir, "quack-workspace.lock")
 		f, e := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if e != nil {
@@ -179,6 +194,28 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		}
 		f.Close()
 		defer os.Remove(lock)
+	}
+	merge, message, mergeErr := mergeState(dir)
+	if mergeErr != nil && q.Operation != "" {
+		return reply, mergeErr
+	}
+	reply.MergeHead, reply.MergeMessage = merge, message
+	if q.Operation != "" {
+		for _, operation := range []string{"CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"} {
+			if _, e := os.Stat(filepath.Join(dir, operation)); !os.IsNotExist(e) {
+				return reply, errors.New("Finish pending Git work first")
+			}
+		}
+		switch q.Operation {
+		case "ReadConflict", "ResolveConflict", "SaveConflict", "ReviewAbort", "ContinueMerge", "AbortMerge":
+			if merge == "" || q.Tip != merge {
+				return reply, errors.New("Merge changed · review again")
+			}
+		default:
+			if merge != "" {
+				return reply, errors.New("Finish the merge first")
+			}
+		}
 	}
 	status, err := git("", "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--ignore-submodules=dirty", "--untracked-files=all")
 	if err != nil {
@@ -207,7 +244,7 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		}
 	}
 	reviewed.WriteString(status)
-	reply.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(reviewed.String()+"\x00"+config+"\x00"+upstream)))
+	reply.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(reviewed.String()+"\x00"+config+"\x00"+upstream+"\x00"+merge+"\x00"+message)))
 	if q.Operation == "" {
 		return reply, nil
 	}
@@ -216,6 +253,31 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 		return reply, errors.New("Repository changed · review again")
 	}
 	switch q.Operation {
+	case "MergePlan":
+		reply.Plan, err = mergePlan(git, q)
+		return reply, err
+	case "Merge":
+		reply.MergeHead, err = startMerge(git, dir, q)
+		return reply, err
+	case "ReviewAbort":
+		reply.AbortRevision, err = abortRevision(git, root)
+		return reply, err
+	case "AbortMerge", "ContinueMerge":
+		return reply, finishMerge(git, root, dir, q)
+	case "ReadConflict", "SaveConflict", "ResolveConflict":
+		name, e := nativeName(q.Name)
+		if e != nil {
+			return reply, e
+		}
+		d, e := readMergeConflict(git, root, name)
+		if e != nil {
+			return reply, e
+		}
+		if q.Operation == "ReadConflict" {
+			reply.Conflict = d
+			return reply, nil
+		}
+		return reply, resolveMergeFile(git, root, name, d, q)
 	case "Switch", "Checkout":
 		err = switchBranch(git, q, status)
 	case "Stage", "Unstage":
@@ -279,7 +341,17 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 			}
 			_, err = git("", "fetch", "--no-recurse-submodules", "--", r, ref)
 			if q.Operation == "Pull" && err == nil {
-				_, err = git("", "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", "FETCH_HEAD")
+				tip, e := git("", "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+				if e != nil {
+					return reply, e
+				}
+				tip = strings.TrimSpace(tip)
+				if plan, e := mergePlan(git, GitRequest{Tip: tip}); e == nil && !plan.AlreadyMerged && !plan.FastForward {
+					reply.Diverged = true
+					reply.Data = []byte(tip)
+					return reply, errors.New("Branches diverged · review a merge")
+				}
+				_, err = git("", "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", tip)
 			}
 		}
 	default:

@@ -221,12 +221,15 @@ func (r *sshProject) installRemote(ctx context.Context, p helperPlatform, data [
 func (s *remoteServer) request(ctx context.Context, q remotehost.Request) (remotehost.Reply, error) {
 	var reply remotehost.Reply
 	q.Protocol, q.Root = remotehost.Protocol, s.project.root
+	if q.Op == "git" {
+		q.InputSize = len(q.Git.Result)
+	}
 	data, err := json.Marshal(q)
 	if err != nil {
 		return reply, err
 	}
 	cmd := s.project.sshCommand(ctx, s.command)
-	cmd.Stdin = bytes.NewReader(append(data, '\n'))
+	cmd.Stdin = io.MultiReader(bytes.NewReader(append(data, '\n')), bytes.NewReader(q.Git.Result))
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return reply, err

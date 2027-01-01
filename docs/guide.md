@@ -196,11 +196,21 @@ Press `Ctrl+Shift+G` for **Workspace Git Changes**. Review each repository’s b
 
 Operations finish independently. **Retry Failed** skips successful and uncertain operations. When an SSH push loses its reply, Quack checks the reviewed destination for the commit. If Quack cannot confirm the outcome, check the repository or destination before starting a new operation.
 
-Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions. Choose **Switch Branch…** from the graph or **Workspace Git Changes** to switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching. Open a local repository on its own for merge tools.
+Choose **Workspace Git Graph** from the palette to follow the active file’s repository. Use the branch button in the header to pin another repository, resume following the active file or refresh the graph. The graph shows up to 500 recent commits. Search by subject, author or commit ID. Click a commit to open its read-only diff. Merge commits are compared with their first parent. Right-click for copy and repository actions. Choose **Switch Branch…** from the graph or **Workspace Git Changes** to switch a clean top-level repository to another local branch on that machine. Quack checks the branch tip again before switching.
 
 Extensions read Git status and request push or checkout reviews for the active file’s folder. Without an active file, Quack uses the first workspace folder. Check the folder, remote and ref before confirming a checkout. An existing branch can only be updated by fast-forward.
 
 **Timeline** follows the file’s repository, including renames. With remote tools enabled, it can read the last 500 commits for a file in a top-level SSH repository. Saving local Timeline snapshots of SSH files remains a separate opt-in setting.
+
+#### Merging in a workspace
+
+Choose **Git: Merge Branch** from the palette or **Merge Branch…** under a repository in **Workspace Git Changes**. Select a local branch, remote-tracking branch or tag. You can also right-click a commit in **Workspace Git Graph** to merge that exact commit. If a Pull finds divergent branches, choose **Review Merge** in the results to review the fetched commit. Other repositories finish independently.
+
+Check the destination folder and branch, then choose **Preview Incoming Changes** to see changes since the common ancestor. Quack fast-forwards when possible. You can request a merge commit or choose **Review before committing merge** to inspect the staged result first. Save drafts and commit or stash tracked changes in the target folder before starting. The folder must be a repository root. SSH folders require remote tools.
+
+For conflicts, choose Current, Incoming or Both, or edit the result. `Ctrl+S` saves the result without staging it. **Mark Resolved** stages that file and moves to the next conflict. Use **Git: Resolve Conflicts** or **Resume Merge…** to reopen a merge. Check the staged changes and choose **Continue Merge…** to edit the message and commit. **Abort Merge…** asks before discarding the merge results.
+
+The workspace merge editor supports regular files up to 8 MiB per version. For binary files, choose a whole version. Resolve links, submodules, competing renames and larger files with Git, then refresh the merge.
 
 ## Remote folders over SSH
 

@@ -87,6 +87,12 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 		if t.Untitled || target != nil && target != t || include != nil && !include(t) || !t.dirty() && !a.busy(t) {
 			continue
 		}
+		if root := a.syncUI.mergeWriting; root != "" {
+			if dir, _, _, err := a.fileTarget(t.Name); err == nil && dir == root {
+				a.notify(iconWarning, "Merge in progress · save again when it finishes")
+				continue
+			}
+		}
 		if a.shared != nil && t.doc != nil {
 			select {
 			case <-a.shared.connected:

@@ -13,7 +13,7 @@ import (
 // Pin the folder and helper selected on the UI thread across each
 // asynchronous review. An offline SSH folder never becomes a local path.
 func (a *app) repoFor(f *workspaceFolder) (folderRepo, bool) {
-	repo := folderRepo{root: a.root}
+	repo := folderRepo{root: a.root, owner: a.root}
 	r := a.remote
 	if f != nil {
 		if f.restricted || f.ssh != nil && !a.WorkspaceSSH[f.Path] {

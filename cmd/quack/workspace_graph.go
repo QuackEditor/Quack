@@ -79,7 +79,17 @@ func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
 		title = choice(iconBranch, c.subject, nil).noted(c.author)
 		rows = []menuAction{choice(iconFile, "View Commit Changes", func() { a.showWorkspacePatch(g.repo, "CommitPatch", c.id) }), a.copyID(c.id), choice(iconClipboard, "Copy Subject", func() { a.copyWithNotice(c.subject, "Copied commit subject", "commit subject") })}
 	}
-	rows = append(rows, section("Repository", choice(iconBranch, "Workspace Git Changes", a.workspaceChanges), a.workspaceBranchMenu(g.repo), choice(iconBranch, "Refresh Graph", func() {
+	if validMergeID(c.id) && g.repo.status.head != c.id && g.repo.snapshot.Operation == "" {
+		rows = append(rows, choice(iconMerge, "Merge "+c.id[:7]+" into "+g.repo.status.branch+"…", func() { a.planWorkspaceMerge(g.repo, "", c.id, c.id[:7], true) }))
+	}
+	actions := []menuAction{choice(iconBranch, "Workspace Git Changes", a.workspaceChanges)}
+	if g.repo.snapshot.Operation == "" {
+		actions = append(actions, a.workspaceBranchMenu(g.repo))
+	}
+	if g.repo.snapshot.Operation == "" || g.repo.snapshot.Operation == "Merge" {
+		actions = append(actions, a.mergeRepoAction(g.repo))
+	}
+	actions = append(actions, choice(iconBranch, "Refresh Graph", func() {
 		a.workspaceRepos(func(repos []folderRepo) {
 			for _, repo := range repos {
 				if repo.root == g.repo.root {
@@ -90,7 +100,8 @@ func (a *app) workspaceCommit(g workspaceGraph, c historyCommit) {
 			}
 			a.message("Repository is unavailable")
 		})
-	}))...)
+	}))
+	rows = append(rows, section("Repository", actions...)...)
 	if len(g.repos) > 1 {
 		rows = append(rows, checkChoice(g.follow, "Follow Active File", func() { g.follow = !g.follow; a.showRepoGraph(g.active(a)) }))
 		for _, repo := range g.repos {

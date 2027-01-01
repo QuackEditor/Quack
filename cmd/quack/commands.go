@@ -565,6 +565,10 @@ func (a *app) runCommand(c command) {
 		a.runMergeAction(m, mergeAction(c.id-mergeUseCurrent), -1)
 		return
 	}
+	if (c.id == resolveConflicts || c.id == mergeOther) && a.workspaceGitEnabled() {
+		a.pickWorkspaceMerge(c.id == resolveConflicts)
+		return
+	}
 	if c.id == resolveConflicts {
 		a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
 		return

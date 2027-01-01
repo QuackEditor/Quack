@@ -14,13 +14,16 @@ import (
 )
 
 type folderRepo struct {
-	server             *remoteServer
-	revision           string
-	key, root, display string
-	snapshot           syncSnapshot
-	status             gitStatus
+	owner, mergeHead, mergeMessage string
+	server                         *remoteServer
+	revision                       string
+	key, root, display             string
+	snapshot                       syncSnapshot
+	status                         gitStatus
 }
 type repositoryAction struct {
+	merge       *mergeJob
+	diverged    string
 	repo        folderRepo
 	op, message string
 	override    bool
@@ -108,13 +111,20 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 		items = append(items, choice(iconBranch, op+"…", func() {
 			var actions []repositoryAction
 			for _, repo := range repos {
+				if repo.snapshot.Operation != "" {
+					continue
+				}
 				if op == "Commit" && len(repo.status.staged) == 0 {
 					continue
 				}
 				actions = append(actions, repositoryAction{repo: repo, op: op})
 			}
 			if len(actions) == 0 {
-				a.message("Stage changes before committing")
+				if op == "Commit" {
+					a.message("Stage changes before committing")
+				} else {
+					a.message("Finish pending operations first")
+				}
 				return
 			}
 			if op == "Commit" {
@@ -143,8 +153,13 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 			}
 			rows = append(rows, choice(iconFile, name, func() { a.workspaceGitFile(repo, name, m) }).noted(m.label()))
 		}
-		rows = append(rows, a.workspaceBranchMenu(repo))
-		if len(rows) == 2 {
+		if repo.snapshot.Operation == "" {
+			rows = append(rows, a.workspaceBranchMenu(repo))
+		}
+		if repo.snapshot.Operation == "" || repo.snapshot.Operation == "Merge" {
+			rows = append(rows, a.mergeRepoAction(repo))
+		}
+		if len(rows) == 3 && repo.snapshot.Operation == "" {
 			rows = append(rows, choice(iconCheck, "Clean", nil))
 		}
 		items = append(items, section(label, rows...)...)
@@ -153,11 +168,15 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 }
 func (a *app) workspaceGitFile(repo folderRepo, name string, m gitMark) {
 	path := filepath.Join(repo.key, name)
+	if m.kind == gitConflict && repo.snapshot.Operation == "Merge" {
+		a.resumeWorkspaceMerge(repo, path)
+		return
+	}
 	var choices []menuAction
 	if m.work != gitDeleted {
 		choices = append(choices, choice(iconFile, "Open File", func() { a.open(path) }))
 	}
-	if m.unstaged && m.kind != gitConflict {
+	if m.unstaged && m.kind != gitConflict && repo.snapshot.Operation == "" {
 		if m.work != gitUntracked {
 			choices = append(choices, choice(iconFile, "View Unstaged Changes", func() { a.showWorkspacePatch(repo, "WorkingPatch", name) }))
 		}
@@ -165,9 +184,11 @@ func (a *app) workspaceGitFile(repo folderRepo, name string, m gitMark) {
 	}
 	if m.staged {
 		choices = append(choices, choice(iconFile, "View Staged Changes", func() { a.showWorkspacePatch(repo, "StagedPatch", name) }))
-		choices = append(choices, choice(iconBranch, "Unstage File", func() {
-			a.runRepositories([]repositoryAction{{repo: repo, op: "Unstage", stage: &entry{name: repo.status.prefix + name, staged: true}}})
-		}))
+		if repo.snapshot.Operation == "" {
+			choices = append(choices, choice(iconBranch, "Unstage File", func() {
+				a.runRepositories([]repositoryAction{{repo: repo, op: "Unstage", stage: &entry{name: repo.status.prefix + name, staged: true}}})
+			}))
+		}
 	}
 	a.syncMenu(choice(iconFile, path, nil), choices...)
 }
@@ -238,6 +259,9 @@ func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) 
 
 func (v *repositoryAction) run(ctx context.Context) error {
 	repo := v.repo
+	if v.merge != nil {
+		return v.merge.run(ctx, repo)
+	}
 	if v.op == "Switch" || v.op == "Checkout" {
 		q := v.branch
 		q.Operation, q.Expected = v.op, repo.revision
@@ -253,6 +277,9 @@ func (v *repositoryAction) run(ctx context.Context) error {
 			q.Name = filepath.ToSlash(v.stage.name)
 		}
 		result, err := repo.server.request(ctx, remotehost.Request{Op: "git", Git: q})
+		if v.op == "Pull" && result.Git.Diverged {
+			v.diverged = string(result.Git.Data)
+		}
 		v.uncertain = result.Git.Uncertain || err != nil && result.Error == ""
 		if v.uncertain && v.op == "Push" && ctx.Err() == nil {
 			if e := repo.checkRemotePush(ctx); e == nil {
@@ -325,6 +352,13 @@ func (v *repositoryAction) run(ctx context.Context) error {
 			if current.Pull.ID == s.Head {
 				return nil
 			}
+			if _, e := gitRun(ctx, s.Root, "", "merge-base", "--is-ancestor", s.Head, current.Pull.ID); e != nil {
+				if _, e = gitRun(ctx, s.Root, "", "merge-base", "--is-ancestor", current.Pull.ID, s.Head); e == nil {
+					return nil
+				}
+				v.diverged = current.Pull.ID
+				return errors.New("Branches diverged · review a merge")
+			}
 			p, e := planPull(ctx, current, nil)
 			if e != nil {
 				return e
@@ -396,9 +430,9 @@ func (a *app) runRepositories(actions []repositoryAction) {
 			actions[i].err = errors.New("Folder unavailable or restricted")
 			continue
 		}
-		if v.op == "Pull" || v.op == "Switch" || v.op == "Checkout" {
+		if v.merge != nil || v.op == "Pull" || v.op == "Switch" || v.op == "Checkout" {
 			for _, t := range a.Tabs {
-				if t.dirty() && (v.repo.key == "" || withinEntry(t.Name, v.repo.key)) {
+				if !t.Untitled && t.dirty() && (v.repo.key == "" || withinEntry(t.Name, v.repo.key)) {
 					actions[i].err = errors.New("Save drafts in this folder first")
 					break
 				}
@@ -423,6 +457,10 @@ func (a *app) pollRepoJob() {
 			a.checkDisk()
 			a.rebuild()
 		}
+		if len(list) == 1 && list[0].merge != nil {
+			a.finishWorkspaceMerge(list[0])
+			return
+		}
 		var rows []menuAction
 		var retry []repositoryAction
 		for _, v := range list {
@@ -435,7 +473,9 @@ func (a *app) pollRepoJob() {
 				continue
 			}
 			rows = append(rows, choice(iconWarning, label, nil).noted(v.err.Error()))
-			if !v.uncertain && v.complete == nil {
+			if validMergeID(v.diverged) {
+				rows = append(rows, choice(iconMerge, "Review Merge · "+v.repo.label(), func() { a.planWorkspaceMerge(v.repo, "", v.diverged, v.repo.snapshot.Pull.name(), true) }))
+			} else if !v.uncertain && v.complete == nil {
 				v.err = nil
 				retry = append(retry, v)
 			}
@@ -469,12 +509,24 @@ func (f *folderRepo) readRemote(ctx context.Context) error {
 }
 func (f *folderRepo) setGitSnapshot(g remotehost.GitReply) error {
 	f.revision = g.Revision
+	f.mergeHead, f.mergeMessage = g.MergeHead, g.MergeMessage
+	if f.mergeHead != "" && !validMergeID(f.mergeHead) {
+		return errors.New("Invalid merge head")
+	}
 	f.status = parseGitStatus(string(g.Status), "")
+	for path := range f.status.paths {
+		if !recoveryPath(path) {
+			return errors.New("Invalid repository path")
+		}
+	}
 	if f.status.branch == "" {
 		return errors.New("No Git status")
 	}
 	target := syncTarget{Remote: g.Remote, Branch: g.Branch}
 	f.snapshot = syncSnapshot{Root: f.root, Branch: f.status.branch, Head: f.status.head, Pull: target, Push: target}
+	if g.MergeHead != "" {
+		f.snapshot.Operation = "Merge"
+	}
 	if g.Remote != "" {
 		f.snapshot.Remotes = []string{g.Remote}
 	}

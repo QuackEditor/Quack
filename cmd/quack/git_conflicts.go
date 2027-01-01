@@ -291,17 +291,7 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 	}
 	if gone >= 0 || d.Left.text() && d.Right.text() {
 		c := &mergeEditor{snap: s, record: r, incoming: incomingName(s)}
-		c.field.set(string(d.Result.Data))
-		c.field.multiline = true
-		if f, ok := a.syncUI.fields[d.Name]; ok && f.text == c.field.text {
-			c.field.undo, c.field.redo = f.undo, f.redo
-		}
-		c.field.at = clamp(d.Cursor, 0, len(c.field.text))
-		c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
-		if blocks := c.blocks(); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
-			c.field.at, c.field.anchor, c.start = blocks[0].from, blocks[0].from, true
-		}
-		a.openMerge(c)
+		a.editConflict(c)
 		return
 	}
 	var actions []menuAction
@@ -346,6 +336,10 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 }
 func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 	d := r.Conflict
+	if c := a.syncUI.editor; c != nil && c.workspace != nil && c.record == r {
+		a.applyWorkspaceConflict(c.workspace, d, stage, "result")
+		return
+	}
 	if d.Stage != "merge" {
 		a.runRestore(s, r, true)
 		return
@@ -598,4 +592,19 @@ func incomingName(s syncSnapshot) string {
 		return ""
 	}
 	return string(id[:7])
+}
+
+func (a *app) editConflict(c *mergeEditor) {
+	d := c.record.Conflict
+	c.field.set(string(d.Result.Data))
+	c.field.multiline = true
+	if f, ok := a.syncUI.fields[d.Name]; ok && f.text == c.field.text {
+		c.field.undo, c.field.redo = f.undo, f.redo
+	}
+	c.field.at = clamp(d.Cursor, 0, len(c.field.text))
+	c.field.anchor = clamp(d.Anchor, 0, len(c.field.text))
+	if blocks := c.blocks(); len(blocks) > 0 && d.Cursor == 0 && d.Anchor == 0 && d.Scroll == 0 {
+		c.field.at, c.field.anchor, c.start = blocks[0].from, blocks[0].from, true
+	}
+	a.openMerge(c)
 }

@@ -305,6 +305,10 @@ func (a *app) connectFolder(f *workspaceFolder) {
 	}
 }
 func (a *app) removeWorkspaceFolder(f *workspaceFolder) {
+	if w := a.syncUI.workspaceMerge; w != nil && w.repo.root == f.Path {
+		a.message("Finish the merge before removing this folder")
+		return
+	}
 	if len(a.workspace.folders) == 1 {
 		a.message("Keep at least one folder in the workspace")
 		return

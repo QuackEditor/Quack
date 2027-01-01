@@ -73,6 +73,9 @@ func (a *app) keepMerge(name string) {
 
 // Load the selected tab's conflict once nothing else covers the editor.
 func (a *app) restoreMerge() {
+	if a.repoJob != nil || a.syncUI.workspaceMerge != nil && a.scanning != nil {
+		return
+	}
 	t, u := a.current(), &a.syncUI
 	if !t.merges() || t.diff.asked || u.editor != nil || a.gitPreviewOpen() || u.busy != nil || u.then != nil || u.snap.Root == "" ||
 		a.gitJob != nil || a.saving != nil || a.picker != nil || a.dialog != "" {

@@ -69,6 +69,15 @@ func remoteSession(in io.Reader, out io.Writer) error {
 		reply.Revision, err = remotehost.Entry(root, req)
 		return send(err)
 	case "git":
+		if req.InputSize != 0 {
+			if req.Git.Operation != "ResolveConflict" && req.Git.Operation != "SaveConflict" || req.InputSize < 0 || req.InputSize > remotehost.MaxMergeFile {
+				return send(os.ErrInvalid)
+			}
+			req.Git.Result = make([]byte, req.InputSize)
+			if _, err = io.ReadFull(reader, req.Git.Result); err != nil {
+				return send(err)
+			}
+		}
 		reply.Git, err = remotehost.Git(root, req.Git)
 		return send(err)
 	case "metadata":

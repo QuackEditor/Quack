@@ -168,29 +168,31 @@ func syncRead(ctx context.Context, root string, prev syncSnapshot) (syncSnapshot
 }
 
 type syncState struct {
-	editor     *mergeEditor
-	mergeShare float64 // of the height, for the versions above the result
-	conflicts  conflictSection
-	fields     map[string]input // for Undo when a conflict's tab is selected again
-	keep       string           // the conflict to give a permanent tab when it opens
-	resolved   *tab             // the next conflict takes its place
-	then       func()           // waits for a silent refresh
-	buttons    []box            // where the last frame drew them
-	recovery   bool
-	prompts    chan authPrompt
-	progress   chan string
-	auto       time.Time
-	paused     bool
-	fetched    map[string]time.Time
-	urls       string // remotes at the last refresh
-	peer       <-chan struct{}
-	writing    bool
-	snap       syncSnapshot
-	next       time.Time
-	busy       chan func()
-	cancel     context.CancelFunc
-	label      string
-	labelAt    time.Time
+	workspaceMerge *workspaceMerge
+	mergeWriting   string
+	editor         *mergeEditor
+	mergeShare     float64 // of the height, for the versions above the result
+	conflicts      conflictSection
+	fields         map[string]input // for Undo when a conflict's tab is selected again
+	keep           string           // the conflict to give a permanent tab when it opens
+	resolved       *tab             // the next conflict takes its place
+	then           func()           // waits for a silent refresh
+	buttons        []box            // where the last frame drew them
+	recovery       bool
+	prompts        chan authPrompt
+	progress       chan string
+	auto           time.Time
+	paused         bool
+	fetched        map[string]time.Time
+	urls           string // remotes at the last refresh
+	peer           <-chan struct{}
+	writing        bool
+	snap           syncSnapshot
+	next           time.Time
+	busy           chan func()
+	cancel         context.CancelFunc
+	label          string
+	labelAt        time.Time
 }
 
 func (u *syncState) visibleLabel() string {
@@ -417,7 +419,7 @@ func (a *app) pollSync(now time.Time) {
 		fn()
 		return
 	}
-	if u.editor != nil {
+	if u.editor != nil || u.workspaceMerge != nil {
 		return
 	}
 	due := a.autoFetch(now)

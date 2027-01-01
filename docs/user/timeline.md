@@ -8,7 +8,7 @@ Right-click a file in the tree and choose **Timeline**. The sidebar lists local 
 
 Every project and workspace on this machine shares the same local history for a file’s full path. For example, a save to `src/main.go` also appears when you open `src` as its own project. Rename a file or folder in Quack and its local history follows it. A **Renamed** entry shows the old and new names. Git follows committed renames on the current branch.
 
-When the newest local save matches the file on disk, it appears as **Current**. Click it to open the editable file with any unsaved changes intact.
+When the newest local save matches the file on disk, it appears as **Current** above the dated history. This row has no timestamp or change counts. Click it to open the editable file with any unsaved changes intact.
 
 Click an earlier version or use **↑** and **↓** to preview a change. The green and red counts before the time show lines added and removed. A save compares with the previous local snapshot. A commit compares with its Git parent, even if you staged only part of a save.
 
@@ -16,7 +16,7 @@ Both sides are read-only. Press **Enter** to move focus into the preview.
 
 Consecutive saves with identical contents share one snapshot. Quack captures **Original version** before the first eligible overwrite. Quack compares it with the most recent preceding Git version of the file, even when commits are hidden.
 
-If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the comparison starts from an empty file. Right-click a version and choose **Compare with Current** to see it alongside your editable draft, including unsaved edits.
+If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the preview starts from an empty file and the sidebar omits the line counts. Right-click a version and choose **Compare with Current** to see it alongside your editable draft, including unsaved edits.
 
 ## Recover a deletion
 

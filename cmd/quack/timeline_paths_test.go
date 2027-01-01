@@ -89,7 +89,7 @@ func TestTimelineAcrossProjects(t *testing.T) {
 	must(t, workspace.session.rename(inWorkspace, "renamed.txt", workspace.prefs))
 	waitTimelineWrite(t, workspace)
 	check(nested, "renamed.txt", "workspace project original\n")
-	if len(nested.history.rows) != 4 || !strings.Contains(nested.history.rows[0].subject, "file.txt → renamed.txt") {
+	if len(nested.history.rows) != 4 || !strings.Contains(nested.history.rows[1].subject, "file.txt → renamed.txt") {
 		t.Fatal(nested.history.rows)
 	}
 	// The narrower project and the wider project see the same missing
@@ -109,7 +109,7 @@ func TestTimelineAcrossProjects(t *testing.T) {
 	waitTimelineWrite(t, project)
 	moved := filepath.Join("lib", "renamed.txt")
 	check(project, moved, "workspace project original\n")
-	if len(project.history.rows) != 5 || !strings.Contains(project.history.rows[0].subject, "pkg → lib") {
+	if len(project.history.rows) != 5 || !strings.Contains(project.history.rows[1].subject, "pkg → lib") {
 		t.Fatal(project.history.rows)
 	}
 	project.closeHistory()

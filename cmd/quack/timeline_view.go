@@ -96,8 +96,9 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 		}
 		f := &fileVersion{local: true, path: name, blob: v.path, before: previous, plus: v.added, minus: v.removed}
 		if previous == "" {
-			f.plus = v.lines
-			f.minus = 0
+			// A first capture (including a Trash backup) has no local
+			// predecessor. Its size isn't a count of edited lines.
+			f.plus, f.minus = -1, -1
 		}
 		label := "Saved"
 		if v.original != 0 && previous == "" {
@@ -128,6 +129,14 @@ func (h *gitHistory) filterTimeline() {
 		h.rows = append(h.rows, c)
 	}
 	slices.SortStableFunc(h.rows, func(a, b historyCommit) int {
+		// Current opens the live document. Its snapshot may predate
+		// more recent events and commits.
+		if a.file.current != b.file.current {
+			if a.file.current {
+				return -1
+			}
+			return 1
+		}
 		if a.when > b.when {
 			return -1
 		}
@@ -257,6 +266,15 @@ func (a *app) timelineSettings() {
 
 func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 	f := c.file
+	if f.current {
+		if right > 26 {
+			a.icon(iconFile, 16, mid, a.dim)
+		}
+		if right > 37 {
+			a.note(31, mid+4, a.fitLabel(&a.small, c.subject, right-37, ellipsisEnd), a.fg)
+		}
+		return
+	}
 	stamp := time.Unix(c.when, 0)
 	format := "02 Jan 15:04:05"
 	if right < 290 {
@@ -270,7 +288,7 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 		if f.minus > 0 {
 			right = a.noteRight(right, mid+4, "−"+strconv.Itoa(f.minus), a.red) - 5
 		}
-		if f.plus > 0 || f.minus == 0 {
+		if f.plus > 0 {
 			right = a.noteRight(right, mid+4, "+"+strconv.Itoa(f.plus), a.green) - 6
 		}
 	}
@@ -328,7 +346,7 @@ func (h *gitHistory) layoutTimeline(now time.Time) {
 	last := ""
 	for i, c := range h.rows {
 		label := timelineAge(today - day(time.Unix(c.when, 0).In(now.Location())))
-		if label != last {
+		if label != last && (c.file == nil || !c.file.current) {
 			h.display = append(h.display, timelineItem{entry: -1, heading: label})
 			last = label
 		}

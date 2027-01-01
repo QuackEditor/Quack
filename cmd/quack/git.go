@@ -475,6 +475,10 @@ func (g *gitTracker) stop() {
 }
 
 func (a *app) pollGit(now time.Time) {
+	if a.workspace != nil {
+		a.git.requested = false
+		return
+	}
 	if a.remote != nil {
 		return
 	}

@@ -45,6 +45,7 @@ type termSection struct {
 	active *termPane
 }
 type termPane struct {
+	folderKey                     string
 	taskStatus                    string
 	task                          string
 	finished, changed             bool
@@ -258,6 +259,18 @@ func (a *app) newTerminal(dir string, local, split bool) {
 	if a.blockRestricted() {
 		return
 	}
+	var folder *workspaceFolder
+	if a.workspace != nil {
+		if dir == "" {
+			dir = a.activeFolder().key
+		}
+		var rel string
+		folder, rel = a.folderFor(dir)
+		if folder == nil || !a.canRunIn(folder) {
+			return
+		}
+		dir = rel
+	}
 	if a.term != nil {
 		select {
 		case <-a.term.done:
@@ -270,12 +283,22 @@ func (a *app) newTerminal(dir string, local, split bool) {
 	}
 	t := a.term
 	t.next++
-	if a.remote != nil && !local {
-		dir = path.Join(a.remote.root, filepath.ToSlash(dir))
-	} else {
-		dir = filepath.Join(a.localTerminalRoot(), dir)
+	remote, root, key := a.remote, a.localTerminalRoot(), ""
+	if folder != nil {
+		remote, key = folder.ssh, folder.key
+		if remote == nil {
+			root = folder.Path
+		} else if local {
+			dir = ""
+		}
 	}
-	p := a.terminalPane(t.next, dir, local)
+	if remote != nil && !local {
+		dir = path.Join(remote.root, filepath.ToSlash(dir))
+	} else {
+		dir = filepath.Join(root, dir)
+	}
+	p := newTermPane(t.next, dir, local, remote)
+	p.folderKey = key
 	section := t.current
 	if split || section == nil {
 		section = &termSection{}

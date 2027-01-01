@@ -142,7 +142,34 @@ func (a *app) recoverDeletedFiles(folder string) {
 	if !a.commandAvailable(command{id: recoverDeleted}) {
 		return
 	}
-	root, dir, p := a.root, filepath.Dir(a.timelineDir("")), a.prefs
+	if a.workspace != nil && folder == "" {
+		var choices []menuAction
+		for _, f := range a.workspace.folders {
+			if f.ssh == nil {
+				choices = append(choices, choice(iconFolder, f.label(), func() { a.recoverDeletedFiles(f.key) }))
+			}
+		}
+		if len(choices) == 0 {
+			a.message("No local folders")
+			return
+		}
+		a.syncMenu(choice(iconTimeline, "Recover Deleted File", nil), choices...)
+		return
+	}
+	root, rel, r, err := a.fileTarget(folder)
+	if err != nil || r != nil {
+		a.message("Choose a local folder")
+		return
+	}
+	prefix := ""
+	if f, _ := a.folderFor(folder); f != nil {
+		prefix = f.key
+	}
+	if rel == "." {
+		rel = ""
+	}
+	folder = rel
+	dir, p := filepath.Dir(a.timelineDir(prefix)), a.prefs
 	a.asyncScan(func(ctx context.Context) func() {
 		files, legacy, err := deletedFiles(ctx, root, dir, folder, p)
 		return func() {
@@ -156,6 +183,7 @@ func (a *app) recoverDeletedFiles(folder string) {
 			}
 			var items []menuAction
 			for _, file := range files {
+				file.name = filepath.Join(prefix, file.name)
 				items = append(items, choice(iconTimeline, file.name, func() { a.recoverVersion(file) }).noted(savedAt(file.versions[0])))
 			}
 			// Before recovery support, a Timeline directory only contained
@@ -168,6 +196,7 @@ func (a *app) recoverDeletedFiles(folder string) {
 							a.message("No deleted file with local history at this path")
 							return
 						}
+						file.name = filepath.Join(prefix, file.name)
 						a.recoverVersion(file)
 					})
 				}))
@@ -187,8 +216,13 @@ func (a *app) recoverVersion(file deletedFile) {
 				return
 			}
 			j := &copyJob{source: file.name, target: file.name, recovery: true, done: make(chan error, 1)}
+			root, rel, r, err := a.fileTarget(file.name)
+			if err != nil || r != nil {
+				a.message("Folder unavailable")
+				return
+			}
 			a.copying = j
-			go func(root string) { j.done <- restoreDeleted(root, file.name, v.path) }(a.root)
+			go func() { j.done <- restoreDeleted(root, rel, v.path) }()
 		})
 		if i == 0 {
 			item = item.noted("Latest")

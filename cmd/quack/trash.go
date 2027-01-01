@@ -35,7 +35,12 @@ func trashTarget(root, name string) (string, os.FileInfo, error) {
 }
 
 func (a *app) promptTrash(item entry) {
-	if a.remote != nil {
+	root, rel, r, e := a.fileTarget(item.name)
+	if e != nil || rel == "." {
+		a.message("Choose an item inside a workspace folder")
+		return
+	}
+	if r != nil {
 		a.message("Trash is unavailable over SSH")
 		return
 	}
@@ -51,7 +56,7 @@ func (a *app) promptTrash(item entry) {
 		a.message("Wait for the copy to finish before deleting this item")
 		return
 	}
-	_, info, err := trashTarget(a.root, item.name)
+	_, info, err := trashTarget(root, rel)
 	if err != nil || info.IsDir() != item.dir {
 		a.rebuild()
 		a.notify(iconWarning, "This item has changed or is no longer available")
@@ -65,14 +70,17 @@ func (a *app) promptTrash(item entry) {
 }
 
 func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) error {
-	root := s.root
-	path, current, err := trashTarget(root, t.name)
+	root, rel, r, e := s.fileTarget(t.name)
+	if e != nil || r != nil {
+		return os.ErrInvalid
+	}
+	path, current, err := trashTarget(root, rel)
 	if err != nil || !os.SameFile(t.info, current) {
 		return errors.New("The item changed while the dialog was open")
 	}
 	if writer != nil {
-		captureDeleted(s, p, writer, t.name)
-		_, current, err = trashTarget(root, t.name)
+		captureDeleted(&session{root: root, state: s.state}, p, writer, rel)
+		_, current, err = trashTarget(root, rel)
 		if err != nil || !os.SameFile(t.info, current) {
 			return errors.New("The item changed before it could be moved to Trash")
 		}

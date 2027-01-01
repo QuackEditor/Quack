@@ -1,0 +1,218 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func workspaceFixture(t *testing.T) *app {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	var c workspaceFile
+	for _, project := range []string{"left", "right"} {
+		folder := filepath.Join(dir, project, "api")
+		must(t, os.MkdirAll(filepath.Join(folder, "src"), 0700))
+		must(t, os.WriteFile(filepath.Join(folder, "src", "config.go"), []byte("package common\nfunc "+project+"Symbol() {}\n"), 0600))
+		c.Folders = append(c.Folders, workspaceLocation{Path: folder, Name: project})
+	}
+	c.Folders = append(c.Folders, workspaceLocation{Path: "ssh://user@example.com/srv/api", Name: "Remote"})
+	file := filepath.Join(dir, "project"+workspaceExt)
+	must(t, c.export(file))
+	a := historyApp(t, dir)
+	a.root = file
+	must(t, a.initWorkspace(c))
+	a.rebuild()
+	return a
+}
+func TestWorkspaceRoutesFiles(t *testing.T) {
+	a := workspaceFixture(t)
+	left, right := a.workspace.folders[0], a.workspace.folders[1]
+	if left.key == right.key || a.entries[0].name != left.key || a.entries[2].name != right.key {
+		t.Fatalf("bad tree %#v", a.entries)
+	}
+	rel := filepath.Join("src", "config.go")
+	l, r := filepath.Join(left.key, rel), filepath.Join(right.key, rel)
+	must(t, os.WriteFile(filepath.Join(left.Path, ".editorconfig"), []byte("root = true\n[*.go]\nindent_style = space\nindent_size = 7\n"), 0600))
+	a.open(l)
+	if a.doc() == nil || a.doc().indent.Size != 7 {
+		t.Fatalf("folder config missing %s", a.notice)
+	}
+	a.typed("// draft\n")
+	a.open(r)
+	if a.doc() == nil || a.doc().dirty() || a.doc().indent.Size == 7 || !strings.Contains(contents(a.doc().root), "rightSymbol") {
+		t.Fatal("crossed roots")
+	}
+	a.saveFiles(true)
+	if !a.finishSave(true) {
+		t.Fatal(a.notice)
+	}
+	for _, name := range []string{l, r} {
+		data, err := os.ReadFile(a.absolutePath(name))
+		must(t, err)
+		if strings.HasPrefix(string(data), "// draft") != (name == l) {
+			t.Fatalf("incorrect save: %s %s", name, data)
+		}
+	}
+	if a.timelineDir(l) == a.timelineDir(r) || a.timelineDir(l) != (&session{root: left.Path, state: a.state}).timelineDir(rel) {
+		t.Fatal("timeline identity")
+	}
+	must(t, a.session.rename(l, "renamed.go"))
+	if a.Tabs[0].doc.path != filepath.Join(left.Path, "src", "renamed.go") || a.Tabs[1].doc.path != filepath.Join(right.Path, rel) {
+		t.Fatal("renamed wrong file")
+	}
+	for _, bad := range []string{"", ".", left.key + string(filepath.Separator) + "../oops", "unknown", "/absolute"} {
+		if _, _, _, err := a.fileTarget(bad); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+func TestWorkspacePersistence(t *testing.T) {
+	a := workspaceFixture(t)
+	result := openWelcomeFolder(context.Background(), a.root)
+	must(t, result.err)
+	s := result.session
+	if s == nil || s.workspace == nil || s.title() != "project" || folderMissing(s.root) {
+		t.Fatal("workspace not opened")
+	}
+	f := s.workspace.folders[0]
+	key := f.key
+	name := filepath.Join(key, "src", "config.go")
+	buf := &tab{Name: name}
+	must(t, s.loadTab(buf))
+	buf.doc.typeText("edit", false)
+	s.Tabs = []*tab{buf}
+	s.Expanded[key] = false
+	c := s.workspaceConfig()
+	c.Folders[0].Name = "other"
+	slices.Reverse(c.Folders)
+	s.WorkspaceLayout = &c
+	must(t, s.persist())
+	s.close()
+	result = openWelcomeFolder(context.Background(), a.root)
+	must(t, result.err)
+	s = result.session
+	defer s.close()
+	if s.Expanded[key] || s.workspace.folders[2].key != key || s.workspace.folders[2].Name != "other" {
+		t.Fatal("layout or identity changed")
+	}
+	must(t, s.loadTab(s.Tabs[0]))
+	if !strings.HasPrefix(contents(s.doc().root), "edit") {
+		t.Fatal("lost draft")
+	}
+	file := filepath.Join(t.TempDir(), "copy"+workspaceExt)
+	must(t, s.workspaceConfig().export(file))
+	data, err := os.ReadFile(file)
+	must(t, err)
+	if strings.Contains(string(data), "edit") || strings.Contains(string(data), "SSH") || strings.Contains(string(data), "WorkspaceLayout") {
+		t.Fatal("export leaked state")
+	}
+	if s.workspaceConfig().export(file) == nil {
+		t.Fatal("overwrote workspace")
+	}
+	if _, _, _, err := s.fileTarget(s.workspace.folders[0].key); err == nil {
+		t.Fatal("import granted SSH")
+	}
+}
+func TestWorkspaceSearch(t *testing.T) {
+	a := workspaceFixture(t)
+	left, right := a.workspace.folders[0], a.workspace.folders[1]
+	rel := filepath.Join("src", "config.go")
+	l, r := filepath.Join(left.key, rel), filepath.Join(right.key, rel)
+	draft := (*tree)(nil).replace(0, 0, "package draft\nfunc changedSymbol() {}\n")
+	run := func(query string, quick, symbols bool) []string {
+		a.quick = quick
+		jobs := a.workspaceQueries(map[string]*tree{l: draft}, []string{r})
+		out := make(chan result, 8)
+		go searchWorkspace(t.Context(), jobs, query, quick, symbols, out)
+		var paths []string
+		for v := range out {
+			if v.problem != "" {
+				t.Fatal(v.problem)
+			}
+			paths = append(paths, v.path)
+		}
+		slices.Sort(paths)
+		return paths
+	}
+	both := []string{l, r}
+	slices.Sort(both)
+	for _, tc := range []struct {
+		q              string
+		quick, symbols bool
+		want           []string
+	}{
+		{"common", false, false, []string{r}}, {"changed", false, false, []string{l}}, {"config", true, false, both}, {"Symbol", true, true, both},
+	} {
+		if got := run(tc.q, tc.quick, tc.symbols); !slices.Equal(got, tc.want) {
+			t.Errorf("%q results %q want %q", tc.q, got, tc.want)
+		}
+	}
+	a.options.Folder = left.key
+	if got := run("Symbol", false, false); !slices.Equal(got, []string{l}) {
+		t.Errorf("scope: %q", got)
+	}
+}
+
+func TestWorkspaceOffline(t *testing.T) {
+	root, url := sshFixture(t)
+	path := filepath.Join(root, "work.txt")
+	must(t, os.WriteFile(path, []byte("original\n"), 0600))
+	local := t.TempDir()
+	manifest := filepath.Join(local, "project"+workspaceExt)
+	must(t, (workspaceFile{Folders: []workspaceLocation{{Path: local}, {Path: url}}}).export(manifest))
+	open := func() *session {
+		result := openWelcomeFolder(t.Context(), manifest)
+		must(t, result.err)
+		return result.session
+	}
+	s := open()
+	f := s.workspace.folders[1]
+	s.WorkspaceSSH = map[string]bool{f.Path: true}
+	name := filepath.Join(f.key, "work.txt")
+	buf := &tab{Name: name}
+	must(t, s.loadTab(buf))
+	buf.doc.typeText("my ", false)
+	s.Tabs = []*tab{buf}
+	must(t, s.persist())
+	cache := s.offlinePath(name, buf.SSHRevision)
+	s.close()
+	before := os.Getenv("PATH")
+	t.Setenv("PATH", t.TempDir())
+	s = open()
+	must(t, s.loadTab(s.current()))
+	if got := contents(s.doc().root); got != "my original\n" {
+		t.Fatalf("restored %q", got)
+	}
+	s.doc().typeText("new ", false)
+	must(t, s.persist())
+	s.close()
+	t.Setenv("PATH", before)
+	must(t, os.WriteFile(path, []byte("another edit\n"), 0600))
+	s = open()
+	defer s.close()
+	must(t, s.loadTab(s.current()))
+	if got := contents(s.doc().root); got != "my new original\n" {
+		t.Fatalf("reopened %q", got)
+	}
+	if s.doc().save() == nil {
+		t.Fatal("stale base overwrote server")
+	}
+	data, err := os.ReadFile(path)
+	must(t, err)
+	if string(data) != "another edit\n" {
+		t.Fatal("changed remote content")
+	}
+	s.doc().close()
+	s.Tabs = nil
+	must(t, s.persist())
+	if _, err = os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatal("kept closed file")
+	}
+}

@@ -490,14 +490,18 @@ func (r *sshProject) tabInfo(v sshReply) func(string) (os.FileInfo, error) {
 }
 
 func (s *session) stat(name string) (os.FileInfo, error) {
-	if s.remote == nil {
-		return os.Stat(filepath.Join(s.root, name))
-	}
-	v, err := s.remote.call(sshRequest{Op: "stat", Name: filepath.ToSlash(name)}, nil, nil)
+	root, name, r, err := s.fileTarget(name)
 	if err != nil {
 		return nil, err
 	}
-	return s.remote.file(name, v), nil
+	if r == nil {
+		return os.Stat(filepath.Join(root, name))
+	}
+	v, err := r.call(sshRequest{Op: "stat", Name: filepath.ToSlash(name)}, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	return r.file(name, v), nil
 }
 
 // The size comes from the server, and the contents land in a local temporary

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -96,7 +97,7 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			}
 			item.snapshot = *t.doc
 			item.capture = a.captureTimeline(t.Name, t.doc)
-			if format && a.remote == nil && !t.doc.binary() && !t.doc.readOnly {
+			if format && a.remoteFor(t.Name) == nil && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]
 				switch value := rules.get("format_on_save"); value {
 				case "", "true", "unset", id:
@@ -138,6 +139,12 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 		a.saving = batch
 		if a.remote != nil {
 			a.remote.allowSaves()
+		} else if a.workspace != nil {
+			for _, f := range a.workspace.folders {
+				if f.ssh != nil {
+					f.ssh.allowSaves()
+				}
+			}
 		}
 		batch.start()
 	}
@@ -168,12 +175,7 @@ func (batch *saveBatch) start() {
 	}
 	go func() {
 		defer close(batch.done)
-		for i := range batch.items {
-			item := &batch.items[i]
-			if item.err == nil {
-				item.err = item.capture.save(&item.snapshot, item.snapshot.save, true)
-			}
-		}
+		batch.writeFiles()
 	}()
 }
 
@@ -326,4 +328,33 @@ func (batch *saveBatch) reconcile(a *app) {
 		}
 		t.logged = nil
 	}
+}
+
+// A stalled host must not hold up local writes or the uploads to another
+// server. Preserve the order of writes within each connection.
+func (batch *saveBatch) writeFiles() {
+	groups := map[*sshProject][]*saveItem{}
+	for i := range batch.items {
+		item := &batch.items[i]
+		var project *sshProject
+		if remote, ok := item.snapshot.disk.(*sshFile); ok {
+			project = remote.project
+		}
+		groups[project] = append(groups[project], item)
+	}
+	var wg sync.WaitGroup
+	write := func(items []*saveItem) {
+		for _, item := range items {
+			if item.err == nil {
+				item.err = item.capture.save(&item.snapshot, item.snapshot.save, true)
+			}
+		}
+	}
+	for project, items := range groups {
+		if project != nil {
+			wg.Go(func() { write(items) })
+		}
+	}
+	write(groups[nil])
+	wg.Wait()
 }

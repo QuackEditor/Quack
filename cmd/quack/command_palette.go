@@ -129,6 +129,9 @@ func (a *app) commandList(recentOnly bool) {
 	} else {
 		p.all = append(p.all, command{name: "Enable LSP", id: toggleLSP})
 	}
+	if a.session != nil && a.workspace != nil {
+		p.all = append(p.all, command{"Go to Project Symbol", "T", ctrl, lspSymbols})
+	}
 	p.all = append(p.all, a.extensionPalette()...)
 	if a.prefs.customKeys() {
 		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})

@@ -32,6 +32,7 @@ type savedTermTab struct {
 	Panes  []savedTermPane
 }
 type savedTermPane struct {
+	FolderKey  string `json:",omitempty"`
 	ID         int
 	Cols, Rows int `json:",omitempty"`
 	Local      bool
@@ -77,7 +78,7 @@ func (t *terminalPanel) save() *savedTerminals {
 	for _, section := range t.sections {
 		st := savedTermSection{Active: slices.Index(section.tabs, section.active), Offset: section.offset, Start: section.start}
 		for _, p := range section.tabs {
-			pane := savedTermPane{ID: p.id, Cols: p.cols, Rows: p.rows, Local: len(p.start.SSH) == 0, Dir: []byte(p.directory())}
+			pane := savedTermPane{FolderKey: p.folderKey, ID: p.id, Cols: p.cols, Rows: p.rows, Local: len(p.start.SSH) == 0, Dir: []byte(p.directory())}
 			if p.requested > 0 {
 				pane.Fraction = p.row - position(math.Floor(float64(p.row)))
 			}
@@ -89,14 +90,17 @@ func (t *terminalPanel) save() *savedTerminals {
 }
 
 func (a *app) terminalPane(id int, dir string, local bool) *termPane {
+	return newTermPane(id, dir, local, a.remote)
+}
+func newTermPane(id int, dir string, local bool, remote *sshProject) *termPane {
 	q := tb.Request{Op: "open", Dir: dir}
-	if a.remote != nil && !local {
+	if remote != nil && !local {
 		// Keep remote shells off the window's ControlMaster so restart and Esc do not drop them.
 		var args []string
-		if len(a.remote.shared) > 0 {
+		if len(remote.shared) > 0 {
 			args = []string{"-S", "none"}
 		}
-		q.SSH = append(args, a.remote.args[1:]...)
+		q.SSH = append(args, remote.args[1:]...)
 	}
 	return &termPane{id: id, start: q}
 }
@@ -129,20 +133,32 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 	for _, st := range sections {
 		section := &termSection{offset: st.Offset, start: st.Start}
 		for _, sp := range st.Tabs {
-			if sp.ID <= 0 || ids[sp.ID] || !sp.Local && a.remote == nil {
+			remote, root := a.remote, a.localTerminalRoot()
+			if a.workspace != nil {
+				f := a.workspace.byKey[sp.FolderKey]
+				if f == nil || !a.canRunIn(f) {
+					continue
+				}
+				remote = f.ssh
+				if remote == nil {
+					root = f.Path
+				}
+			}
+			if sp.ID <= 0 || ids[sp.ID] || !sp.Local && remote == nil {
 				continue
 			}
 			ids[sp.ID] = true
 			t.next = max(t.next, sp.ID)
 			dir := string(sp.Dir)
 			if !sp.Local && !path.IsAbs(dir) {
-				dir = a.remote.root
+				dir = remote.root
 			}
 			// An older version could save any folder that a program reported.
-			if sp.Local && (!filepath.IsAbs(dir) || !tb.Reachable(dir, a.localTerminalRoot())) {
-				dir = a.localTerminalRoot()
+			if sp.Local && (!filepath.IsAbs(dir) || !tb.Reachable(dir, root)) {
+				dir = root
 			}
-			p := a.terminalPane(sp.ID, dir, sp.Local)
+			p := newTermPane(sp.ID, dir, sp.Local, remote)
+			p.folderKey = sp.FolderKey
 			if sp.Cols > 0 && sp.Cols <= 2048 && sp.Rows > 0 && sp.Rows <= 1024 {
 				p.cols, p.rows = sp.Cols, sp.Rows
 			}
@@ -152,9 +168,9 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 				p.row = sp.Fraction
 			}
 			if sp.Local {
-				p.start.Fallback = a.localTerminalRoot()
+				p.start.Fallback = root
 			} else {
-				p.start.Fallback = a.remote.root
+				p.start.Fallback = remote.root
 			}
 			section.tabs = append(section.tabs, p)
 		}
@@ -177,7 +193,11 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 }
 
 func (a *app) localTerminalRoot() string {
-	if a.remote == nil {
+	if a.workspace != nil {
+		if f := a.activeFolder(); f.ssh == nil {
+			return f.Path
+		}
+	} else if a.remote == nil {
 		return a.root
 	}
 	home, _ := os.UserHomeDir()

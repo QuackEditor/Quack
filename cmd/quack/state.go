@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -299,6 +300,7 @@ func stagedWrite(path string, prepare func(*os.File) error, publish func(string)
 }
 
 type tab struct {
+	offline          string
 	owner            *editorGroup
 	parked           map[*editorGroup]*editorView
 	Pinned           bool `json:",omitempty"`
@@ -490,6 +492,9 @@ func (t *tab) load(root string) error {
 	return t.loadFrom(root, nil)
 }
 func (t *tab) loadFrom(root string, remote *sshProject) error {
+	return t.loadSource(root, remote, t.Name)
+}
+func (t *tab) loadSource(root string, remote *sshProject, name string) error {
 	if t.doc != nil {
 		return nil
 	}
@@ -513,11 +518,13 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 		d = blankDocument(t.Name)
 	} else if f := t.fetched; f != nil {
 		t.fetched = nil
-		d, e = remote.loadDownload(f, t.Name, t.Binary)
+		d, e = remote.loadDownload(f, name, t.Binary)
+	} else if remote != nil && t.cached() {
+		d, e = t.loadOffline(remote, name)
 	} else if remote != nil {
-		d, e = remote.load(t.Name, t.Binary)
+		d, e = remote.load(name, t.Binary)
 	} else {
-		d, e = loadSourceDocument(root, t.Name, filepath.Join(root, t.Name), t.Binary)
+		d, e = loadSourceDocument(root, name, filepath.Join(root, name), t.Binary)
 	}
 	t.setFileError(e)
 	if e != nil {
@@ -602,21 +609,27 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 }
 
 type session struct {
-	timeline   *timelineWriter
-	lastTask   buildTask
-	Groups     *savedGroup `json:",omitempty"`
-	groups     *editorGroups
-	peers      chan syncPeer
-	Window     windowGeometry
-	Wraps      map[string]bool        `json:",omitempty"`
-	Indents    map[string]indentation `json:",omitempty"`
-	Languages  map[string]string      `json:",omitempty"`
-	QuickFiles []string               `json:",omitempty"`
-	Tabs       []*tab
-	Active     int
-	Expanded   map[string]bool
-	TreeRow    position
-	Width      int
+	offlineWarning  atomic.Bool
+	workspace       *workspace
+	FolderKeys      map[string]string `json:",omitempty"`
+	WorkspaceSSH    map[string]bool   `json:",omitempty"`
+	WorkspaceLayout *workspaceFile    `json:",omitempty"`
+	timeline        *timelineWriter
+	lastTaskKey     string
+	lastTask        buildTask
+	Groups          *savedGroup `json:",omitempty"`
+	groups          *editorGroups
+	peers           chan syncPeer
+	Window          windowGeometry
+	Wraps           map[string]bool        `json:",omitempty"`
+	Indents         map[string]indentation `json:",omitempty"`
+	Languages       map[string]string      `json:",omitempty"`
+	QuickFiles      []string               `json:",omitempty"`
+	Tabs            []*tab
+	Active          int
+	Expanded        map[string]bool
+	TreeRow         position
+	Width           int
 
 	LeftSidebarHidden  bool `json:",omitempty"`
 	EmptyRightSidebar  bool `json:",omitempty"`
@@ -814,8 +827,17 @@ func (s *session) startCheckpoint() {
 		done <- e
 		return
 	}
+	cache := s.offlineFiles()
 	go func() {
-		done <- atomicWrite(s.state, 0600, func(w io.Writer) error { _, err := w.Write(data); return err }, nil)
+		cacheErr := cache.store()
+		err := atomicWrite(s.state, 0600, func(w io.Writer) error { _, err := w.Write(data); return err }, nil)
+		if err == nil {
+			cache.prune()
+		}
+		if cacheErr != nil {
+			s.offlineWarning.Store(true)
+		}
+		done <- err
 	}()
 }
 func (s *session) persist() error {
@@ -853,6 +875,7 @@ func (s *session) close() {
 	if s.remote != nil {
 		s.remote.close()
 	}
+	s.closeWorkspace()
 	s.lock.Close()
 }
 func (s *session) current() *tab {
@@ -877,7 +900,15 @@ func (s *session) loadTab(t *tab) error {
 		}
 		return nil
 	}
-	if err := t.loadFrom(s.root, s.remote); err != nil {
+	root, rel, r, err := s.fileTarget(t.Name)
+	if t.Untitled {
+		root, rel, r, err = s.root, t.Name, nil, nil
+	}
+	if err != nil {
+		t.setFileError(err)
+		return err
+	}
+	if err := t.loadSource(root, r, rel); err != nil {
 		return err
 	}
 	if s.associations != nil {
@@ -891,8 +922,8 @@ func (s *session) loadTab(t *tab) error {
 			delete(s.Languages, t.Name)
 		}
 	}
-	if s.remote == nil && s.root != "" && !t.Untitled && !t.doc.binary() {
-		cfg, _ := readProjectSettings(s.root)
+	if r == nil && root != "" && !t.Untitled && !t.doc.binary() {
+		cfg, _ := readProjectSettings(root)
 		s.configureFile(t, cfg)
 	}
 	if value, ok := s.Indents[t.Name]; ok {
@@ -913,8 +944,16 @@ func (s *session) rename(old, name string) error {
 	if old == next {
 		return nil
 	}
-	if s.remote != nil {
-		v, err := s.remote.call(sshRequest{Op: "rename", Name: filepath.ToSlash(old), To: name}, nil, nil)
+	root, rel, r, err := s.fileTarget(old)
+	if err != nil {
+		return err
+	}
+	if rel == "." {
+		return errors.New("Cannot rename a workspace root")
+	}
+	dest := filepath.Join(filepath.Dir(rel), name)
+	if r != nil {
+		v, err := r.call(sshRequest{Op: "rename", Name: filepath.ToSlash(rel), To: name}, nil, nil)
 		if err != nil {
 			return err
 		}
@@ -926,10 +965,10 @@ func (s *session) rename(old, name string) error {
 			if t.doc == nil && t.SSHRevision == v.OldRev {
 				t.SSHRevision = v.Rev
 			} else if t.doc != nil && t.doc.disk.(*sshFile).rev == v.OldRev {
-				t.doc.disk = s.remote.file(next, v)
+				t.doc.disk = r.file(dest, v)
 			}
 		}
-	} else if e := renameExclusive(filepath.Join(s.root, old), filepath.Join(s.root, next)); e != nil {
+	} else if e := renameExclusive(filepath.Join(root, rel), filepath.Join(root, dest)); e != nil {
 		return e
 	}
 	return s.renamed(old, next)
@@ -948,10 +987,14 @@ func (s *session) renamed(old, next string) error {
 		}
 		t.Name = changePath(t.Name)
 		if t.doc != nil {
-			if s.remote != nil {
-				t.doc.path = t.Name
+			root, rel, r, err := s.fileTarget(t.Name)
+			if err != nil {
+				continue
+			}
+			if r != nil {
+				t.doc.path = rel
 			} else {
-				t.doc.path = filepath.Join(s.root, t.Name)
+				t.doc.path = filepath.Join(root, rel)
 			}
 		}
 	}

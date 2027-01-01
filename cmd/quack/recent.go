@@ -36,7 +36,7 @@ func recentLocation(root string) (recentProject, bool) {
 		return recentProject{}, false
 	}
 	root = filepath.Clean(root)
-	return recentProject{root: root, name: filepath.Base(root)}, true
+	return recentProject{root: root, name: strings.TrimSuffix(filepath.Base(root), workspaceExt)}, true
 }
 
 func readRecent(dir string) ([]recentProject, error) {
@@ -170,7 +170,7 @@ func folderMissing(root string) bool {
 	if err != nil {
 		return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 	}
-	return !info.IsDir()
+	return !info.IsDir() && !(info.Mode().IsRegular() && strings.HasSuffix(root, workspaceExt))
 }
 
 func rememberProject(root string) error {

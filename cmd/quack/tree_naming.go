@@ -25,7 +25,11 @@ func (a *app) beginNaming(mode string, target entry) {
 	if target.staged {
 		return
 	}
-	if a.remote != nil && mode == "duplicate" {
+	if a.workspace != nil && a.workspace.byKey[target.name] != nil && (mode == "rename" || mode == "duplicate") {
+		a.message("Use the workspace folder menu")
+		return
+	}
+	if a.remoteFor(target.name) != nil && mode == "duplicate" {
 		a.message("Duplicate is unavailable over SSH")
 		return
 	}
@@ -80,7 +84,7 @@ func (a *app) beginNaming(mode string, target entry) {
 			stem := base[:len(base)-len(ext)] + " copy"
 			base = stem + ext
 			for i := 2; ; i++ {
-				_, err := os.Lstat(filepath.Join(a.root, parent, base))
+				_, err := os.Lstat(a.absolutePath(filepath.Join(parent, base)))
 				if err != nil {
 					break
 				}

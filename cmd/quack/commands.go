@@ -55,6 +55,9 @@ const (
 	newFile
 	newFolder
 	recoverDeleted
+	addWorkspaceRoot
+	openWorkspaceFile
+	exportWorkspaceFile
 	openFolder
 	copyPath
 	closeSaved
@@ -244,6 +247,9 @@ var commands = []command{
 	{"New File", "", 0, newFile},
 	{"New Folder", "", 0, newFolder},
 	{"Recover Deleted File...", "", 0, recoverDeleted},
+	{"Add Folder to Workspace...", "", 0, addWorkspaceRoot},
+	{"Open Workspace...", "", 0, openWorkspaceFile},
+	{"Save Workspace As...", "", 0, exportWorkspaceFile},
 	{"New Window", "", 0, openNewWindow},
 	{"Reopen Window", "", 0, reopenWindow},
 	{"Restart Quack", "", 0, restartQuack},
@@ -406,6 +412,9 @@ func (c command) event() event {
 
 // An overview or compact patch has no editable document behind Find.
 func (a *app) commandAvailable(c command) bool {
+	if c.id >= addWorkspaceRoot && c.id <= exportWorkspaceFile {
+		return a.session != nil && a.state != ""
+	}
 	if c.id == recoverDeleted {
 		return a.session != nil && a.state != "" && a.remote == nil
 	}
@@ -482,10 +491,10 @@ func (c command) available(d *document) bool {
 }
 
 func (a *app) commandKey(e event) bool {
-	if a.prefs.EnableLSP && a.focus == "code" && (e.ctrl || e.key == "F12") {
+	if (a.prefs.EnableLSP || a.workspace != nil) && a.focus == "code" && (e.ctrl || e.key == "F12") {
 		for _, action := range symbolActions {
 			k := action.event()
-			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift && a.lspAvailable() {
+			if e.key == k.key && e.ctrl == k.ctrl && e.alt == k.alt && e.shift == k.shift && (a.lspAvailable() || action.id == lspSymbols && a.workspace != nil) {
 				a.askLSP(action.id)
 				return true
 			}
@@ -833,6 +842,33 @@ func (a *app) runCommand(c command) {
 		a.toggleGitView()
 	case nextChangedFile, prevChangedFile:
 		a.stepChangedFile(c.id == prevChangedFile)
+	case addWorkspaceRoot:
+		a.askAddFolder()
+	case openWorkspaceFile:
+		a.workspaceLocationPrompt("Open .quack-workspace file", func(name string) error {
+			if !filepath.IsAbs(name) || !strings.HasSuffix(name, workspaceExt) {
+				return fmt.Errorf("Enter an absolute .quack-workspace path")
+			}
+			if _, err := readWorkspace(name); err != nil {
+				return err
+			}
+			a.nextWorkspace, a.closeProject = name, true
+			return nil
+		})
+	case exportWorkspaceFile:
+		a.workspaceLocationPrompt("Save Workspace As", func(name string) error {
+			if !filepath.IsAbs(name) {
+				return fmt.Errorf("Enter an absolute path")
+			}
+			if !strings.HasSuffix(name, workspaceExt) {
+				name += workspaceExt
+			}
+			if err := a.workspaceConfig().export(name); err != nil {
+				return err
+			}
+			a.message("Workspace saved · " + name)
+			return nil
+		})
 	case recoverDeleted:
 		a.recoverDeletedFiles("")
 	case newFile, newFolder:

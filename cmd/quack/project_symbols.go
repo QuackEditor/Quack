@@ -50,6 +50,10 @@ func (a *app) projectSymbolIndex(s lspSnapshot, c *lspClient) *projectSymbolInde
 // Each query owns its output channel. The search field detaches old channels
 // before scheduling a new query so late results can never become selectable.
 func (a *app) searchProjectSymbols() {
+	if a.workspace != nil {
+		a.workspaceSymbols()
+		return
+	}
 	if !a.lspAvailable() {
 		a.showCurrentResults()
 		a.searchInfo = "Open a file with an approved language server"
@@ -155,6 +159,9 @@ func (s lspSnapshot) projectOutlines(ctx context.Context, emit func(string, lspb
 			return
 		}
 	}
+	if s.dir == "" {
+		return
+	}
 	visit := func(name string) bool {
 		if ctx.Err() != nil {
 			return false
@@ -162,7 +169,7 @@ func (s lspSnapshot) projectOutlines(ctx context.Context, emit func(string, lspb
 		if _, ok := s.roots[name]; ok {
 			return true
 		}
-		if _, g := s.query.Server.Language(name); g != group {
+		if _, g := s.query.Server.Language(name); s.query.Name != "" && g != group {
 			return true
 		}
 		path, err := resolveProjectPath(s.dir, name)

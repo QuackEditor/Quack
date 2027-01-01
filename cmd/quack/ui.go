@@ -505,6 +505,11 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	color, marker := a.treeColors(e, kind)
 	clip := a.clip
 	name := filepath.Base(e.name)
+	if a.workspace != nil && e.depth == 0 && e.dir {
+		if f := a.workspace.byKey[e.name]; f != nil {
+			name = f.label()
+		}
+	}
 	if kind > gitIgnored {
 		// Reserve the right gutter for the marker, even on long names.
 		cx := a.Width - 21

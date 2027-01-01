@@ -132,10 +132,22 @@ func (a *app) taskCommand(id commandID) {
 		return
 	}
 	if id == runLastTask && a.lastTask.name != "" {
-		a.startTask(a.lastTask)
+		a.startFolderTask(a.lastTask, a.lastTaskKey)
 		return
 	}
-	tasks := discoverTasks(a.root)
+	root, key := a.root, ""
+	if a.workspace != nil {
+		f := a.activeFolder()
+		if f.ssh != nil {
+			a.message("Use the SSH terminal to run tasks")
+			return
+		}
+		if !a.canRunIn(f) {
+			return
+		}
+		root, key = f.Path, f.key
+	}
+	tasks := discoverTasks(root)
 	if len(tasks) == 0 {
 		a.message("No tasks found · add tasks to .quack/settings.json")
 		return
@@ -144,55 +156,94 @@ func (a *app) taskCommand(id commandID) {
 	for i, v := range tasks {
 		names[i] = v.name + "    " + v.command()
 	}
-	a.choices("Run Task", names, func(i int) {
+	title := "Run Task"
+	if key != "" {
+		title += " · " + key
+	}
+	a.choices(title, names, func(i int) {
 		task := tasks[i]
 		a.askMenu(choice(iconWarning, "Run in project terminal?", nil), cancelChoice(),
-			choice(iconWarning, task.command(), nil), choice(iconCheck, "Run", func() { a.startTask(task) }))
+			choice(iconWarning, task.command(), nil), choice(iconCheck, "Run", func() { a.startFolderTask(task, key) }))
 	})
 }
 
-func (a *app) startTask(task buildTask) {
+func (a *app) startTask(task buildTask) { a.startFolderTask(task, "") }
+func (a *app) startFolderTask(task buildTask, key string) {
+	if key != "" {
+		if a.workspace == nil {
+			return
+		}
+		f := a.workspace.byKey[key]
+		if f == nil || f.ssh != nil || !a.canRunIn(f) {
+			return
+		}
+	}
 	if a.remote != nil || a.blockRestricted() {
 		return
 	}
-	a.lastTask = task
+	a.lastTask, a.lastTaskKey = task, key
 	if a.term != nil {
 	restart:
 		for _, section := range a.term.sections {
 			for _, p := range section.tabs {
-				if p.task == task.name {
+				if p.task == task.name && p.folderKey == key {
 					a.closeTerminal(section, p)
 					break restart
 				}
 			}
 		}
 	}
-	a.newTerminal("", true, false)
+	a.newTerminal(key, true, false)
+	if a.term == nil || a.term.current == nil || a.term.current.active.folderKey != key {
+		return
+	}
 	p := a.term.current.active
 	p.task = task.name
+	if key != "" {
+		p.task = key + " · " + task.name
+	}
 	p.start.Task = slices.Clone(task.args)
-	a.session.problems.publish(taskProblemID(task.name), nil)
+	a.session.problems.publish(taskProblemID(p.task), nil)
 }
 
 func taskProblemID(name string) string { return "task:" + name }
 
 func (a *app) taskPath(name string) string {
+	key := ""
+	if a.term != nil && a.term.current != nil && a.term.current.active != nil {
+		key = a.term.current.active.folderKey
+	}
+	return a.folderTaskPath(key, name)
+}
+func (a *app) folderTaskPath(key, name string) string {
+	root := a.root
+	if a.workspace != nil {
+		f := a.workspace.byKey[key]
+		if f == nil || f.ssh != nil {
+			return ""
+		}
+		root = f.Path
+	}
 	if filepath.IsAbs(name) {
-		rel, err := filepath.Rel(a.root, name)
+		rel, err := filepath.Rel(root, name)
 		if err != nil {
 			return ""
 		}
 		name = rel
 	}
 	name = filepath.Clean(name)
-	if !filepath.IsLocal(name) || !a.projectFile(name) {
+	if !filepath.IsLocal(name) {
+		return ""
+	}
+	name = filepath.Join(key, name)
+	if !a.projectFile(name) {
 		return ""
 	}
 	return name
 }
 
 func (a *app) taskProblem(p *termPane, loc tb.TaskLocation) {
-	name := a.taskPath(loc.Path)
+	name := a.folderTaskPath(p.folderKey, loc.Path)
 	if name == "" || p.task == "" {
 		return
 	}

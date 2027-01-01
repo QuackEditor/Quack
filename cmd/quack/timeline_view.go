@@ -116,14 +116,17 @@ func (a *app) pollTimeline() {
 	if h != nil && h.file != "" && h.localResult == nil && !h.loading && h.inspect == nil && a.treeMenu == nil && w.changed.Swap(false) {
 		// Reload just the local rows without disturbing a draft comparison.
 		dir, name := a.timelineDir(h.file), h.file
-		if !a.prefs.timelineEligible(name, a.remote != nil) {
+		root, rel, remote, e := a.fileTarget(name)
+		if e != nil || !a.prefs.timelineEligible(rel, remote != nil) {
 			return
 		}
 		h.localResult = make(chan historyBatch, 1)
 		result := h.localResult
-		root, remote := a.root, a.remote
 		go func() {
-			rows, err := loadTimeline(context.Background(), root, remote, dir, name)
+			rows, err := loadTimeline(context.Background(), root, remote, dir, rel)
+			for _, row := range rows {
+				row.file.path = name
+			}
 			result <- historyBatch{rows: rows, err: err}
 			postWake()
 		}()

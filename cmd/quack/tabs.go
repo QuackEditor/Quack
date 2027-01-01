@@ -61,6 +61,11 @@ func (a *app) diffTabWidth(space, width int) int {
 func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 	path := t.Name
 	name := t.title()
+	if a.session != nil && a.workspace != nil && !t.Untitled && t.diff == nil {
+		if f, _ := a.folderFor(path); f != nil {
+			name += " · " + f.key
+		}
+	}
 	if title.path != path {
 		*title = tabTitle{owner: t, path: path, name: name, width: a.width(&a.files, name)}
 	} else if title.name != name {

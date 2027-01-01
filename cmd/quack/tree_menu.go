@@ -31,7 +31,17 @@ type treeMenu struct {
 }
 
 func (a *app) showFileMenu(e event, item entry) {
-	m := &treeMenu{x: e.x, y: e.y, selected: -1, fileTree: true, remote: a.remote != nil, item: item}
+	if a.workspace != nil {
+		if f := a.workspace.byKey[item.name]; f != nil {
+			a.workspaceMenu(e, f)
+			return
+		}
+		if item.name == "" {
+			a.showRevisionMenu(e, choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder))
+			return
+		}
+	}
+	m := &treeMenu{x: e.x, y: e.y, selected: -1, fileTree: true, remote: a.remoteFor(item.name) != nil, item: item}
 	m.fileHistory = (!m.remote || a.prefs.TimelineSSH) && !item.dir
 	kind := "file"
 	if item.dir {

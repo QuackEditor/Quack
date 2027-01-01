@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	nextWorkspace  string
 	passive        *editorGroup
 	scopeHits      []scopeHit
 	zen            bool
@@ -181,7 +182,9 @@ func (a *app) rebuild() {
 		return
 	}
 	selected := row.name
-	if r := a.remote; r != nil {
+	if a.workspace != nil {
+		a.listWorkspace(selected, true)
+	} else if r := a.remote; r != nil {
 		list := r.initial
 		r.initial = nil
 		if list == nil {
@@ -248,26 +251,29 @@ func (a *app) collapseTree() {
 func (a *app) listLocal(selected string) {
 	clear(a.entries)
 	a.entries = a.entries[:0]
-	var list func(string, int)
-	list = func(parent string, depth int) {
-		items, e := os.ReadDir(filepath.Join(a.root, parent))
-		if e != nil {
-			a.notify(iconWarning, e.Error())
-			return
-		}
-		// ReadDir already sorts by name. Preserve that order in both groups.
-		a.entries = slices.Grow(a.entries, len(items))
-		a.visitLocalItems(parent, items, func(name string, dir bool) {
-			if name == selected {
-				a.treeSelect = len(a.entries)
-			}
-			a.entries = append(a.entries, entry{name: name, dir: dir, depth: depth})
-			if dir && a.Expanded[name] {
-				list(name, depth+1)
-			}
-		})
+	if e := a.listDirectory(a.root, "", selected, 0); e != nil {
+		a.notify(iconWarning, e.Error())
 	}
-	list("", 0)
+}
+func (a *app) listDirectory(directory, parent, selected string, depth int) error {
+	items, e := os.ReadDir(directory)
+	if e != nil {
+		return e
+	}
+	// ReadDir already sorts by name. Preserve that order in both groups.
+	a.entries = slices.Grow(a.entries, len(items))
+	a.visitLocalItems(parent, items, func(name string, dir bool) {
+		if name == selected {
+			a.treeSelect = len(a.entries)
+		}
+		a.entries = append(a.entries, entry{name: name, dir: dir, depth: depth})
+		if dir && a.Expanded[name] {
+			if e := a.listDirectory(filepath.Join(directory, filepath.Base(name)), name, selected, depth+1); e != nil {
+				a.notify(iconWarning, e.Error())
+			}
+		}
+	})
+	return nil
 }
 
 // Keep folder pickers and the sidebar in the same order, excluding temporary files.
@@ -329,6 +335,9 @@ func (a *app) openMode(name string, preview bool) {
 }
 
 func (a *app) openFileTab(name string, preview bool, reopen *location) {
+	if a.workspace != nil {
+		name = a.workspaceName(name)
+	}
 	if a.moving != nil && (withinEntry(name, a.moving.next) || withinEntry(name, a.moving.old)) {
 		a.message(waitForRename)
 		return
@@ -405,7 +414,7 @@ func (a *app) keepPreview() {
 func (a *app) activate(i int) {
 	// A file can disappear without the window losing focus. Only check
 	// the selected tab. Freshly opened files go straight to showTab.
-	if i >= 0 && i < len(a.Tabs) && a.Tabs[i].doc != nil {
+	if i >= 0 && i < len(a.Tabs) && a.Tabs[i].doc != nil && (a.workspace == nil || a.remoteFor(a.Tabs[i].Name) == nil) {
 		a.checkTab(a.Tabs[i], false, a.stat)
 	}
 	previous := a.current()
@@ -683,7 +692,7 @@ func (a *app) checkDisk() {
 			return
 		}
 	}
-	a.checkTabs(stat, func(*tab) bool { return true }, false)
+	a.checkTabs(stat, func(t *tab) bool { return a.workspace == nil || a.remoteFor(t.Name) == nil }, false)
 }
 
 func (a *app) checkTabs(stat func(string) (os.FileInfo, error), include func(*tab) bool, live bool) {
@@ -974,6 +983,10 @@ func (a *app) runSearch() {
 		if !a.quickCompare {
 			recent = slices.Clone(a.QuickFiles)
 		}
+		if a.workspace != nil {
+			go searchWorkspace(ctx, a.workspaceQueries(nil, recent), quickPattern(a.search.text), true, false, a.output)
+			return
+		}
 		go quickFileSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote, recent)
 		return
 	}
@@ -988,6 +1001,10 @@ func (a *app) runSearch() {
 				drafts[t.Name] = t.doc.root
 			}
 		}
+	}
+	if a.workspace != nil {
+		go searchWorkspace(ctx, a.workspaceQueries(drafts, nil), a.search.text, false, false, a.output)
+		return
 	}
 	go searchProject(ctx, a.root, a.search.text, drafts, a.output, a.remote, a.options)
 }
@@ -1154,7 +1171,7 @@ func (a *app) finishRename() error {
 		return err
 	}
 	path := filepath.Join(filepath.Dir(old), name)
-	if a.remote == nil && (runtime.GOOS == "netbsd" || runtime.GOOS == "openbsd") && a.naming.dir && path != old {
+	if a.remoteFor(old) == nil && (runtime.GOOS == "netbsd" || runtime.GOOS == "openbsd") && a.naming.dir && path != old {
 		if a.copying != nil {
 			return errors.New("Wait for the copy to finish before renaming")
 		}
@@ -1185,7 +1202,7 @@ func (a *app) startMove(old, next string) {
 	a.moving = j
 	a.endNaming(false)
 	a.selectEntry(old)
-	src, dst := filepath.Join(a.root, old), filepath.Join(a.root, next)
+	src, dst := a.absolutePath(old), a.absolutePath(next)
 	go func() { j.done <- renameExclusive(src, dst) }()
 }
 
@@ -1219,6 +1236,12 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.session != nil && a.offlineWarning.Swap(false) {
+		a.notify(iconWarning, "Could not cache open SSH files for offline use")
+	}
+	if a.session != nil && a.workspace != nil {
+		a.pollWorkspace()
+	}
 	if a.term != nil {
 		a.pollTerminals()
 	}

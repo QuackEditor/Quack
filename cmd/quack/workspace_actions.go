@@ -1,0 +1,304 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+func openWorkspace(ctx context.Context, filename string) projectResult {
+	config, err := readWorkspace(filename)
+	if err != nil {
+		return projectResult{err: err}
+	}
+	s, err := openSession(filename)
+	if owner, ok := err.(projectInUse); ok && owner.raise(ctx, "") == nil {
+		return projectResult{raised: true}
+	}
+	if err != nil {
+		return projectResult{err: err}
+	}
+	if s.WorkspaceLayout != nil {
+		config = *s.WorkspaceLayout
+	}
+	if err = s.initWorkspace(config); err != nil {
+		s.close()
+		return projectResult{err: err}
+	}
+	s.restoreOffline()
+	for _, f := range s.workspace.folders {
+		if f.ssh != nil && s.WorkspaceSSH[f.Path] {
+			f.ssh.multiplex()
+		}
+	}
+	return projectResult{session: s}
+}
+
+func (s *session) workspaceConfig() workspaceFile {
+	if s.workspace == nil {
+		return workspaceFile{Name: s.title(), Folders: []workspaceLocation{{Path: s.root}}}
+	}
+	c := workspaceFile{Name: s.title()}
+	for _, f := range s.workspace.folders {
+		c.Folders = append(c.Folders, f.workspaceLocation)
+	}
+	return c
+}
+
+func (config workspaceFile) export(filename string) error {
+	config.Folders = slices.Clone(config.Folders)
+	for i, loc := range config.Folders {
+		if strings.HasPrefix(loc.Path, "ssh:") {
+			continue
+		}
+		if rel, err := filepath.Rel(filepath.Dir(filename), loc.Path); err == nil {
+			config.Folders[i].Path = filepath.ToSlash(rel)
+		}
+	}
+	data, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		return err
+	}
+	file, err := os.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	_, err = file.Write(append(data, '\n'))
+	err = errors.Join(err, file.Close())
+	if err != nil {
+		os.Remove(filename)
+	}
+	return err
+}
+
+func (s *session) newWorkspace(config workspaceFile) (string, error) {
+	dir := filepath.Join(filepath.Dir(filepath.Dir(s.state)), "workspaces")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", err
+	}
+	filename := filepath.Join(dir, fmt.Sprintf("Workspace %d%s", time.Now().UnixNano(), workspaceExt))
+	if err := config.export(filename); err != nil {
+		return "", err
+	}
+	next, err := openSession(filename)
+	if err != nil {
+		return "", err
+	}
+	defer next.close()
+	if err = next.initWorkspace(config); err != nil {
+		return "", err
+	}
+	next.WorkspaceSSH = map[string]bool{}
+	for _, f := range next.workspace.folders {
+		if f.ssh != nil {
+			next.WorkspaceSSH[f.Path] = true
+		}
+	}
+	next.Window, next.Width, next.Font, next.FontBase = s.Window, s.Width, s.Font, s.FontBase
+	next.SidebarShare, next.LeftSidebarHidden, next.RightSidebarHidden = s.SidebarShare, s.LeftSidebarHidden, s.RightSidebarHidden
+	next.Restricted = s.Restricted
+	prefix := next.workspace.folders[0].key
+	for name, open := range s.Expanded {
+		next.Expanded[filepath.Join(prefix, name)] = open
+	}
+	for _, name := range s.QuickFiles {
+		next.QuickFiles = append(next.QuickFiles, filepath.Join(prefix, name))
+	}
+	next.Wraps = workspaceSettings(prefix, s.Wraps)
+	next.Indents = workspaceSettings(prefix, s.Indents)
+	next.Languages = workspaceSettings(prefix, s.Languages)
+	for _, t := range s.Tabs {
+		if t.diff != nil || t.page != nil {
+			continue
+		}
+		t.capture()
+		b, err := json.Marshal(t)
+		if err != nil {
+			return "", err
+		}
+		copy := new(tab)
+		if err = json.Unmarshal(b, copy); err != nil {
+			return "", err
+		}
+		copy.Name = t.Name
+		if !copy.Untitled {
+			copy.Name = filepath.Join(prefix, t.Name)
+		}
+		if t == s.current() {
+			next.Active = len(next.Tabs)
+		}
+		next.Tabs = append(next.Tabs, copy)
+	}
+	return filename, next.persist()
+}
+
+func workspaceSettings[T any](prefix string, settings map[string]T) map[string]T {
+	if len(settings) == 0 {
+		return nil
+	}
+	result := map[string]T{}
+	for name, v := range settings {
+		result[filepath.Join(prefix, name)] = v
+	}
+	return result
+}
+
+func (a *app) workspaceLocationPrompt(title string, submit func(string) error) {
+	initial := a.root
+	if a.workspace != nil {
+		initial = filepath.Dir(initial)
+	}
+	if a.remote != nil {
+		initial = ""
+	} else {
+		initial += string(filepath.Separator)
+	}
+	a.askText(title, initial, func(value string) {
+		if err := submit(strings.TrimSpace(value)); err != nil {
+			a.notify(iconWarning, err.Error())
+		}
+	})
+}
+func (a *app) askAddFolder() {
+	a.workspaceLocationPrompt("Add folder · absolute path or ssh://user@host/path", a.addWorkspaceFolder)
+}
+
+func (a *app) addWorkspaceFolder(location string) error {
+	if !filepath.IsAbs(location) && !strings.HasPrefix(location, "ssh:") {
+		return errors.New("Enter an absolute folder path or SSH URL")
+	}
+	f, err := resolveFolder("", workspaceLocation{Path: location})
+	if err != nil {
+		return err
+	}
+	if f.ssh == nil {
+		if _, err = os.Stat(f.Path); err != nil {
+			return err
+		}
+	}
+	config := a.workspaceConfig()
+	if len(config.Folders) >= 128 {
+		return errors.New("Workspace folder limit reached")
+	}
+	for _, other := range config.Folders {
+		if other.Path == f.Path {
+			return errors.New("Folder already in this workspace")
+		}
+	}
+	config.Folders = append(config.Folders, f.workspaceLocation)
+	if a.workspace == nil {
+		config.Name = a.title() + " + " + f.key
+		filename, err := a.newWorkspace(config)
+		if err != nil {
+			return err
+		}
+		a.nextWorkspace, a.closeProject = filename, true
+		return nil
+	}
+	if err := a.updateWorkspace(config); err != nil {
+		return err
+	}
+	added := a.workspace.folders[len(config.Folders)-1]
+	if added.ssh != nil {
+		a.connectFolder(added)
+	}
+	return nil
+}
+
+func (a *app) updateWorkspace(config workspaceFile) error {
+	prev := a.workspace
+	if err := a.initWorkspace(config); err != nil {
+		return err
+	}
+	w := a.workspace
+	for i, f := range w.folders {
+		if old := prev.byKey[f.key]; old != nil {
+			old.Name = f.Name
+			w.folders[i], w.byKey[f.key] = old, old
+		}
+	}
+	for _, old := range prev.folders {
+		if w.byKey[old.key] == nil && old.ssh != nil {
+			if old.pending != nil {
+				old.cancel()
+				<-old.pending
+			}
+			old.ssh.close()
+		}
+	}
+	a.WorkspaceLayout = &config
+	a.rebuild()
+	if a.search.text != "" {
+		a.scheduleSearch()
+	}
+	return a.persist()
+}
+
+func (a *app) connectFolder(f *workspaceFolder) {
+	if a.WorkspaceSSH == nil {
+		a.WorkspaceSSH = map[string]bool{}
+	}
+	if !a.WorkspaceSSH[f.Path] {
+		f.ssh.multiplex()
+	}
+	a.WorkspaceSSH[f.Path] = true
+	a.Expanded[f.key] = true
+	f.failure = ""
+	a.rebuild()
+	if err := a.persist(); err != nil {
+		a.notify(iconWarning, err.Error())
+	}
+}
+func (a *app) removeWorkspaceFolder(f *workspaceFolder) {
+	if len(a.workspace.folders) == 1 {
+		a.message("Keep at least one folder in the workspace")
+		return
+	}
+	for _, t := range a.Tabs {
+		if !t.Untitled && withinEntry(t.Name, f.key) {
+			a.message("Close the folder’s tabs before removing it")
+			return
+		}
+	}
+	if a.copying != nil || a.moving != nil || a.saving != nil || a.trash != nil {
+		a.message("Wait for file operations to finish")
+		return
+	}
+	c := a.workspaceConfig()
+	c.Folders = slices.DeleteFunc(c.Folders, func(loc workspaceLocation) bool { return loc.Path == f.Path })
+	if withinEntry(a.options.Folder, f.key) {
+		a.setSearchFolder("")
+	}
+	if err := a.updateWorkspace(c); err != nil {
+		a.notify(iconWarning, err.Error())
+	}
+}
+func (a *app) workspaceMenu(e event, f *workspaceFolder) {
+	item := entry{name: f.key, dir: true}
+	var items []menuAction
+	if f.ssh != nil && (!a.WorkspaceSSH[f.Path] || f.failure != "") {
+		items = append(items, choice(iconFolder, "Connect via SSH · "+f.ssh.title, func() { a.connectFolder(f) }))
+	} else {
+		items = append(items, choice(iconNewFile, "New File", func() { a.beginNaming("newFile", item) }), choice(iconNewFolder, "New Folder", func() { a.beginNaming("newFolder", item) }),
+			choice(iconSearch, "Search in Folder", func() { a.setSearchFolder(f.key) }))
+	}
+	items = append(items, choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder),
+		choice(iconRename, "Rename Workspace Folder…", func() {
+			a.askText("Folder label", f.Name, func(name string) {
+				c := a.workspaceConfig()
+				c.Folders[slices.Index(a.workspace.folders, f)].Name = strings.TrimSpace(name)
+				if err := a.updateWorkspace(c); err != nil {
+					a.message(err.Error())
+				}
+			})
+		}),
+		choice(iconClipboard, "Copy Path", func() { a.copyWithNotice(f.Path, "Path copied", "path") }),
+		choice(iconCollapseAll, "Remove Folder from Workspace", func() { a.removeWorkspaceFolder(f) }))
+	a.showRevisionMenu(e, items...)
+}

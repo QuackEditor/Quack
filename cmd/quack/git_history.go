@@ -466,14 +466,20 @@ func (a *app) startHistory(file string) *gitHistory {
 	if staged := a.git.staged[path]; staged.kind == gitRenamed && staged.from != "" {
 		path = staged.from
 	}
-	remote := a.remote
+	root, rel, remote, _ := a.fileTarget(file)
+	if a.workspace != nil {
+		path = rel
+	}
 	dir := ""
-	if file != "" && a.prefs.timelineEligible(file, a.remote != nil) {
+	if file != "" && a.prefs.timelineEligible(rel, remote != nil) {
 		dir = a.timelineDir(file)
 	}
 	go func(root string) {
 		if file != "" {
-			rows, err := loadTimeline(ctx, root, remote, dir, file)
+			rows, err := loadTimeline(ctx, root, remote, dir, rel)
+			for _, row := range rows {
+				row.file.path = file
+			}
 			if err != nil || len(rows) > 0 {
 				select {
 				case h.result <- historyBatch{rows: rows, err: err}:
@@ -487,7 +493,7 @@ func (a *app) startHistory(file string) *gitHistory {
 		h.source.refs, h.source.err = historyRefs(ctx, root)
 		close(h.source.ready)
 		h.walk(ctx, root, "", nil, count)
-	}(a.root)
+	}(root)
 	return h
 }
 

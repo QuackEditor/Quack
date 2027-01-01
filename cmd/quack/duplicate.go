@@ -19,7 +19,14 @@ func (a *app) startCopy() error {
 		return err
 	}
 	target := filepath.Join(parent, a.field.text)
-	if _, err := os.Lstat(filepath.Join(a.root, target)); !os.IsNotExist(err) {
+	root, rel, r, err := a.fileTarget(target)
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		return errors.New("Duplicate is unavailable over SSH")
+	}
+	if _, err := os.Lstat(filepath.Join(root, rel)); !os.IsNotExist(err) {
 		if err == nil {
 			return os.ErrExist
 		}
@@ -27,7 +34,7 @@ func (a *app) startCopy() error {
 	}
 	// Stage on the destination filesystem. Exclusive publication may
 	// need its own recovery directory beside this one on BSD.
-	dir, err := os.MkdirTemp(filepath.Join(a.root, parent), ".quack-copy-")
+	dir, err := os.MkdirTemp(filepath.Join(root, filepath.Dir(rel)), ".quack-copy-")
 	if err != nil {
 		return err
 	}
@@ -35,7 +42,11 @@ func (a *app) startCopy() error {
 	a.copying = job
 	a.endNaming(false)
 	a.selectEntry(source)
-	go job.run(a.root)
+	local := *job
+	local.target = rel
+	local.stage = filepath.Join(filepath.Dir(rel), filepath.Base(dir))
+	local.source = filepath.Join(filepath.Dir(rel), filepath.Base(source))
+	go local.run(root)
 	return nil
 }
 

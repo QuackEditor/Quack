@@ -192,7 +192,7 @@ func (a *app) needsServerApproval() bool {
 }
 
 func (a *app) lspSupported() bool {
-	if a.restricted() || !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
+	if a.workspace != nil || a.restricted() || !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
 		return false
 	}
 	lang, _ := a.language(a.activeName())
@@ -307,13 +307,17 @@ func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, er
 }
 
 func (a *app) askLSP(id commandID) {
+	if id == lspSymbols && a.workspace != nil {
+		a.askLSPAt(id, 0)
+		return
+	}
 	if d := a.doc(); d != nil {
 		a.askLSPAt(id, d.main().Head)
 	}
 }
 
 func (a *app) askLSPAt(id commandID, at int) {
-	if !a.lspAvailable() {
+	if !a.lspAvailable() && !(id == lspSymbols && a.workspace != nil) {
 		return
 	}
 	a.dismissHover()

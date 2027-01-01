@@ -203,7 +203,14 @@ func run(ready *os.File) (err error) {
 			next = a.relaunch(detached)
 			return nil
 		}
+		target := a.nextWorkspace
 		a = a.returnToWelcome()
+		if target != "" {
+			done := make(chan projectResult, 1)
+			a.welcome.pending = done
+			a.welcome.progressAt = time.Now().Add(150 * time.Millisecond)
+			go func() { done <- openWelcomeFolder(ctx, target) }()
+		}
 		a.render()
 	}
 }
@@ -282,11 +289,21 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	var launching chan error
 	recentSaved := make(chan error, 1)
 	go func() { recentSaved <- rememberProject(s.root) }()
+	if s.workspace != nil {
+		for _, f := range s.workspace.folders {
+			if r := f.ssh; r != nil {
+				r.wait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
+			}
+		}
+	}
 	if r := s.remote; r != nil {
 		defer a.stopRefresh()
 		defer func() { r.wait = nil }()
 		r.wait = func(done <-chan struct{}, cancel func()) { a.waitRemote(done, cancel, stop, win.next) }
 		r.startWatch()
+		if t := s.current(); t != nil && t.doc != nil && t.SSHRevision != "" {
+			a.startRefresh(true)
+		}
 	}
 	for {
 		if s.remote != nil {
@@ -529,6 +546,9 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 		if err != nil {
 			return projectResult{err: err}
 		}
+		if !info.IsDir() && strings.HasSuffix(path, workspaceExt) {
+			return openWorkspace(ctx, path)
+		}
 		if !info.IsDir() {
 			if !allowFile {
 				return projectResult{err: fmt.Errorf("That project is no longer a folder")}
@@ -552,6 +572,11 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 	if remote != nil {
 		s.remote = remote
 		remote.multiplex()
+		s.restoreOffline()
+		if s.current().cached() {
+			remote.initial = []entry{}
+			return projectResult{session: s}
+		}
 		// Without a window yet, there is nobody to cancel.
 		limit, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
@@ -567,6 +592,9 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 }
 
 func (s *session) title() string {
+	if s.workspace != nil {
+		return s.workspace.title
+	}
 	if s.remote != nil {
 		return s.remote.title
 	}

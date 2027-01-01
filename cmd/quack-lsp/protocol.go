@@ -66,9 +66,17 @@ func (s *server) initialize(ctx context.Context) error {
 				"diagnostics":    map[string]bool{"refreshSupport": true},
 			},
 			"textDocument": map[string]any{
-				"completion":         map[string]any{"completionItem": map[string]bool{"snippetSupport": false}},
-				"signatureHelp":      map[string]any{"signatureInformation": map[string]any{"parameterInformation": map[string]bool{"labelOffsetSupport": true}, "activeParameterSupport": true}},
-				"codeAction":         map[string]any{"isPreferredSupport": true, "codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports", "source.fixAll"}}}},
+				"completion":    map[string]any{"completionItem": map[string]bool{"snippetSupport": false}},
+				"signatureHelp": map[string]any{"signatureInformation": map[string]any{"parameterInformation": map[string]bool{"labelOffsetSupport": true}, "activeParameterSupport": true}},
+				"codeAction": map[string]any{
+					"isPreferredSupport": true,
+					"dataSupport":        true,
+					"resolveSupport":     map[string]any{"properties": []string{"edit"}},
+					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{
+						"", "quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "refactor.move",
+						"source", "source.organizeImports", "source.fixAll",
+					}}},
+				},
 				"semanticTokens":     tokenCapabilities(),
 				"foldingRange":       map[string]any{"lineFoldingOnly": true, "rangeLimit": lspbridge.MaxFolds},
 				"diagnostic":         struct{}{},
@@ -102,6 +110,7 @@ func (s *server) initialize(ctx context.Context) error {
 			DiagnosticProvider     *diagnosticProvider
 			SemanticTokensProvider json.RawMessage
 			FoldingRangeProvider   json.RawMessage
+			CodeActionProvider     json.RawMessage
 			PositionEncoding       string
 		}
 	}
@@ -131,6 +140,10 @@ func (s *server) initialize(ctx context.Context) error {
 		s.save = string(sync.Save) == "true"
 	}
 	s.provider = init.Capabilities.DiagnosticProvider
+	var actions struct{ ResolveProvider bool }
+	if json.Unmarshal(init.Capabilities.CodeActionProvider, &actions) == nil {
+		s.resolveActions = actions.ResolveProvider
+	}
 	folding := init.Capabilities.FoldingRangeProvider
 	s.folding = string(folding) == "true" || len(folding) > 0 && folding[0] == '{'
 	s.tokens.provider = parseTokenProvider(init.Capabilities.SemanticTokensProvider, init.ServerInfo.Name)

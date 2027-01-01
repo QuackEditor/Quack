@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 	"unicode/utf16"
@@ -190,26 +192,73 @@ func (d *diagnosticInbox) forActions(uri string, start, end position) []map[stri
 	return out
 }
 
+type serverAction struct {
+	Title, Kind                   string
+	IsPreferred                   bool
+	Edit, Command, Disabled, Data json.RawMessage
+}
+
+func (v serverAction) usable() bool {
+	// Never apply half of an action that also requires a server command.
+	return strings.TrimSpace(v.Title) != "" && !present(v.Disabled) && !present(v.Command)
+}
+
+func present(v json.RawMessage) bool { return len(v) > 0 && string(v) != "null" }
+
 func (s *server) codeActions(root string, raw json.RawMessage) ([]lspbridge.Action, error) {
-	var list []struct {
-		Title                   string
-		IsPreferred             bool
-		Edit, Command, Disabled json.RawMessage
-	}
+	var list []json.RawMessage
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, err
 	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].IsPreferred && !list[j].IsPreferred })
-	var out []lspbridge.Action
-	for _, v := range list {
-		// Never partially execute an action that also requires a server command.
-		if len(v.Disabled) > 0 || len(v.Command) > 0 || len(v.Edit) == 0 || strings.TrimSpace(v.Title) == "" {
+	// Opaque action data belongs to this server and this batch only. Never
+	// replay a previous menu's selection against a replacement server.
+	s.deferredActions = nil
+	s.actionVersion = s.version
+	var preferred, other []lspbridge.Action
+	for _, item := range list {
+		var v serverAction
+		if json.Unmarshal(item, &v) != nil || !v.usable() {
 			continue
 		}
-		edits, err := s.workspaceEdits(root, v.Edit)
-		if err == nil && len(edits) > 0 {
-			out = append(out, lspbridge.Action{Title: v.Title, Edits: edits})
+		action := lspbridge.Action{Title: v.Title, Kind: v.Kind}
+		if present(v.Edit) {
+			edits, err := s.workspaceEdits(root, v.Edit)
+			if err != nil || len(edits) == 0 {
+				continue
+			}
+			action.Edits = edits
+		} else if s.resolveActions && present(v.Data) {
+			if s.deferredActions == nil {
+				s.deferredActions = make(map[int]json.RawMessage)
+			}
+			s.actionID++
+			action.ResolveID = s.actionID
+			s.deferredActions[s.actionID] = item
+		} else {
+			continue
+		}
+		if v.IsPreferred {
+			preferred = append(preferred, action)
+		} else {
+			other = append(other, action)
 		}
 	}
-	return out, nil
+	return append(preferred, other...), nil
+}
+
+func (s *server) resolveCodeAction(ctx context.Context, root string, id int) (map[string][]lspbridge.TextEdit, error) {
+	item := s.deferredActions[id]
+	s.deferredActions = nil
+	if item == nil || s.actionVersion != s.version {
+		return nil, errors.New("code action expired · request it again")
+	}
+	result, err := s.lookup(ctx, "codeAction/resolve", item, false)
+	if err != nil {
+		return nil, err
+	}
+	var v serverAction
+	if json.Unmarshal(result, &v) != nil || !v.usable() || !present(v.Edit) {
+		return nil, errors.New("server did not return a standalone text edit")
+	}
+	return s.workspaceEdits(root, v.Edit)
 }

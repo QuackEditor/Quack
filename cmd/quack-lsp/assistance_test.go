@@ -78,3 +78,26 @@ func TestWorkspaceSymbolsCompleteList(t *testing.T) {
 		t.Fatal(len(symbols), err)
 	}
 }
+
+func TestCodeActionResolveLifetime(t *testing.T) {
+	root := t.TempDir()
+	raw := []byte(`[{"title":"Extract","kind":"refactor.extract.variable","data":{"key":9}},{"title":"Disabled","disabled":{"reason":"unavailable"},"data":1},{"title":"Run","command":{"command":"run"},"data":1}]`)
+	s := &server{}
+	actions, err := s.codeActions(root, raw)
+	if err != nil || len(actions) != 0 {
+		t.Fatal(actions, err)
+	}
+	s.resolveActions = true
+	actions, err = s.codeActions(root, raw)
+	if err != nil || len(actions) != 1 || actions[0].Kind != "refactor.extract.variable" {
+		t.Fatal(actions, err)
+	}
+	id := actions[0].ResolveID
+	if id == 0 || !strings.Contains(string(s.deferredActions[id]), `"key":9`) {
+		t.Fatal("missing action data")
+	}
+	s.version++
+	if _, err := s.resolveCodeAction(t.Context(), root, id); err == nil || len(s.deferredActions) != 0 {
+		t.Fatal("stale action retained")
+	}
+}

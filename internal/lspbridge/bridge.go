@@ -48,6 +48,8 @@ type Request struct {
 	Node               toolpath.Location `json:",omitzero"`
 	Approved           toolpath.Location `json:",omitzero"`
 	Action, Name, Text string
+	Only               string            `json:",omitempty"` // requested code action kind and its descendants
+	ResolveID          int               `json:",omitempty"` // deferred code action in the current helper
 	Offset             int               // byte offset in the current draft
 	Query              string            `json:",omitempty"`
 	End                int               `json:",omitempty"`
@@ -79,8 +81,9 @@ type SignatureHelp struct {
 }
 
 type Action struct {
-	Title string
-	Edits map[string][]TextEdit
+	Title, Kind string
+	ResolveID   int `json:",omitempty"`
+	Edits       map[string][]TextEdit
 }
 
 type Symbol struct {

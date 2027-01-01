@@ -204,7 +204,15 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		start, end := lspbridge.EndPosition(q.Text[:q.Offset]), lspbridge.EndPosition(q.Text[:q.End])
 		delete(params, "position")
 		params["range"] = map[string]position{"start": start, "end": end}
-		params["context"] = map[string]any{"diagnostics": p.active.diagnostics.forActions(uri, start, end)}
+		if q.ResolveID != 0 {
+			r.Edits, err = p.active.resolveCodeAction(ctx, p.root, q.ResolveID)
+			return r, err
+		}
+		actionContext := map[string]any{"diagnostics": p.active.diagnostics.forActions(uri, start, end), "triggerKind": 1}
+		if q.Only != "" {
+			actionContext["only"] = []string{q.Only}
+		}
+		params["context"] = actionContext
 	case lspbridge.References:
 		params["context"] = map[string]bool{"includeDeclaration": true}
 	case lspbridge.Rename:

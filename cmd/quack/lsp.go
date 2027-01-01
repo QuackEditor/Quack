@@ -176,6 +176,7 @@ var symbolActions = [...]editorAction{
 	{command{"Find References", "F12", shift, lspReferences}, lspbridge.References, iconSearch},
 	{command{"Signature Help", "Space", ctrl | shift, lspSignature}, lspbridge.Signature, iconInfo},
 	{command{"Quick Fix and Code Actions", ".", ctrl, lspActions}, lspbridge.CodeAction, iconCode},
+	{command{"Refactor...", ".", ctrl | shift, lspRefactor}, lspbridge.CodeAction, iconWrench},
 	{command{"Go to Project Symbol", "T", ctrl, lspSymbols}, lspbridge.WorkspaceSymbol, iconSearch},
 	{command{"Rename Symbol", "F2", ctrl, lspRename}, lspbridge.Rename, iconRename},
 }
@@ -328,11 +329,11 @@ func (a *app) askLSPAt(id commandID, at int) {
 		a.quick, a.quickSymbols, a.focus = true, true, "search"
 		a.scheduleSearch()
 		return
-	case lspActions:
+	case lspActions, lspRefactor, lspExtract, lspInline, lspRewrite, lspOrganizeImports, lspFixAll:
 		if !d.main().empty() && at >= d.main().lo() && at <= d.main().hi() {
 			at = d.main().lo()
 		}
-		a.queryLSP(lspbridge.CodeAction, at, "", nil)
+		a.queryLanguageServer(lspbridge.CodeAction, at, "", actionKinds[id], nil)
 		return
 	}
 	if id == lspRename {
@@ -364,7 +365,12 @@ func (a *app) askLSPAt(id commandID, at int) {
 }
 
 func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
+	a.queryLanguageServer(method, at, newName, "", fallback)
+}
+
+func (a *app) queryLanguageServer(method string, at int, newName, only string, fallback func()) {
 	s, err := a.lspSnapshot(method, at, newName)
+	s.query.Only = only
 	if err != nil {
 		if fallback != nil {
 			fallback()
@@ -406,18 +412,7 @@ func (a *app) queryLSP(method string, at int, newName string, fallback func()) {
 			case r.Error != "":
 				a.message("LSP · " + r.Error)
 			case method == lspbridge.CodeAction:
-				if len(r.Actions) == 0 {
-					a.message("No applicable code edits here")
-					return
-				}
-				names := make([]string, len(r.Actions))
-				for i, v := range r.Actions {
-					names[i] = v.Title
-				}
-				a.choices("Quick fix and code actions", names, func(i int) {
-					action := r.Actions[i]
-					a.reviewWorkspaceEdits(s, action.Edits, action.Title, "Code action", "Applied")
-				})
+				a.showCodeActions(s, r.Actions)
 			case method == lspbridge.Rename:
 				a.reviewRename(s, r.Edits)
 			default:

@@ -173,6 +173,9 @@ func (j timelineWrite) store() error {
 		}
 	}
 	add := func(data []byte, when int64, original int) error {
+		if len(list) > 0 && bytes.Equal(prev, data) {
+			return nil
+		}
 		body := data[bomSize(data):]
 		lines := bytes.Count(body, []byte{'\n'})
 		if len(body) > 0 && body[len(body)-1] != '\n' {

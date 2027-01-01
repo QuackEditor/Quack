@@ -86,11 +86,11 @@ func TestTimelineLimits(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "project", "file")
 	for i := 1; i <= 3; i++ {
-		must(t, (timelineWrite{dir: dir, versions: 2, when: int64(i) * 100, after: []byte("one\ntwo\n")}).store())
+		must(t, (timelineWrite{dir: dir, versions: 2, when: int64(i) * 100, after: []byte("one\ntwo" + strings.Repeat("!", i) + "\n")}).store())
 	}
 	rows, err := localTimeline(dir, "file")
 	must(t, err)
-	if len(rows) != 2 || rows[1].file.before != "" || rows[1].file.plus != 2 || rows[0].file.plus != 0 {
+	if len(rows) != 2 || rows[1].file.before != "" || rows[1].file.plus != 2 || rows[0].file.plus != 1 {
 		t.Fatal(rows)
 	}
 	must(t, trimTimeline(root, 1))
@@ -343,5 +343,36 @@ func TestTimelineCloseWithMenuOrWorkingPreview(t *testing.T) {
 		if a.history != nil || a.treeMenu != nil {
 			t.Fatalf("Timeline still open (menu=%v)", menu)
 		}
+	}
+}
+
+func TestTimelineIdenticalSaves(t *testing.T) {
+	root, run := gitFixture(t)
+	name := "note.txt"
+	base := []byte("base\n")
+	must(t, os.WriteFile(filepath.Join(root, name), base, 0600))
+	run("add", name)
+	run("commit", "-qm", "base")
+	a := historyApp(t, root)
+	j := timelineWrite{dir: a.timelineDir(name), versions: 100, when: time.Now().UnixNano(), original: true, before: base}
+	for _, data := range []string{"base\n", "edit\n", "edit\n", "base\n", "base\n", "\ufeffbase\n"} {
+		j.after = []byte(data)
+		must(t, j.store())
+	}
+	list, err := snapshots(j.dir)
+	must(t, err)
+	if len(list) != 4 {
+		t.Fatal(list)
+	}
+	a.loadHistory(name)
+	waitHistory(t, a)
+	h := a.history
+	if len(h.rows) != 4 || h.rows[2].file.before != list[0].path || h.rows[3].file.local {
+		t.Fatal(h.rows)
+	}
+	h.hideGit = true
+	h.filterTimeline()
+	if len(h.rows) != 3 {
+		t.Fatal(h.rows)
 	}
 }

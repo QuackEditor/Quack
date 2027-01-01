@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"slices"
@@ -39,6 +40,9 @@ func (h *gitHistory) filterTimeline() {
 	h.rows = h.rows[:0]
 	h.selected = -1
 	for _, c := range h.timelineRows {
+		if c.file == h.originalBase && h.originalIdentical {
+			continue
+		}
 		if c.file.local && h.hideLocal || !c.file.local && h.hideGit {
 			continue
 		}
@@ -258,6 +262,11 @@ func timelineAge(days int) string {
 	}
 }
 
+type originalComparison struct {
+	plus, minus int
+	identical   bool
+}
+
 // Resolve the original from the unfiltered history. The stored snapshot is
 // independent of Git, so its on-disk counts assume an empty baseline.
 func (a *app) linkOriginal(h *gitHistory) {
@@ -290,18 +299,19 @@ func (a *app) linkOriginal(h *gitHistory) {
 	f.plus, f.minus = -1, -1
 	original.file = &f
 	h.originalBase = &f
+	h.originalIdentical = false
 	// A user can select the local row before Git finishes streaming.
 	if p := a.revision; a.history == h && p != nil && p.historical && p.commit.id == original.id {
 		a.openRevision(*original, false, true)
 	}
-	result := make(chan [2]int, 1)
+	result := make(chan originalComparison, 1)
 	h.originalStats = result
 	go func(root, blob, path string) {
-		counts := [2]int{-1, -1}
+		counts := originalComparison{plus: -1, minus: -1}
 		defer func() { result <- counts; postWake() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		old, err := readRevision(ctx, root, blob)
+		old, err := previewBlob(ctx, root, blob)
 		if err != nil {
 			return
 		}
@@ -309,15 +319,22 @@ func (a *app) linkOriginal(h *gitHistory) {
 		if err != nil {
 			return
 		}
+		if bytes.Equal(old, data) {
+			counts = originalComparison{identical: true}
+			return
+		}
+		if binarySample(old, false) {
+			return
+		}
 		body := data[bomSize(data):]
-		diff, err := compareLines(ctx, old.src.memory, leaf(region(inserted(body), 0, len(body))))
+		diff, err := compareLines(ctx, old[bomSize(old):], leaf(region(inserted(body), 0, len(body))))
 		if err != nil {
 			return
 		}
-		counts = [2]int{}
+		counts = originalComparison{}
 		for _, change := range diff.hunks {
-			counts[0] += change.added
-			counts[1] += change.removed
+			counts.plus += change.added
+			counts.minus += change.removed
 		}
 	}(a.root, f.before, f.blob)
 }

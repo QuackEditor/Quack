@@ -125,8 +125,9 @@ type historyBatch struct {
 
 type gitHistory struct {
 	timelineLayout
-	originalBase  *fileVersion
-	originalStats chan [2]int
+	originalBase      *fileVersion
+	originalStats     chan originalComparison
+	originalIdentical bool
 
 	timelineRows             []historyCommit
 	localResult              chan historyBatch
@@ -619,7 +620,11 @@ func (a *app) pollCommits(h *gitHistory) {
 	select {
 	case counts := <-h.originalStats:
 		h.originalStats = nil
-		h.originalBase.plus, h.originalBase.minus = counts[0], counts[1]
+		h.originalBase.plus, h.originalBase.minus = counts.plus, counts.minus
+		h.originalIdentical = counts.identical
+		if counts.identical {
+			h.filterTimeline()
+		}
 		a.paint = true
 	default:
 	}

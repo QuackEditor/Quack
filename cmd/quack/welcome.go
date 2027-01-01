@@ -488,6 +488,10 @@ func (a *app) welcomeEvent(e event) int {
 		return a.remoteDialogEvent(e)
 	}
 	switch e.kind {
+	case evSettings:
+		if w.pending == nil && a.drag != "recent" {
+			a.menuSettings()
+		}
 	case evQuit:
 		a.quit = true
 	case evWindow:

@@ -19,6 +19,7 @@ package main
 #ifdef __APPLE__
 #define GL_SILENCE_DEPRECATION
 #include <OpenGL/gl3.h>
+void installMacMenu(const char *version, Uint32 settingsEvent);
 int hasMacBundleIcon(void);
 void layoutMacTitleBar(SDL_Window *win, int height);
 bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b);
@@ -33,6 +34,7 @@ void swapWindow(SDL_Window *win, int width, int height);
 #else
 #include <SDL3/SDL_opengl.h>
 #endif
+static void installMacMenu(const char *version, Uint32 settingsEvent) {}
 static int hasMacBundleIcon(void) { return 0; }
 static void layoutMacTitleBar(SDL_Window *win, int height) {}
 static bool beginMacProjectFrame(SDL_Window *win, SDL_Rect b) { return false; }
@@ -284,6 +286,7 @@ type window struct {
 
 const (
 	evRaise       = C.SDL_EVENT_USER
+	evSettings    = C.SDL_EVENT_USER + 2
 	evQuit        = C.SDL_EVENT_QUIT
 	evWindow      = C.QUACK_WINDOW
 	evKey         = C.SDL_EVENT_KEY_DOWN
@@ -1018,6 +1021,11 @@ func (p *painter) newWindow(title string, saved windowGeometry, percent int, max
 	video <- initialized
 	if !initialized {
 		return nil, sdlError()
+	}
+	if runtime.GOOS == "darwin" {
+		version := C.CString(appVersion)
+		C.installMacMenu(version, evSettings)
+		C.free(unsafe.Pointer(version))
 	}
 	startup("SDL")
 	display := projectDisplay(saved, 0)

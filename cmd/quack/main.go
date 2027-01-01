@@ -396,6 +396,8 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 				continue
 			}
 			switch ev.kind {
+			case evSettings:
+				a.menuSettings()
 			case evRaise:
 				win.raise()
 				if ev.file != "" {

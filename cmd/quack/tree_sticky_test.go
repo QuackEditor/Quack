@@ -152,3 +152,34 @@ func TestStickyTreeSeparator(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyTreeClickClearsSelection(t *testing.T) {
+	a := previewApp(t)
+	a.h = 500
+	must(t, os.Mkdir(filepath.Join(a.root, "folder"), 0700))
+	a.rebuild()
+	p, _ := a.sidebarPanes()
+	clickAt(a, 50, p.origin()+p.stride+2)
+	name := a.activeName()
+	if name == "" || a.treeSelect != 1 {
+		t.Fatal("file not selected", name, a.treeSelect)
+	}
+	for _, y := range []int{p.origin() + p.count*p.stride, p.top()} {
+		clickAt(a, 50, y)
+		if a.focus != "tree" || a.treeSelect != -1 || a.activeName() != name {
+			t.Fatal("empty click", y, a.focus, a.treeSelect, a.activeName())
+		}
+		press(a, "Return", 0)
+		if a.treeSelect != -1 || a.Expanded["folder"] {
+			t.Fatal("Enter opened a deselected folder")
+		}
+		press(a, "F2", 0)
+		if a.naming != nil {
+			t.Fatal("F2 targeted the active tab after deselection")
+		}
+		press(a, "Down", 0)
+		if a.treeSelect != 0 {
+			t.Fatal("skipped first row", a.treeSelect)
+		}
+	}
+}

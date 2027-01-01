@@ -29,6 +29,7 @@ type mapKey struct {
 	palette      *palette
 	kind         syntaxKind
 	size, count  int
+	rowsOnly     bool        // collapsed overview with wrapped comparison markers
 	wrap         *wrapLayout // identity only, the worker gets a private layout
 }
 
@@ -63,6 +64,7 @@ func (a *app) mapKey(d *document) mapKey {
 	}
 	if a.handlers == &wrappedEditor {
 		k.wrap = a.wrapGrid()
+		k.rowsOnly = k.split != nil && a.mapWidth() == 0
 	}
 	return k
 }
@@ -362,7 +364,7 @@ func (a *app) mapGroups() []*editorGroup {
 func (a *app) mapReady() bool {
 	m := a.paneMap()
 	split := a.revision != nil && a.revision.split
-	return m.doc == a.mapDocument() && m.have.palette != nil && (m.have.split != nil) == split &&
+	return m.doc == a.mapDocument() && m.have.palette != nil && !m.have.rowsOnly && (m.have.split != nil) == split &&
 		(!split || m.have.split.stacked == a.revision.stacked) && (m.have.wrap != nil) == (a.handlers == &wrappedEditor)
 }
 
@@ -403,7 +405,11 @@ func (a *app) pollPaneMap(now time.Time) {
 	if a.resizingEditor() && a.prefs.Minimap && a.mapReady() && a.mapWidth() == 0 {
 		return
 	}
-	disabled := d == nil || a.mapWidth() == 0 || d.src != nil && d.src.ready != nil
+	// A narrow wrapped diff still needs the complete visual row index
+	// for its scrollbar. Skip both rasterization and texture upload.
+	p := a.revision
+	needRows := a.prefs.Minimap && !a.zen && p != nil && p.split && p.old != nil && a.handlers == &wrappedEditor
+	disabled := d == nil || a.mapWidth() == 0 && !needRows || d.src != nil && d.src.ready != nil
 	if disabled || m.doc != d {
 		m.stop()
 		if m.doc != nil {
@@ -418,6 +424,9 @@ func (a *app) pollPaneMap(now time.Time) {
 		return
 	}
 	k := a.mapKey(d)
+	if k.rowsOnly && a.resizingEditor() {
+		return
+	}
 	if a.resizingEditor() && k.wrap != nil && a.mapReady() {
 		// The editor still reflows. Keep the old track and its visual rows
 		// together instead of counting the whole file at each new width.
@@ -448,7 +457,12 @@ func (a *app) pollPaneMap(now time.Time) {
 			m.spare = pixels[:0]
 			if m.cancel != nil {
 				m.stop()
-				if len(pixels) > 0 {
+				if k.rowsOnly && out.layout != nil {
+					a.installMapLayout(out.layout)
+					m.have, m.rows, m.spare = k, nil, nil
+					d.mapEdits = nil
+					a.paint = true
+				} else if len(pixels) > 0 {
 					if a.win != nil && a.win.handle != nil {
 						a.win.uploadMap(m.slot, 1+len(a.extraMaps), m.first, pixels)
 					}
@@ -485,7 +499,12 @@ func (a *app) pollPaneMap(now time.Time) {
 		buf := m.spare
 		m.spare = nil
 		go func() {
-			if layout != nil {
+			if k.rowsOnly {
+				buf = nil
+				if layout.index.rows == nil && !layout.mapRows(ctx, k.count) {
+					layout = nil
+				}
+			} else if layout != nil {
 				buf = k.rasterWrapped(ctx, layout, first, end, buf)
 			} else {
 				buf = k.raster(ctx, first, end, buf)

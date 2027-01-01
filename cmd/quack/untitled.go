@@ -309,11 +309,10 @@ func (a *app) saveAsLayout(field int) dialogLayout {
 	if a.saveAs.failed(a.field.text) {
 		w = max(w, 77+a.width(&a.ui, "Save as")+a.width(&a.small, a.saveAs.problem))
 	}
-	w = min(w, a.w-20)
-	x := clamp(a.Width+(a.w-a.Width-w)/2, 10, a.w-w-10)
-	y := a.barHeight() + 12
 	var l dialogLayout
-	l.panel = box{x, y, w, h}
+	l.panel = a.centeredPanel(w, h, 10)
+	l.panel.y = a.barHeight() + 12
+	x, y, w := l.panel.x, l.panel.y, l.panel.w
 	l.parts[dismissPanel] = box{x + w - 37, y + 7, 28, 28}
 	l.parts[queryField] = box{x + 14, y + 44, w - 108, field}
 	l.parts[jumpLine] = box{x + w - 84, y + 44 + (field-36)/2, 70, 36}

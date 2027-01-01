@@ -13,11 +13,12 @@ import (
 )
 
 type trashRequest struct {
-	remote  *remoteServer
-	request remotehost.Request
-	name    string
-	info    os.FileInfo
-	done    chan error
+	captured []string
+	remote   *remoteServer
+	request  remotehost.Request
+	name     string
+	info     os.FileInfo
+	done     chan error
 }
 
 func (a *app) trashing() bool { return a.trash != nil && a.trash.done != nil }
@@ -101,6 +102,7 @@ func (a *app) promptTrash(item entry) {
 }
 
 func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) error {
+	t.captured = nil
 	if t.remote != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -110,6 +112,9 @@ func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) e
 			}
 		}
 		_, err := t.remote.request(ctx, t.request)
+		if err == nil {
+			t.recordDeleted(writer, p)
+		}
 		return err
 	}
 	root, rel, r, e := s.fileTarget(t.name)
@@ -121,7 +126,7 @@ func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) e
 		return errors.New("The item changed while the dialog was open")
 	}
 	if writer != nil {
-		captureDeleted(&session{root: root, state: s.state}, p, writer, rel)
+		t.captured = captureDeleted(&session{root: root, state: s.state}, p, writer, rel)
 		_, current, err = trashTarget(root, rel)
 		if err != nil || !os.SameFile(t.info, current) {
 			return errors.New("The item changed before it could be moved to Trash")
@@ -136,7 +141,24 @@ func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) e
 	if err != nil {
 		return errors.New("Could not move to Trash. Check drive permissions.")
 	}
+	t.recordDeleted(writer, p)
 	return nil
+}
+
+// Backups precede Trash, but only a successful move is a deletion.
+func (t *trashRequest) recordDeleted(w *timelineWriter, p preferences) {
+	when := time.Now().UnixNano()
+	for i, dir := range t.captured {
+		j := timelineWrite{dir: dir, event: timelineDelete, when: when, versions: max(1, p.TimelineVersions)}
+		if i == len(t.captured)-1 {
+			j.budget = p.TimelineBudget
+			j.done = make(chan struct{})
+		}
+		w.queue <- j
+		if j.done != nil {
+			<-j.done
+		}
+	}
 }
 
 func (a *app) finishTrash() {
@@ -187,7 +209,7 @@ func (t *trashRequest) backupSSH(ctx context.Context, state string, p preference
 	if err != nil {
 		return err
 	}
-	s := &session{root: t.remote.project.url, state: state}
+	s := &session{root: t.remote.project.url, remote: t.remote.project, state: state}
 	var last timelineWrite
 	remaining := 32 << 20
 	if len(result.Metadata) > 1000 {
@@ -206,7 +228,8 @@ func (t *trashRequest) backupSSH(ctx context.Context, state string, p preference
 			last.budget = 0
 			w.queue <- last
 		}
-		last = p.timelineJob(s.timelineDir(name), name)
+		last = s.timelineJob(name, p)
+		t.captured = append(t.captured, last.dir)
 		last.after, last.when = data, time.Now().UnixNano()
 	}
 	if last.dir != "" {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"math"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -355,16 +356,19 @@ func TestStartPathCopy(t *testing.T) {
 	drawn := func(id symbol) bool {
 		a.list = nil
 		l := a.startLayout()
-		b := l.path
-		a.drawStartPath(l, a.editorRegion(a.mx, a.my) == editorRootPath)
+		b := l.title
+		a.drawStartTitle(l, a.editorRegion(a.mx, a.my) == editorRootPath)
 		if text := int(a.list[0].x); text < b.x || text > b.x+7 {
 			t.Fatal("the path moved", text, b)
 		}
 		return slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[id].x })
 	}
 	l := a.startLayout()
-	path, b, duck := l.pathText, l.path, l.duck
-	if mid := b.x + a.width(&a.ui, path)/2; mid != duck.x+duck.w/2 {
+	path, b, duck := l.name, l.title, l.duck
+	if path != filepath.Base(a.root) || a.startCopyPath(editorRootPath) != a.root || l.actions[0].y != duck.y+duck.h+52 {
+		t.Fatal("expected only the project heading above the actions", path, l.actions[0])
+	}
+	if mid := b.x + a.width(&a.heading, path)/2; mid != duck.x+duck.w/2 {
 		t.Fatal("the path is not centered", mid, duck)
 	}
 	y := b.y + b.h/2

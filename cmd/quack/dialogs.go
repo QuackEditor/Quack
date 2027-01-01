@@ -139,6 +139,14 @@ func (a *app) findBar(h, field int) dialogLayout {
 	return l
 }
 
+// The right sidebar reduces the editor width, but floating dialogs span
+// the whole window. Keep their drawing and hit targets in window coordinates.
+func (a *app) centeredPanel(width, height, margin int) box {
+	window := a.windowWidth()
+	w := min(width, window-2*margin)
+	return box{(window - w) / 2, (a.h - height) / 2, w, height}
+}
+
 // Use the same rectangles for drawing, pointer feedback and clicks.
 func (a *app) dialogLayout() dialogLayout {
 	var l dialogLayout
@@ -150,9 +158,8 @@ func (a *app) dialogLayout() dialogLayout {
 			hint, _, _ := a.remotePrompt()
 			w = max(w, 46+a.width(&a.small, hint), 68+a.width(&a.files, a.field.text))
 		}
-		w = min(w, a.w-32)
-		x, y := (a.w-w)/2, (a.h-h)/2
-		l.panel = box{x, y, w, h}
+		l.panel = a.centeredPanel(w, h, 16)
+		x, y, w := l.panel.x, l.panel.y, l.panel.w
 		l.parts[queryField] = box{x + 22, y + 60, w - 44, fieldH}
 		l.parts[closeCancel] = box{x + w - 226, y + h - 57, 88, 36}
 		l.parts[connectRemote] = box{x + w - 128, y + h - 57, 106, 36}
@@ -170,9 +177,8 @@ func (a *app) dialogLayout() dialogLayout {
 		return l
 	}
 	if a.confirming() {
-		w, h := a.confirmationWidth(), 160
-		x, y := (a.w-w)/2, (a.h-h)/2
-		l.panel = box{x, y, w, h}
+		l.panel = a.centeredPanel(a.confirmationWidth(), 160, 16)
+		x, y, w := l.panel.x, l.panel.y, l.panel.w
 		if a.dialog == "keepBranch" {
 			l.parts[closeDiscard] = box{x + 15, y + 102, 134, 36}
 			l.parts[closeCancel] = box{x + w - 303, y + 102, 78, 36}
@@ -626,7 +632,8 @@ func (p *painter) fitLabel(f *face, name string, width int, at ellipsisPosition)
 
 func (a *app) drawModal(l dialogLayout) {
 	b := l.panel
-	a.fill(0, 0, a.w, a.h, ink(0).opacity(102))
+	a.clipWindow()
+	a.fill(0, 0, a.windowWidth(), a.h, ink(0).opacity(102))
 	a.panel(b, 13)
 	a.ensureDialogTitle()
 }
@@ -664,7 +671,7 @@ func (a *app) confirmationWidth() int {
 		prefix, name, suffix, hint, _, _ := a.confirmationText()
 		w = max(w, confirmationTitleInset+a.width(&a.dialogTitle, prefix+suffix)+a.width(&a.dialogTitle, name), 44+a.width(&a.ui, hint))
 	}
-	return min(a.w-32, w)
+	return w
 }
 
 func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, accent ink) {
@@ -678,7 +685,7 @@ func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, 
 	if a.dialog == "restoreRevision" {
 		prefix, name, suffix = a.restoreTitle()
 		hint = "Replace local edits and save this file. Undo is available."
-		id, accent = iconRestore, a.gold
+		id, accent = iconUndo, a.gold
 	}
 	if a.dialog == "switch" {
 		name = a.checkout.target()

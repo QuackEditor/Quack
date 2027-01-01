@@ -115,6 +115,7 @@ type scrollList struct {
 	tall, extra                int // one row with this much added height
 	scrollPastEnd              bool
 	minimap                    bool
+	marked                     bool // narrow split diff with change markers
 }
 
 func (a *app) plainEditorList() scrollList {
@@ -130,6 +131,7 @@ func (a *app) plainEditorList() scrollList {
 		s.height -= s.inset
 		s.pos = &p.row
 		s.count = p.rowCount()
+		s.marked = !s.minimap && p.split && a.prefs.Minimap
 		return s
 	}
 	if a.workBar() {
@@ -487,6 +489,7 @@ const (
 	scrollArrowOutset = 3
 	scrollCenterInset = scrollW/2 + 1
 	minThumbH         = 20
+	minOverviewH      = 3
 )
 
 // Extend the track to align the arrow tips with the rows without changing
@@ -518,15 +521,36 @@ func (s scrollList) thumbAt(offset int) (int, int) {
 	arrow := s.arrowHeight()
 	track := s.height - 2*arrow
 	h := track * s.height / (s.height + limit)
-	if s.minimap {
+	if s.minimap || s.marked {
 		// The handle highlights visible code. A scrollbar's minimum would
 		// highlight hundreds of offscreen lines in a dense overview.
-		h = max(3, (track*s.height+(s.height+limit)/2)/(s.height+limit))
+		h = max(minOverviewH, (track*s.height+(s.height+limit)/2)/(s.height+limit))
 	} else {
 		h = max(minThumbH, h)
 	}
 	h = min(track, h)
 	return s.top() + arrow + (track-h)*min(limit, offset)/limit, h
+}
+
+// Project both viewport edges and change boundaries from content pixels
+// directly to device pixels. Rounding the position and height separately
+// can lose almost two logical pixels at the bottom of the viewport.
+type scrollTrack struct {
+	top, height, extent int
+}
+
+func (p *painter) scrollTrack(s scrollList) scrollTrack {
+	y := s.top() + s.arrowHeight()
+	top := p.drawY(y)
+	return scrollTrack{top, p.drawY(s.top()+s.height-s.arrowHeight()) - top, s.height + s.limit()}
+}
+
+func (t scrollTrack) at(offset int) int {
+	return t.top + (offset*t.height+t.extent/2)/t.extent
+}
+
+func (s scrollList) minimumThumb() bool {
+	return (s.height-2*s.arrowHeight())*s.height < minOverviewH*(s.height+s.limit())
 }
 
 func (s scale) thumbWidth() int { return int(math.Ceil(5 * float64(s))) }
@@ -553,6 +577,12 @@ func (p *painter) drawScrollbarAt(s scrollList, right int, active bool, upPx, do
 	d := p.scrollCap
 	x := p.px(right - scrollCenterInset)
 	left, top, bottom := x-d.w/2, p.drawY(y), p.drawY(y+h)
+	// Keep the marker and viewport on the same grid.
+	if s.marked && !s.minimumThumb() {
+		track := p.scrollTrack(s)
+		offset := min(s.limit(), s.offset())
+		top, bottom = track.at(offset), track.at(offset+s.height)
+	}
 	r := min(d.w/2, (bottom-top)/2)
 	p.emit(left, top, d.w, r, d.x, d.y, color)
 	p.emit(left, top+r, d.w, bottom-top-2*r, -1, 0, color)
@@ -577,7 +607,12 @@ func (a *app) startDrag(s scrollList, y int, mode string) {
 	a.arrow = arrowMotion{}
 	a.drag = mode
 	a.grab = y - start
-	if a.grab < 0 || a.grab >= h {
+	// Dense diffs keep the usual grab target around a shorter indicator.
+	margin := 0
+	if s.marked {
+		margin = max(0, minThumbH-h) / 2
+	}
+	if a.grab < -margin || a.grab >= h+margin {
 		a.grab = h / 2
 		a.dragList(s, y)
 	}

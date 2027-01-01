@@ -51,11 +51,19 @@ func (a *app) compareActions(h *gitHistory, t historyTarget) []menuAction {
 					a.openRevision(historyCommit{id: t.id, file: &f}, false, true)
 					return
 				}
-				a.compareHistory(historyRange{base: *sel, target: t}, "")
+				a.compareGraph(h, historyRange{base: *sel, target: t})
 			}
 		}}, menuAction{icon: iconClose, label: "Clear Comparison Selection", run: func() { h.base = nil }})
 	}
 	return actions
+}
+
+func (a *app) compareGraph(h *gitHistory, r historyRange) {
+	if g := h.workspaceGraph; g != nil {
+		a.showWorkspacePatch(g.repo, "RangePatch", r.base.id+".."+r.target.id)
+		return
+	}
+	a.compareHistory(r, "")
 }
 
 func (a *app) compareHistory(r historyRange, path string) {

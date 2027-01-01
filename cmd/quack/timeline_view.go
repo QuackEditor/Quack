@@ -16,10 +16,29 @@ import (
 // Only the latest save can represent the editable file. Check its bytes on
 // the history worker because another tool or a checkout may have changed it.
 func loadTimeline(ctx context.Context, root string, remote *sshProject, dir, name string) ([]historyCommit, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	files := filepath.Dir(dir)
+	lock, err := lockTimeline(files)
+	if err != nil {
+		return nil, err
+	}
+	if err = importTimeline(files, timelineFull(root, name)); err != nil {
+		lock.Close()
+		return nil, err
+	}
 	rows, err := localTimeline(dir, name)
-	if err == nil && len(rows) > 0 && !rows[0].file.original && matchesSavedFile(ctx, root, remote, rows[0].file) {
-		rows[0].file.current = true
-		rows[0].subject = "Current"
+	lock.Close()
+	for i := range rows {
+		if rows[i].file.event != "" {
+			continue
+		}
+		if err == nil && !rows[i].file.original && matchesSavedFile(ctx, root, remote, rows[i].file) {
+			rows[i].file.current = true
+			rows[i].subject = "Current"
+		}
+		break
 	}
 	return rows, err
 }
@@ -51,21 +70,57 @@ func matchesSavedFile(ctx context.Context, root string, remote *sshProject, f *f
 }
 
 func localTimeline(dir, name string) ([]historyCommit, error) {
-	list, err := snapshots(dir)
+	list, err := timelineEntries(dir, true)
 	var rows []historyCommit
-	for i, v := range list {
-		f := &fileVersion{local: true, path: name, blob: v.path, plus: v.added, minus: v.removed}
-		if i > 0 {
-			f.before = list[i-1].path
-		} else {
-			f.plus = v.lines
-			f.minus = 0
+	var previous snapshot
+	var prior string
+	deleted := false
+	for _, v := range list {
+		if v.event != "" {
+			if previous.path == "" {
+				continue
+			}
+			f := &fileVersion{local: true, event: v.event, path: name, before: previous.path, blob: previous.path, plus: -1}
+			title := "Deleted"
+			switch v.event {
+			case timelineDelete:
+				f.plus, f.minus = 0, previous.lines
+				deleted = true
+			case timelineRename:
+				label, err := os.ReadFile(v.path)
+				if err != nil || len(label) == 0 {
+					continue
+				}
+				title = "Renamed · " + string(label)
+			case timelineRestore:
+				title = "Restored"
+				// Older recovery markers had no detail. A preceding
+				// deletion still identifies the empty baseline.
+				detail, _ := os.ReadFile(v.path)
+				if string(detail) == "recovery" || len(detail) == 0 && deleted {
+					f.before, f.plus = "", previous.lines
+				} else if prior != "" {
+					// Restore and Save rewrote an existing file.
+					f.before, f.plus, f.minus = prior, previous.added, previous.removed
+				}
+				deleted = false
+			}
+			id := fmt.Sprintf("%s-%d", v.event[1:], v.when)
+			rows = append(rows, historyCommit{file: f, id: id, subject: title, when: v.when / 1e9})
+			continue
 		}
-		label := "File saved"
-		if v.original != 0 {
+		f := &fileVersion{local: true, path: name, blob: v.path, before: previous.path, plus: v.added, minus: v.removed}
+		if previous.path == "" {
+			// A first capture (including a Trash backup) has no local
+			// predecessor. Its size isn't a count of edited lines.
+			f.plus, f.minus = -1, -1
+		}
+		label := "Saved"
+		if v.original != 0 && previous.path == "" {
 			f.original = true
 			label = "Original version"
 		}
+		prior, previous = previous.path, v
 		rows = append(rows, historyCommit{file: f, id: fmt.Sprintf("save-%d", v.when), subject: label, when: v.when / 1e9})
 	}
 	slices.Reverse(rows)
@@ -89,6 +144,14 @@ func (h *gitHistory) filterTimeline() {
 		h.rows = append(h.rows, c)
 	}
 	slices.SortStableFunc(h.rows, func(a, b historyCommit) int {
+		// Current opens the live document. Its snapshot may predate
+		// more recent events and commits.
+		if a.file.current != b.file.current {
+			if a.file.current {
+				return -1
+			}
+			return 1
+		}
 		if a.when > b.when {
 			return -1
 		}
@@ -105,15 +168,17 @@ func (h *gitHistory) filterTimeline() {
 }
 
 func (a *app) pollTimeline() {
-	if a.session == nil || a.timeline == nil {
+	if a.session == nil {
 		return
 	}
 	w := a.timeline
-	if w.failed.Swap(false) {
+	if w != nil && w.failed.Swap(false) {
 		a.notify(iconWarning, "Could not update local history")
 	}
 	h := a.history
-	if h != nil && h.file != "" && h.localResult == nil && !h.loading && h.inspect == nil && a.treeMenu == nil && w.changed.Swap(false) {
+	if h != nil && h.file != "" && h.localResult == nil && !h.loading && h.inspect == nil && a.treeMenu == nil &&
+		(w != nil && w.changed.Swap(false) || h.localRefresh) {
+		h.localRefresh = false
 		// Reload just the local rows without disturbing a draft comparison.
 		dir, name := a.timelineDir(h.file), h.file
 		root, rel, remote, e := a.fileTarget(name)
@@ -216,6 +281,15 @@ func (a *app) timelineSettings() {
 
 func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 	f := c.file
+	if f.current {
+		if right > 26 {
+			a.icon(iconFile, 16, mid, a.dim)
+		}
+		if right > 37 {
+			a.note(31, mid+4, a.fitLabel(&a.small, c.subject, right-37, ellipsisEnd), a.fg)
+		}
+		return
+	}
 	stamp := time.Unix(c.when, 0)
 	format := "02 Jan 15:04:05"
 	if right < 290 {
@@ -229,13 +303,22 @@ func (a *app) drawTimelineRow(c *historyCommit, mid, right int) {
 		if f.minus > 0 {
 			right = a.noteRight(right, mid+4, "−"+strconv.Itoa(f.minus), a.red) - 5
 		}
-		if f.plus > 0 || f.minus == 0 {
+		if f.plus > 0 {
 			right = a.noteRight(right, mid+4, "+"+strconv.Itoa(f.plus), a.green) - 6
 		}
 	}
 	glyph, tint, title := iconSave, a.dim, c.subject
-	if !f.local {
-		glyph, tint = iconBranch, a.laneColor(c.lane)
+	switch f.event {
+	case timelineRename:
+		glyph = iconRename
+	case timelineDelete:
+		glyph = iconTrash
+	case timelineRestore:
+		glyph = iconUndo
+	default:
+		if !f.local {
+			glyph, tint = iconTimelineCommit, a.laneColor(c.lane)
+		}
 	}
 	if right > 26 {
 		a.icon(glyph, 16, mid, tint)
@@ -278,7 +361,7 @@ func (h *gitHistory) layoutTimeline(now time.Time) {
 	last := ""
 	for i, c := range h.rows {
 		label := timelineAge(today - day(time.Unix(c.when, 0).In(now.Location())))
-		if label != last {
+		if label != last && (c.file == nil || !c.file.current) {
 			h.display = append(h.display, timelineItem{entry: -1, heading: label})
 			last = label
 		}

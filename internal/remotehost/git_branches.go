@@ -70,12 +70,32 @@ func checkedRemote(git gitRunner, name string, push bool) (string, error) {
 	return dest, nil
 }
 
+// CheckoutRefsArgs lists the target commit and its date for each ref.
+func CheckoutRefsArgs() []string {
+	return []string{"for-each-ref", "--format=%(committerdate:unix)%(*committerdate:unix)%09%(refname)%09%(symref)%09%(objecttype)%09%(objectname)%09%(*objecttype)%09%(*objectname)", "refs/heads", "refs/remotes", "refs/tags"}
+}
+
 // Switch only a clean repository. Never force a branch, reset a draft,
 // create a guessed tracking branch, or replace ignored files.
 func switchBranch(git gitRunner, q GitRequest, changes string) error {
 	branch := q.Name
 	if changes != "" {
 		return errors.New("Review local changes before switching branches")
+	}
+	if q.Operation == "Switch" {
+		// A detached commit must remain reachable after the switch.
+		if _, err := git("", "symbolic-ref", "-q", "HEAD"); err != nil {
+			if !objectID(q.Tip) {
+				return errors.New("Invalid checkout target")
+			}
+			orphan, err := git("", "rev-list", "--max-count=1", "HEAD", "--not", q.Tip, "--glob=refs/*")
+			if err != nil || orphan != "" {
+				return errors.New("Keep detached work on a branch before switching")
+			}
+		}
+		if q.Ref != "" {
+			return switchNamedRef(git, q)
+		}
 	}
 	if branch == "" || strings.HasPrefix(branch, "-") || branch == "HEAD" || strings.ContainsAny(branch, "\x00\r\n") {
 		return errors.New("Invalid branch name")
@@ -109,5 +129,31 @@ func switchBranch(git gitRunner, q GitRequest, changes string) error {
 		}
 	}
 	_, err := git("", "switch", "--no-guess", "--no-overwrite-ignore", "--", branch)
+	return err
+}
+
+// Resolve tags and remote-tracking refs locally. Never fetch or advance an
+// existing branch when the picker offers a detached or tracking checkout.
+func switchNamedRef(git gitRunner, q GitRequest) error {
+	remote := strings.HasPrefix(q.Ref, "refs/remotes/")
+	if !objectID(q.Tip) || !remote && !strings.HasPrefix(q.Ref, "refs/tags/") {
+		return errors.New("Invalid checkout target")
+	}
+	if _, err := git("", "check-ref-format", q.Ref); err != nil {
+		return errors.New("Invalid checkout ref")
+	}
+	tip, err := git("", "rev-parse", "--verify", q.Ref+"^{commit}")
+	if err != nil || strings.TrimSpace(tip) != q.Tip {
+		return errors.New("Branch or tag changed · review again")
+	}
+	if q.Mode == "track" {
+		_, name, ok := strings.Cut(strings.TrimPrefix(q.Ref, "refs/remotes/"), "/")
+		if !remote || !ok || name == "" || strings.HasPrefix(name, "-") || name == "HEAD" {
+			return errors.New("Invalid tracking branch")
+		}
+		_, err = git("", "switch", "--no-guess", "--no-overwrite-ignore", "--track", "-c", name, "--", q.Ref)
+	} else {
+		_, err = git("", "switch", "--no-guess", "--no-overwrite-ignore", "--detach", "--", q.Tip)
+	}
 	return err
 }

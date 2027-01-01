@@ -51,6 +51,12 @@ func TestWorkspaceRepoPanel(t *testing.T) {
 	if !a.graphPanelOpen() || a.history != nil || a.graph == nil || a.graph.branch != "test/main" || len(a.graph.rows) != 1 || len(a.graph.rows[0].refs) < 2 {
 		t.Fatal("missing local graph or labels")
 	}
+	click := event{kind: evDown, button: 3, x: 10, y: a.commitPane().origin() + 4}
+	a.mouse(click)
+	if a.picker != nil || a.treeMenu == nil || a.treeMenu.x != click.x || a.treeMenu.y != click.y || a.treeMenu.action(0).label != "View Commit Changes" || a.focus != "graph" {
+		t.Fatal("panel right-click did not open the commit context menu", a.notice)
+	}
+	a.treeMenu = nil
 	gear, search := a.syncGear(), a.graphSearchButton()
 	if gear.w == 0 || search.x+search.w != gear.x {
 		t.Fatal("overlapping controls")
@@ -90,8 +96,8 @@ func TestWorkspaceRepoPanel(t *testing.T) {
 	a.drawStatus()
 	b = a.status.branches
 	clickAt(a, b.x+10, b.y+12)
-	waitWorkspaceMerge(t, a)
-	if a.picker == nil || !strings.HasPrefix(a.picker.title.label, "Backend") {
+	waitBranchPicker(t, a)
+	if !a.picking(branchPicker) || !strings.HasPrefix(a.picker.title.label, "Backend") {
 		t.Fatal("switch branch targets wrong folder", a.notice)
 	}
 	a.finishCommands(false)

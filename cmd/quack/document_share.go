@@ -349,7 +349,7 @@ func (a *app) receiveShared(m sharedMessage) {
 	}
 	if m.Op == "save" {
 		if v.rev == m.Revision && !v.pending && !v.blocked && t.dirty() && !a.busy(t) {
-			a.queueSave(t, nil, true)
+			a.queueSave(t, nil, saveNormal)
 		}
 		return
 	}
@@ -427,6 +427,9 @@ func (a *app) receiveShared(m sharedMessage) {
 		}
 		d.disk, d.saved, d.savedBOM = disk, saved, m.SavedBOM
 		t.logged = nil
+		if h := a.history; h != nil && h.file == t.Name {
+			h.localRefresh = true
+		}
 	} else if v.base != m.Base {
 		conflict()
 		return

@@ -71,7 +71,7 @@ func TestLanguageOverrideSession(t *testing.T) {
 	if k, _ := a.doc().languageFor("b.go"); k != goCode {
 		t.Fatal("override leaked to a different file with the same extension")
 	}
-	must(t, a.session.rename("a.go", "moved.py"))
+	must(t, a.session.rename("a.go", "moved.py", a.prefs))
 	a.session.close()
 	s, err := openSession(a.root)
 	must(t, err)

@@ -23,8 +23,27 @@ type timelineWriter struct {
 	done            chan struct{}
 	failed, changed atomic.Bool
 }
+type timelineEvent string
+
+const (
+	timelineRename  timelineEvent = ".rename"
+	timelineDelete  timelineEvent = ".delete"
+	timelineRestore timelineEvent = ".restore"
+)
+
+func timelineEventType(name string) timelineEvent {
+	switch ext := timelineEvent(filepath.Ext(name)); ext {
+	case timelineRename, timelineDelete, timelineRestore:
+		return ext
+	}
+	return ""
+}
+
 type timelineWrite struct {
+	eventDetail             string
+	event                   timelineEvent
 	dir, name               string
+	move                    *timelineMove
 	done                    chan struct{}
 	before, after           []byte
 	original                bool
@@ -34,17 +53,6 @@ type timelineWrite struct {
 type timelineCapture struct {
 	writer *timelineWriter
 	job    timelineWrite
-}
-
-func (s *session) timelineDir(name string) string {
-	if s.state == "" {
-		return ""
-	}
-	root, rel, _, err := s.fileTarget(name)
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(filepath.Dir(s.state)), "timeline", sessionID(root), sessionID(rel))
 }
 
 func (p preferences) timelineEligible(name string, remote bool) bool {
@@ -72,17 +80,20 @@ func (a *app) captureTimeline(name string, d *document) timelineCapture {
 	if a.state == "" || d.binary() || d.root.fileTree(d.hasBOM()).len() > clamp(p.TimelineSize, 1, 32)<<20 || !p.timelineEligible(rel, r != nil) {
 		return timelineCapture{}
 	}
-	return timelineCapture{a.timelineWriter(), p.timelineJob(a.timelineDir(name), rel)}
+	return timelineCapture{a.timelineWriter(), a.timelineJob(name, p)}
 }
 
-func (p preferences) timelineJob(dir, name string) timelineWrite {
-	return timelineWrite{dir: dir, name: name, versions: max(1, p.TimelineVersions), budget: p.TimelineBudget, limit: clamp(p.TimelineSize, 1, 32) << 20}
+func (s *session) timelineJob(name string, p preferences) timelineWrite {
+	return timelineWrite{
+		dir: s.timelineDir(name), name: s.absolutePath(name),
+		versions: max(1, p.TimelineVersions), budget: p.TimelineBudget, limit: clamp(p.TimelineSize, 1, 32) << 20,
+	}
 }
 
-func (a *app) timelineWriter() *timelineWriter {
-	if a.timeline == nil {
+func (s *session) timelineWriter() *timelineWriter {
+	if s.timeline == nil {
 		w := &timelineWriter{queue: make(chan timelineWrite, 1), done: make(chan struct{})}
-		a.timeline = w
+		s.timeline = w
 		go func() {
 			defer close(w.done)
 			for job := range w.queue {
@@ -97,7 +108,7 @@ func (a *app) timelineWriter() *timelineWriter {
 			}
 		}()
 	}
-	return a.timeline
+	return s.timeline
 }
 
 func (c timelineCapture) save(d *document, write func() error, existing bool) error {
@@ -128,6 +139,7 @@ func (c timelineCapture) save(d *document, write func() error, existing bool) er
 
 type snapshot struct {
 	path                            string
+	event                           timelineEvent
 	when                            int64
 	original, lines, added, removed int
 }
@@ -143,6 +155,10 @@ func (v *snapshot) parse(name string) bool {
 }
 
 func snapshots(dir string) ([]snapshot, error) {
+	return timelineEntries(dir, false)
+}
+
+func timelineEntries(dir string, events bool) ([]snapshot, error) {
 	if dir == "" {
 		return nil, nil
 	}
@@ -153,10 +169,19 @@ func snapshots(dir string) ([]snapshot, error) {
 	var list []snapshot
 	for _, e := range entries {
 		var v snapshot
-		if !e.Type().IsRegular() || !v.parse(e.Name()) {
+		if !e.Type().IsRegular() {
 			continue
 		}
 		v.path = filepath.Join(dir, e.Name())
+		if !v.parse(e.Name()) {
+			v.event = timelineEventType(e.Name())
+			if !events || v.event == "" {
+				continue
+			}
+			if _, err := fmt.Sscanf(e.Name(), "%d"+string(v.event), &v.when); err != nil {
+				continue
+			}
+		}
 		list = append(list, v)
 	}
 	return list, err
@@ -176,35 +201,90 @@ func readSnapshot(path string) ([]byte, error) {
 	return readBounded(z)
 }
 
+// Copy a file only if it still matches the entry selected for Trash or rename.
+func readTimelineFile(path string, info os.FileInfo, limit int) []byte {
+	if !info.Mode().IsRegular() || info.Size() > int64(limit) {
+		return nil
+	}
+	f, err := openCopySource(path, false)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	current, err := f.Stat()
+	if err != nil || !os.SameFile(info, current) {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
+	if err != nil || int64(len(data)) != info.Size() || binarySample(data, false) {
+		return nil
+	}
+	return data
+}
+
 func (j timelineWrite) store() error {
-	if err := os.MkdirAll(j.dir, 0700); err != nil {
+	if j.move != nil && j.move.info != nil {
+		j.after = readTimelineFile(j.name, j.move.info, j.limit)
+	}
+	files := filepath.Dir(j.dir)
+	lock, err := lockTimeline(files)
+	if err != nil {
 		return err
 	}
-	// Snapshot directories are hashed. Keep the relative path alongside the
-	// versions so missing files can be discovered without scanning the project.
-	if j.name != "" {
-		path := filepath.Join(j.dir, "path")
-		if _, err := os.Lstat(path); os.IsNotExist(err) {
-			if err := atomicWrite(path, 0600, func(w io.Writer) error { _, err := io.WriteString(w, j.name); return err }, nil); err != nil {
-				return err
-			}
+	defer lock.Close()
+	if j.move != nil {
+		err = j.rename()
+	} else {
+		if j.event != timelineDelete {
+			err = j.saveSnapshot(files)
+		}
+		if err == nil && j.event != "" {
+			err = j.recordEvent(j.dir, j.event, j.eventDetail)
 		}
 	}
-	list, err := snapshots(j.dir)
+	if err == nil && j.budget > 0 {
+		err = trimTimeline(filepath.Dir(files), int64(j.budget)<<20)
+	}
+	return err
+}
+
+func (j timelineWrite) saveSnapshot(files string) error {
+	if j.name != "" {
+		if err := importTimeline(files, j.name); err != nil {
+			return err
+		}
+		if err := writeTimelinePath(j.dir, j.name); err != nil {
+			return err
+		}
+	} else if err := os.MkdirAll(j.dir, 0700); err != nil {
+		return err
+	}
+	return j.append()
+}
+
+func (j timelineWrite) append() error {
+	list, err := timelineEntries(j.dir, true)
 	if err != nil {
 		return err
 	}
 	var prev []byte
+	hasPrevious := false
 	if len(list) > 0 {
-		last := list[len(list)-1]
-		j.when = max(j.when, last.when+2)
-		prev, err = readSnapshot(last.path)
-		if err != nil {
-			return err
+		j.when = max(j.when, list[len(list)-1].when+2)
+		for _, last := range slices.Backward(list) {
+			if last.event != "" {
+				continue
+			}
+			prev, err = readSnapshot(last.path)
+			if err != nil {
+				return err
+			}
+			hasPrevious = true
+			break
 		}
 	}
 	add := func(data []byte, when int64, original int) error {
-		if len(list) > 0 && bytes.Equal(prev, data) {
+		if hasPrevious && bytes.Equal(prev, data) {
 			return nil
 		}
 		body := data[bomSize(data):]
@@ -213,7 +293,7 @@ func (j timelineWrite) store() error {
 			lines++
 		}
 		plus, minus := lines, 0
-		if len(list) > 0 {
+		if hasPrevious {
 			plus = 0
 			diff, e := compareLines(context.Background(), prev[bomSize(prev):], leaf(region(inserted(body), 0, len(body))))
 			if e != nil {
@@ -229,11 +309,11 @@ func (j timelineWrite) store() error {
 		err := writeSnapshot(path, data)
 		if err == nil {
 			list = append(list, snapshot{path: path})
-			prev = data
+			prev, hasPrevious = data, true
 		}
 		return err
 	}
-	if len(list) == 0 && j.original {
+	if !hasPrevious && j.original {
 		if err := add(j.before, j.when-1, 1); err != nil {
 			return err
 		}
@@ -241,13 +321,29 @@ func (j timelineWrite) store() error {
 	if err := add(j.after, j.when, 0); err != nil {
 		return err
 	}
-	for _, v := range list[:max(0, len(list)-j.versions)] {
+	return j.prune(list)
+}
+
+// Events share the preceding snapshot. Bound each kind separately so
+// even a single retained version can show both deletion and recovery.
+func (j timelineWrite) prune(list []snapshot) error {
+	saves := 0
+	events := make(map[timelineEvent]int)
+	for _, v := range slices.Backward(list) {
+		if v.event != "" {
+			events[v.event]++
+			if events[v.event] <= j.versions && saves < j.versions {
+				continue
+			}
+		} else {
+			saves++
+			if saves <= j.versions {
+				continue
+			}
+		}
 		if err := os.Remove(v.path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-	}
-	if j.budget > 0 {
-		return trimTimeline(filepath.Dir(filepath.Dir(j.dir)), int64(j.budget)<<20)
 	}
 	return nil
 }
@@ -267,7 +363,7 @@ func trimTimeline(root string, limit int64) error {
 			return err
 		}
 		var v snapshot
-		if d.Type().IsRegular() && v.parse(d.Name()) {
+		if d.Type().IsRegular() && (v.parse(d.Name()) || timelineEventType(d.Name()) != "") {
 			info, e := d.Info()
 			if e != nil {
 				return e
@@ -321,4 +417,20 @@ func writeSnapshot(path string, data []byte) error {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+func (j timelineWrite) recordEvent(dir string, event timelineEvent, label string) error {
+	list, err := timelineEntries(dir, true)
+	if err != nil || len(list) == 0 {
+		return err
+	}
+	when := max(j.when, list[len(list)-1].when+1)
+	path := filepath.Join(dir, fmt.Sprintf("%019d%s", when, event))
+	if err := atomicWrite(path, 0600, func(w io.Writer) error {
+		_, err := io.WriteString(w, label)
+		return err
+	}, nil); err != nil {
+		return err
+	}
+	return j.prune(append(list, snapshot{path: path, event: event}))
 }

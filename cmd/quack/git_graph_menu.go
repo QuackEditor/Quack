@@ -28,17 +28,15 @@ func (a *app) historyMenu(e event, i int, hit historyHit) {
 	if h == nil || h.stale() || i < 0 || i >= len(h.rows) {
 		return
 	}
-	if h.workspaceGraph != nil {
-		h.selected, a.focus = i, a.commitFocus()
-		a.workspaceCommit(*h.workspaceGraph, h.rows[i])
-		return
-	}
 	if h.file != "" {
 		a.revisionMenu(e, i)
 		return
 	}
 	h.selected, a.focus = i, a.commitFocus()
 	m := graphMenu{a, e, h, a.syncUI.snap, h.rows[i], i}
+	if g := h.workspaceGraph; g != nil {
+		m.s = g.repo.snapshot
+	}
 	switch {
 	case hit.more:
 		m.show(m.refs())
@@ -86,16 +84,15 @@ func (m graphMenu) checkout(ref int, label string, refs ...string) menuAction {
 func (m graphMenu) away() bool { return m.s.Head != "" && m.s.Head != m.c.id }
 
 func (m graphMenu) commit() []menuAction {
+	if g := m.h.workspaceGraph; g != nil {
+		return m.workspaceActions(g.repo, -1)
+	}
 	a, s, c := m.a, m.s, m.c
 	list := section("checkout", m.checkout(-1, "Checkout %s", c.id))
 	if s.Root != "" {
 		list = append(list, section("checkout", a.branchHere(s, c.id), a.tagHere(s, c.id))...)
 	}
-	if len(c.refs) > graphMenuRefs {
-		list = append(list, section("refs", m.menu(choice(iconBranch, "Branches and Tags", nil), m.refs))...)
-	} else {
-		list = append(list, m.refList()...)
-	}
+	list = append(list, m.commitRefs()...)
 	if s.Root != "" {
 		list = append(list, m.commitActions()...)
 	}
@@ -191,17 +188,26 @@ func (m graphMenu) compare(t historyTarget, ref string) (list []menuAction) {
 		}
 		list = append(list, m.act(iconCompare, "Compare with %s", func() {
 			if m.valid() {
-				a.compareHistory(r, "")
+				a.compareGraph(m.h, r)
 			}
 		}, s.current()))
-		switch c.place {
-		case onHead:
-			list = append(list, choice(iconClock, "Show Commits Since", func() { a.previewCommits(s, ref, c.id, s.current(), s.Head) }).more())
-		case offHead:
-			list = append(list, m.act(iconClock, "Show Commits Not in %s", func() { a.previewCommits(s, s.current(), s.Head, ref, c.id) }, s.current()).more())
+		if m.h.workspaceGraph == nil {
+			switch c.place {
+			case onHead:
+				list = append(list, choice(iconClock, "Show Commits Since", func() { a.previewCommits(s, ref, c.id, s.current(), s.Head) }).more())
+			case offHead:
+				list = append(list, m.act(iconClock, "Show Commits Not in %s", func() { a.previewCommits(s, s.current(), s.Head, ref, c.id) }, s.current()).more())
+			}
 		}
 	}
 	return section("compare", append(list, a.compareActions(m.h, t)...)...)
+}
+
+func (m graphMenu) commitRefs() []menuAction {
+	if len(m.c.refs) > graphMenuRefs {
+		return section("refs", m.menu(choice(iconBranch, "Branches and Tags", nil), m.refs))
+	}
+	return m.refList()
 }
 
 // Every branch and tag at the commit, each with a menu of its own.
@@ -226,7 +232,7 @@ func (m graphMenu) refList() []menuAction {
 // The badge that stands for the labels without room in the row.
 func (m graphMenu) refs() []menuAction {
 	var list []menuAction
-	if slices.ContainsFunc(m.c.refs, func(r historyRef) bool { return !r.tag }) {
+	if m.h.workspaceGraph == nil && slices.ContainsFunc(m.c.refs, func(r historyRef) bool { return !r.tag }) {
 		list = section("checkout", choice(iconCheckout, "Checkout Branch", func() {
 			if m.valid() {
 				m.a.checkoutHistory(m.i, -1, false)
@@ -258,6 +264,9 @@ func (m graphMenu) toCommit() menuAction {
 
 // The menu of a branch or tag. Whatever deletes it comes last.
 func (m graphMenu) ref(i int) (list []menuAction) {
+	if g := m.h.workspaceGraph; g != nil {
+		return m.workspaceActions(g.repo, i)
+	}
 	a, s, r := m.a, m.s, m.c.refs[i]
 	ref, name := r.full(), r.name
 	current := r.branch() && name == m.h.branch
@@ -295,6 +304,13 @@ func (m graphMenu) ref(i int) (list []menuAction) {
 		list = append(list, section("edit", edit...)...)
 	}
 	list = append(list, m.compare(historyTarget{id: m.c.id, branch: name}, ref)...)
+	list = append(list, m.refCopies(r, known)...)
+	list = append(list, m.toCommit())
+	return append(list, section("delete", remove...)...)
+}
+
+func (m graphMenu) refCopies(r historyRef, known bool) (list []menuAction) {
+	a, s, ref, name := m.a, m.s, r.full(), r.name
 	what := "Branch"
 	if r.tag {
 		what = "Tag"
@@ -309,8 +325,7 @@ func (m graphMenu) ref(i int) (list []menuAction) {
 			}))...)
 		}
 	}
-	list = append(list, m.toCommit())
-	return append(list, section("delete", remove...)...)
+	return list
 }
 
 // Bring a local branch and its remote together. The current one goes

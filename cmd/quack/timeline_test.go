@@ -81,8 +81,11 @@ func TestTimelineLocal(t *testing.T) {
 	}
 	rows, err := localTimeline(a.timelineDir(name), name)
 	must(t, err)
-	if len(rows) != 3 {
+	if len(rows) != 4 || rows[0].subject != "Restored" || rows[2].subject != "Saved" {
 		t.Fatal(rows)
+	}
+	if f := rows[0].file; f.plus != 1 || f.minus != 1 || f.before != rows[2].file.blob {
+		t.Fatal("Restore and Save should compare with the prior contents", f)
 	}
 	press(a, "Z", ctrl)
 	if contents(d.root) != "new original\n" {
@@ -98,7 +101,7 @@ func TestTimelineLimits(t *testing.T) {
 	}
 	rows, err := localTimeline(dir, "file")
 	must(t, err)
-	if len(rows) != 2 || rows[1].file.before != "" || rows[1].file.plus != 2 || rows[0].file.plus != 1 {
+	if len(rows) != 2 || rows[1].file.before != "" || rows[1].file.plus != -1 || rows[0].file.plus != 1 {
 		t.Fatal(rows)
 	}
 	must(t, trimTimeline(root, 1))
@@ -382,5 +385,61 @@ func TestTimelineIdenticalSaves(t *testing.T) {
 	h.filterTimeline()
 	if len(h.rows) != 3 {
 		t.Fatal(h.rows)
+	}
+}
+
+func TestTimelineCurrentAboveEvents(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	const name = "note.txt"
+	data := []byte(strings.Repeat("line\n", 247))
+	must(t, os.WriteFile(a.absolutePath(name), data, 0600))
+	now := time.Date(2026, 12, 31, 14, 0, 0, 0, time.Local)
+	j := a.timelineJob(name, a.prefs)
+	j.after, j.when = data, now.AddDate(0, 0, -2).UnixNano()
+	must(t, j.store())
+	j.event, j.when = timelineDelete, now.Add(-time.Second).UnixNano()
+	must(t, j.store())
+	j.event, j.when = timelineRestore, now.UnixNano()
+	must(t, j.store())
+	a.loadHistory(name)
+	waitHistory(t, a)
+	h := a.history
+	h.layoutTimeline(now)
+	if len(h.rows) != 3 || !h.rows[0].file.current || h.rows[0].file.plus >= 0 || h.rows[1].subject != "Restored" || h.rows[2].subject != "Deleted" {
+		t.Fatal(h.rows)
+	}
+	if len(h.display) != 4 || h.display[0].entry != 0 || h.display[1].heading != "Today" || h.entryRows[1] != 2 {
+		t.Fatal(h.display)
+	}
+	prepareStatusPainter(a)
+	a.list = nil
+	a.drawTimelineRow(&h.rows[0], 24, 500)
+	if len(a.list) != 1+len("Current") {
+		t.Fatal("expected only the file icon and Current label", a.list)
+	}
+	if h.rows[1].file.plus != 247 || h.rows[1].file.minus != 0 || h.rows[2].file.minus != 247 || h.rows[2].file.plus != 0 {
+		t.Fatal("wrong recovery counts", h.rows[1].file, h.rows[2].file)
+	}
+	for i, want := range map[int][2]int{1: {247, 0}, 2: {0, 247}} {
+		a.chooseHistory(i, -1, false)
+		p := waitRevision(t, a)
+		if len(p.hunks) != 1 || p.hunks[0].added != want[0] || p.hunks[0].removed != want[1] {
+			t.Fatal("incorrect event diff", i, p.hunks)
+		}
+	}
+	a.chooseHistory(0, -1, false)
+	a.typed("draft ")
+	a.revisionMenu(event{}, 1)
+	if a.treeMenu == nil || len(a.treeMenu.actions) != 1 || a.treeMenu.actions[0].label != "Compare with Current" {
+		t.Fatal("restoring Current must not overwrite edits", a.treeMenu)
+	}
+	a.chooseTreeAction(0)
+	if p := waitRevision(t, a); p.restore || !p.draft.dirty() {
+		t.Fatal("comparison lost the draft")
+	}
+	h.timelineRows = append(h.timelineRows, historyCommit{file: &fileVersion{}, id: "1234567", when: now.Unix() + 1})
+	h.filterTimeline()
+	if !h.rows[0].file.current || h.selected != 2 || h.rows[h.selected].subject != "Restored" {
+		t.Fatal("late Git rows displaced Current or lost selection", h.rows)
 	}
 }

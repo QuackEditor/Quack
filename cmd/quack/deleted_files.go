@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,7 +14,8 @@ import (
 
 // Trash is still the primary backup. Bound the extra work for large folders
 // and never follow a link or descend into Git's private data.
-func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
+func captureDeleted(s *session, p preferences, w *timelineWriter, name string) []string {
+	var dirs []string
 	remaining, files := 32<<20, 1000
 	var last timelineWrite
 	filepath.WalkDir(filepath.Join(s.root, name), func(path string, d fs.DirEntry, err error) error {
@@ -32,22 +32,13 @@ func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
 		if d.IsDir() || !d.Type().IsRegular() || !p.timelineEligible(rel, false) {
 			return nil
 		}
-		j := p.timelineJob(s.timelineDir(rel), rel)
+		j := s.timelineJob(rel, p)
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > int64(min(remaining, j.limit)) {
-			return nil
-		}
-		f, err := openCopySource(path, false)
 		if err != nil {
 			return nil
 		}
-		defer f.Close()
-		current, err := f.Stat()
-		if err != nil || !os.SameFile(info, current) {
-			return nil
-		}
-		data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
-		if err != nil || int64(len(data)) != info.Size() || binarySample(data, false) {
+		data := readTimelineFile(path, info, min(remaining, j.limit))
+		if data == nil {
 			return nil
 		}
 		// Enforce the global budget once for the whole batch.
@@ -56,6 +47,7 @@ func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
 			w.queue <- last
 		}
 		j.after, j.when = data, time.Now().UnixNano()
+		dirs = append(dirs, j.dir)
 		last = j
 		remaining -= len(data)
 		files--
@@ -70,6 +62,7 @@ func captureDeleted(s *session, p preferences, w *timelineWriter, name string) {
 		w.queue <- last
 		<-last.done
 	}
+	return dirs
 }
 
 func recoveryPath(name string) bool {
@@ -96,10 +89,28 @@ func missingHistory(root, dir, name, folder string, p preferences) deletedFile {
 	if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
 		return deletedFile{}
 	}
-	return historyVersions(dir, name)
+	return historyVersions(root, dir, name)
 }
-func historyVersions(dir, name string) deletedFile {
-	versions, err := snapshots(filepath.Join(dir, sessionID(name)))
+
+// Older snapshots have only a hash. A supplied relative path lets us
+// locate them under every possible project root and record their name.
+func olderHistory(root, dir, name, folder string, p preferences) (deletedFile, error) {
+	if !recoveryPath(name) || !p.timelineEligible(name, false) || folder != "" && !withinEntry(name, folder) {
+		return deletedFile{}, nil
+	}
+	lock, err := lockTimeline(dir)
+	if err != nil {
+		return deletedFile{}, err
+	}
+	defer lock.Close()
+	if err := importTimeline(dir, filepath.Join(root, name)); err != nil {
+		return deletedFile{}, err
+	}
+	return missingHistory(root, dir, name, folder, p), nil
+}
+
+func historyVersions(root, dir, name string) deletedFile {
+	versions, err := snapshots(filepath.Join(dir, sessionID(timelineFull(root, name))))
 	if err != nil || len(versions) == 0 {
 		return deletedFile{}
 	}
@@ -113,34 +124,27 @@ func deletedFiles(ctx context.Context, root, dir, folder string, p preferences) 
 
 func deletedHistory(ctx context.Context, root, dir, folder string, p preferences, r *sshProject) ([]deletedFile, bool, error) {
 	var candidates []string
-	entries, err := os.ReadDir(dir)
-	if os.IsNotExist(err) {
-		return nil, false, nil
-	}
+	var files []deletedFile
+	lock, err := lockTimeline(dir)
 	if err != nil {
 		return nil, false, err
 	}
-	var files []deletedFile
-	legacy := false
-	for _, entry := range entries {
-		if ctx.Err() != nil {
-			return nil, false, ctx.Err()
+	legacy, err := visitTimelines(ctx, dir, root, folder, func(full, name string) error {
+		if p.timelineEligible(name, r != nil) {
+			candidates = append(candidates, name)
 		}
-		if !entry.IsDir() {
-			continue
-		}
-		history := filepath.Join(dir, entry.Name())
-		raw, err := os.ReadFile(filepath.Join(history, "path"))
-		if os.IsNotExist(err) && len(entry.Name()) == sessionIDLength {
-			legacy = true
-		}
-		if err == nil && sessionID(string(raw)) == entry.Name() {
-			if r != nil {
-				name := string(raw)
-				if recoveryPath(name) && p.timelineEligible(name, true) && (folder == "" || withinEntry(name, folder)) {
-					candidates = append(candidates, name)
-				}
-			} else if f := missingHistory(root, dir, string(raw), folder, p); f.name != "" {
+		return nil
+	})
+	lock.Close()
+	if err != nil {
+		return nil, false, err
+	}
+	if r == nil {
+		for _, name := range candidates {
+			if ctx.Err() != nil {
+				return nil, false, ctx.Err()
+			}
+			if f := missingHistory(root, dir, name, folder, p); f.name != "" {
 				files = append(files, f)
 			}
 		}
@@ -159,7 +163,7 @@ func deletedHistory(ctx context.Context, root, dir, folder string, p preferences
 			}
 			for i, name := range names {
 				if result.Files[name].Missing {
-					if v := historyVersions(dir, batch[i]); v.name != "" {
+					if v := historyVersions(root, dir, batch[i]); v.name != "" {
 						files = append(files, v)
 					}
 				}
@@ -204,7 +208,7 @@ func (a *app) recoverDeletedFiles(folder string) {
 		rel = ""
 	}
 	folder = rel
-	dir, p := filepath.Dir(a.timelineDir(prefix)), a.prefs
+	dir, p := a.timelineFiles(), a.prefs
 	a.asyncScan(func(ctx context.Context) func() {
 		files, legacy, err := deletedHistory(ctx, root, dir, folder, p, r)
 		return func() {
@@ -226,13 +230,19 @@ func (a *app) recoverDeletedFiles(folder string) {
 			if legacy {
 				items = append(items, choice(iconSearch, "Find older history by path...", func() {
 					a.askText("Original project-relative path", "", func(name string) {
-						file := missingHistory(root, dir, filepath.FromSlash(name), folder, p)
-						if file.name == "" {
-							a.message("No deleted file with local history at this path")
-							return
-						}
-						file.name = filepath.Join(prefix, file.name)
-						a.recoverVersion(file)
+						a.asyncScan(func(ctx context.Context) func() {
+							file, err := olderHistory(root, dir, filepath.FromSlash(name), folder, p)
+							return func() {
+								if err != nil {
+									a.notify(iconWarning, err.Error())
+								} else if file.name == "" {
+									a.message("No deleted file with local history at this path")
+								} else {
+									file.name = filepath.Join(prefix, file.name)
+									a.recoverVersion(file)
+								}
+							}
+						})
 					})
 				}))
 			}
@@ -245,7 +255,7 @@ func (a *app) recoverVersion(file deletedFile) {
 	var items []menuAction
 	for i, v := range file.versions {
 		label := "Restore · " + savedAt(v)
-		item := choice(iconRestore, label, func() {
+		item := choice(iconUndo, label, func() {
 			if a.copying != nil || a.saving != nil || a.moving != nil || a.trash != nil || a.gitJob != nil {
 				a.message("Wait for the file operation to finish")
 				return
@@ -257,12 +267,9 @@ func (a *app) recoverVersion(file deletedFile) {
 				return
 			}
 			a.copying = j
+			capture := timelineCapture{a.timelineWriter(), a.timelineJob(file.name, a.prefs)}
 			go func() {
-				if r != nil {
-					j.done <- r.restoreDeleted(rel, v.path)
-				} else {
-					j.done <- restoreDeleted(root, rel, v.path)
-				}
+				j.done <- capture.recoverDeleted(root, rel, r, v.path)
 			}()
 		})
 		if i == 0 {
@@ -277,7 +284,7 @@ func (a *app) recoverVersion(file deletedFile) {
 
 // Read and verify the whole snapshot before creating anything. An exclusive
 // create protects files recreated by another window while the picker was open.
-func restoreDeleted(root, name, path string) error {
+func (c timelineCapture) recoverDeleted(root, name string, remote *sshProject, path string) error {
 	if !recoveryPath(name) {
 		return os.ErrInvalid
 	}
@@ -285,6 +292,23 @@ func restoreDeleted(root, name, path string) error {
 	if err != nil {
 		return err
 	}
+	if remote != nil {
+		err = remote.writeRecovered(name, data)
+	} else {
+		err = writeRecovered(root, name, data)
+	}
+	if err == nil && c.writer != nil {
+		j := c.job
+		j.after, j.when, j.event = data, time.Now().UnixNano(), timelineRestore
+		j.eventDetail = "recovery"
+		j.done = make(chan struct{})
+		c.writer.queue <- j
+		<-j.done
+	}
+	return err
+}
+
+func writeRecovered(root, name string, data []byte) error {
 	project, err := os.OpenRoot(root)
 	if err != nil {
 		return err
@@ -323,17 +347,10 @@ func restoreDeleted(root, name, path string) error {
 
 // The existing Save As protocol creates parent directories and installs
 // the file exclusively, even if a different window recreated it meanwhile.
-func (r *sshProject) restoreDeleted(name, snapshot string) error {
-	if !recoveryPath(name) {
-		return os.ErrInvalid
-	}
-	data, err := readSnapshot(snapshot)
-	if err != nil {
-		return err
-	}
+func (r *sshProject) writeRecovered(name string, data []byte) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	content := (*tree)(nil).replace(0, 0, string(data))
-	_, err = r.exchange(ctx, &r.saves, sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: len(data), Parents: true}, nil, content)
+	_, err := r.exchange(ctx, &r.saves, sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: len(data), Parents: true}, nil, content)
 	return err
 }

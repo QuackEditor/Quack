@@ -511,16 +511,18 @@ func TestWorkspaceStartPaths(t *testing.T) {
 	a.ui.glyphs, a.heading.glyphs = a.small.glyphs, a.small.glyphs
 	a.workspace = &workspace{title: "Work"}
 	for _, path := range []string{"/home/me/site", "ssh://host/srv/api", strings.Repeat("/long", 90)} {
-		a.workspace.folders = append(a.workspace.folders, &workspaceFolder{workspaceLocation: workspaceLocation{Path: path}})
+		f, err := resolveFolder("", workspaceLocation{Path: path})
+		must(t, err)
+		a.workspace.folders = append(a.workspace.folders, f)
 	}
 	l := a.startLayout()
 	s := l.folders
-	if l.pathText != "" || s.count != 3 || s.stride != 21 || s.height != 3*s.stride || s.header+s.height > l.actions[0].y {
+	if l.name != "Work" || s.count != 3 || s.stride != 21 || s.height != 3*s.stride || s.header+s.height > l.actions[0].y {
 		t.Fatal("workspace paths overlap or show manifest")
 	}
 	for i := range s.count {
 		b, label := a.startFolderRow(s, i)
-		if i < 2 && label != a.workspace.folders[i].Path || b.x+b.w > a.w {
+		if label != []string{"site", "api", "long"}[i] || b.x+b.w > a.w || a.startCopyPath(editorFolderPath+editorRegion(i)) != a.workspace.folders[i].Path {
 			t.Fatal(label, b)
 		}
 		if a.editorRegion(b.x+b.w-2, b.y+12) != editorFolderPath+editorRegion(i) {

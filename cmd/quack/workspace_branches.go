@@ -69,41 +69,45 @@ func (repo *folderRepo) branchSnapshot(ctx context.Context) error {
 
 func (a *app) workspaceBranchMenu(repo folderRepo) menuAction {
 	return choice(iconBranch, "Switch Branch…", func() {
+		repo := repo
 		if !a.repoAvailable(repo) {
 			a.message("Folder unavailable")
 			return
 		}
-		a.asyncScan(func(ctx context.Context) func() {
+		a.showBranchPicker(repo.status, repo.label(), func(ctx context.Context) ([]gitRef, error) {
 			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 			defer cancel()
-			err := repo.branchSnapshot(ctx)
-			var list remotehost.GitReply
-			if err == nil {
-				list, err = repo.gitRequest(ctx, remotehost.GitRequest{Operation: "Branches"})
+			head, branch := repo.status.head, repo.status.branch
+			if err := repo.branchSnapshot(ctx); err != nil {
+				return nil, err
 			}
-			return func() {
-				if err != nil {
-					a.notify(iconWarning, err.Error())
-					return
-				}
-				var items []menuAction
-				for line := range strings.SplitSeq(string(list.Data), "\n") {
-					tip, name, ok := strings.Cut(line, "\x00")
-					if !ok || name == "" || len(tip) < 7 {
-						continue
-					}
-					if name == repo.status.branch {
-						items = append(items, choice(iconCheck, name, nil).noted("Current"))
-					} else {
-						items = append(items, choice(iconBranch, name, func() {
-							op := repositoryAction{op: "Switch", repo: repo, branch: remotehost.GitRequest{Name: name, Tip: tip}}
-							a.askMenu(choice(iconBranch, "Switch branch in "+repo.label()+"?", nil), cancelChoice(),
-								choice(iconBranch, repo.status.branch+" → "+name+" · "+tip[:7], func() { a.runRepositories([]repositoryAction{op}) }))
-						}).noted(tip[:7]))
-					}
-				}
-				a.syncMenu(choice(iconBranch, repo.label()+" · Switch Branch", nil), items...)
+			if repo.status.head != head || repo.status.branch != branch {
+				return nil, errCheckoutMoved
 			}
+			out, err := repo.gitRequest(ctx, remotehost.GitRequest{Operation: "CheckoutRefs"})
+			return parseCheckoutRefs(string(out.Data)), err
+		}, func(r checkoutRequest) {
+			a.switchWorkspaceRef(repo, r.ref, r.id)
 		})
 	})
+}
+
+func (a *app) switchWorkspaceRef(repo folderRepo, ref historyRef, tip string) {
+	if !a.repoAvailable(repo) {
+		a.message("Folder unavailable")
+		return
+	}
+	q := remotehost.GitRequest{Tip: tip}
+	if ref.branch() {
+		if ref.name == repo.status.branch {
+			return
+		}
+		q.Name = ref.name
+	} else {
+		q.Ref = ref.full()
+		if ref.track != "" {
+			q.Mode = "track"
+		}
+	}
+	a.runRepositories([]repositoryAction{{op: "Switch", repo: repo, branch: q}})
 }

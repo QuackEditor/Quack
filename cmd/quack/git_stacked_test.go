@@ -232,6 +232,7 @@ func TestSplitMarksFollowMeasuredWraps(t *testing.T) {
 		}
 	}
 	a.prefs.ScrollPastEnd = false
+	waitWrappedMap(t, a)
 	check()
 	w := a.wrapGrid()
 	for line := 0; line < 40; line += 8 {

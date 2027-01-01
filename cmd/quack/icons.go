@@ -89,6 +89,7 @@ const (
 	iconRebase
 	iconTag
 	iconCommit
+	iconTimelineCommit
 	iconStash
 	iconRemote
 	iconUpload
@@ -160,7 +161,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconExpandGroup, iconRestoreGroups, iconMoveGroup, iconBranch, iconGitDiff, iconPencil, iconFile, iconFilePlay, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFilter, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconMonitor, iconUpload, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
+		iconCommit, iconTimelineCommit, iconStash, iconRemote, iconMonitor, iconUpload, iconPalette, iconEditor, iconMouse, iconWrench, iconDockRight, iconMoveToTab:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -419,10 +420,14 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconTag:
 		stroke(-6, -6, 0, -6, 7, 1, 1, 7, -6, 0, -6, -6)
 		cover(func(x, y float64) float64 { return math.Hypot(x-center+3*s, y-center+3*s) - 1.1*s })
-	case iconCommit:
-		// A single commit on its line.
-		stroke(-8, 0, -4, 0)
-		stroke(4, 0, 8, 0)
+	case iconCommit, iconTimelineCommit:
+		if id == iconTimelineCommit {
+			stroke(0, -8, 0, -4)
+			stroke(0, 4, 0, 8)
+		} else {
+			stroke(-8, 0, -4, 0)
+			stroke(4, 0, 8, 0)
+		}
 		cover(func(x, y float64) float64 { return math.Abs(math.Hypot(x-coord(0), y-coord(0))-3.5*s) - pen/2 })
 	case iconStash:
 		// A box with a lid and a handle.

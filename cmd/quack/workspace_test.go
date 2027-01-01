@@ -64,7 +64,7 @@ func TestWorkspaceRoutesFiles(t *testing.T) {
 	if a.timelineDir(l) == a.timelineDir(r) || a.timelineDir(l) != (&session{root: left.Path, state: a.state}).timelineDir(rel) {
 		t.Fatal("timeline identity")
 	}
-	must(t, a.session.rename(l, "renamed.go"))
+	must(t, a.session.rename(l, "renamed.go", a.prefs))
 	if a.Tabs[0].doc.path != filepath.Join(left.Path, "src", "renamed.go") || a.Tabs[1].doc.path != filepath.Join(right.Path, rel) {
 		t.Fatal("renamed wrong file")
 	}

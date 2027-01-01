@@ -252,6 +252,12 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 		if len(a.git.panel.repos) != 2 || a.selectedRepo().server != server || a.graph == nil || len(a.graph.rows) != 2 || a.graph.rows[0].subject != "remote commit" || len(a.graph.rows[0].refs) == 0 {
 			t.Fatal("wrong SSH selection or missing branch labels")
 		}
+		a.pickStatusBranch()
+		waitBranchPicker(t, a)
+		if got := strings.Join(menuNames(a), "|"); !strings.Contains(got, "test/main · Current") || !strings.Contains(got, "origin/test/main · now") {
+			t.Fatal("SSH checkout refs", got)
+		}
+		press(a, "Escape", 0)
 	})
 	log, e := server.gitData(t.Context(), "Timeline", "go.mod")
 	must(t, e)
@@ -384,6 +390,7 @@ func TestRemoteTrashRecovery(t *testing.T) {
 	writer := a.timelineWriter()
 	defer func() { close(writer.queue); <-writer.done }()
 	a.prefs.TimelineExclude = ".env"
+	a.prefs.TimelineVersions = 1 // a deletion and its recovery share the same snapshot
 	target := "folder"
 	must(t, os.Mkdir(filepath.Join(dir, target), 0700))
 	for name, content := range map[string]string{"code ü.go": "text\n", ".env": "secret", "binary": "\x00\x00\x00\x00"} {
@@ -407,14 +414,20 @@ func TestRemoteTrashRecovery(t *testing.T) {
 		t.Fatalf("wrong captures: %+v", files)
 	}
 	f := files[0]
-	must(t, r.restoreDeleted(f.name, f.versions[0].path))
+	capture := timelineCapture{writer, a.timelineJob(f.name, a.prefs)}
+	must(t, capture.recoverDeleted(r.url, f.name, r, f.versions[0].path))
 	got, err := os.ReadFile(filepath.Join(dir, f.name))
 	must(t, err)
 	if string(got) != "text\n" {
 		t.Fatal("wrong recovery contents")
 	}
-	if err = r.restoreDeleted(f.name, f.versions[0].path); err == nil {
+	if err = capture.recoverDeleted(r.url, f.name, r, f.versions[0].path); err == nil {
 		t.Fatal("overwrote an existing file")
+	}
+	rows, err := localTimeline(a.timelineDir(f.name), f.name)
+	must(t, err)
+	if len(rows) != 3 || rows[0].subject != "Restored" || rows[1].subject != "Deleted" {
+		t.Fatal("wrong events after recovery and failed overwrite", rows)
 	}
 	files, _, err = deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
 	must(t, err)

@@ -311,10 +311,10 @@ func (a *app) editorRegion(x, y int) editorRegion {
 			if l.duck.has(x, y) {
 				return editorDuck
 			}
-			if a.workspace != nil && l.title.has(x, y) {
-				return editorWorkspaceTitle
-			}
-			if l.path.has(x, y) {
+			if l.title.has(x, y) {
+				if a.workspace != nil {
+					return editorWorkspaceTitle
+				}
 				return editorRootPath
 			}
 			if s := l.folders; y >= s.header && y < s.header+s.height {
@@ -1197,7 +1197,7 @@ func (a *app) mouse(e event) {
 				if a.gitView != nil {
 					if r := a.changesRepo(); r != nil {
 						if !m.item.dir {
-							a.openFolderChange(*r, m.item, true)
+							a.openFolderChange(*r, m.item, &e)
 						}
 						return
 					}
@@ -1215,6 +1215,11 @@ func (a *app) mouse(e event) {
 				return
 			}
 			a.treeMenu = m
+			return
+		}
+		if e.button == 1 && a.gitView == nil && (y < s.origin() || i >= len(a.entries)) {
+			// Tree focus keeps the active tab from highlighting its file.
+			a.treeSelect, a.focus = -1, "tree"
 			return
 		}
 		if i >= len(a.entries) {

@@ -44,11 +44,11 @@ func TestWorkflow(t *testing.T) {
 	}
 	d.history(true)
 	s.Tabs[1].doc.typeText("// ", false)
-	must(t, s.rename("src", "view"))
+	must(t, s.rename("src", "view", defaults()))
 	if !s.Expanded["view"] || s.Tabs[0].Name != "view/scene.ts" {
 		t.Fatal("rename")
 	}
-	if e := s.rename("view", "other.ts"); e == nil {
+	if e := s.rename("view", "other.ts", defaults()); e == nil {
 		t.Fatal("overwrote a file")
 	}
 	check := func(q string, want int) {

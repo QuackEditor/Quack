@@ -77,11 +77,14 @@ type savedChanges struct {
 
 type savedHistory struct {
 	File          []byte   `json:",omitempty"`
+	HideLocal     bool     `json:",omitempty"`
+	HideGit       bool     `json:",omitempty"`
 	Query         string   `json:",omitempty"`
 	Selected      string   `json:",omitempty"`
 	Row, Col      position `json:",omitempty"`
 	ReturnChanges bool     `json:",omitempty"`
 	Preview       bool     `json:",omitempty"` // the selected revision of File is open
+	WithCurrent   bool     `json:",omitempty"` // compare with the working copy
 	PreviewRow    position `json:",omitempty"`
 }
 
@@ -125,6 +128,7 @@ func (p savedPlace) location() location {
 
 func (h *gitHistory) save() *savedHistory {
 	s := &savedHistory{File: []byte(h.file), Row: h.row, Col: h.col, ReturnChanges: h.returnChanges}
+	s.HideLocal, s.HideGit = h.hideLocal, h.hideGit
 	if h.query != nil {
 		s.Query = h.query.text
 	}
@@ -208,6 +212,7 @@ func (a *app) captureWorld() *world {
 		} else {
 			w.History = h.save()
 			if p := a.revision; h.file != "" && p != nil && p.commit.id != "" {
+				w.History.WithCurrent = !p.historical
 				w.History.Preview, w.History.Selected, w.History.PreviewRow = true, p.commit.id, p.draftPosition()
 			}
 		}
@@ -333,7 +338,14 @@ func (a *app) pollWorld() {
 			return
 		}
 		r.git = true
-		if a.git.branch != "" {
+		// Timeline can show local saves without Git. A workspace resolves
+		// Git history from the file's folder, not a window-wide branch.
+		if s := r.History; s != nil && len(s.File) != 0 {
+			name := string(s.File)
+			if _, rel, _, err := a.fileTarget(name); err == nil && filepath.IsLocal(rel) && rel != "." {
+				a.restoreHistory(s)
+			}
+		} else if a.git.branch != "" {
 			a.restoreGitWorld(r.world)
 		}
 		a.restoreFocus(r.Focus)
@@ -358,7 +370,7 @@ func (a *app) pollWorld() {
 		if h != nil && h.file != "" && r.History != nil {
 			h.selected = slices.IndexFunc(h.rows, func(c historyCommit) bool { return c.id == r.History.Selected })
 			if h.selected >= 0 && r.History.Preview && !h.rows[h.selected].file.current {
-				a.openRevision(h.rows[h.selected], false, true)
+				a.openRevision(h.rows[h.selected], false, !r.History.WithCurrent)
 				if a.revision != nil {
 					a.revision.row = r.History.PreviewRow
 				}
@@ -394,25 +406,30 @@ func (a *app) restoreGitWorld(w *world) {
 		}
 	}
 	if s := w.History; s != nil {
-		h := a.startHistory(string(s.File))
-		h.returnChanges = s.ReturnChanges
-		if old := a.history; old != nil {
-			h.inspect = old.inspect // already open above the list
-		}
-		a.history = h
-		if s.Query != "" && h.file == "" {
-			h.query.restore(s.Query)
-			a.updateHistoryQuery()
-			if h.pending != nil {
-				h = h.pending
-			}
-		}
-		h.keep, h.restore, h.col = s.Selected, s.Row, s.Col
+		a.restoreHistory(s)
 	}
 	if s := w.Graph; s != nil && a.graphPanelOpen() && a.panelHistory() == nil {
 		a.graph = a.startHistory("")
 		a.graph.keep, a.graph.restore, a.graph.col = s.Selected, s.Row, s.Col
 	}
+}
+
+func (a *app) restoreHistory(s *savedHistory) {
+	h := a.startHistory(string(s.File))
+	h.returnChanges = s.ReturnChanges
+	h.hideLocal, h.hideGit = s.HideLocal, s.HideGit
+	if old := a.history; old != nil {
+		h.inspect = old.inspect // already open above the list
+	}
+	a.history = h
+	if s.Query != "" && h.file == "" {
+		h.query.restore(s.Query)
+		a.updateHistoryQuery()
+		if h.pending != nil {
+			h = h.pending
+		}
+	}
+	h.keep, h.restore, h.col = s.Selected, s.Row, s.Col
 }
 
 func (a *app) restoreResult(s *savedSearch) {

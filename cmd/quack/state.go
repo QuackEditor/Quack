@@ -946,7 +946,7 @@ func (s *session) loadTab(t *tab) error {
 	return nil
 }
 
-func (s *session) rename(old, name string) error {
+func (s *session) rename(old, name string, p preferences) error {
 	if name == "" || name == "." || name == ".." || filepath.Base(name) != name || !filepath.IsLocal(old) {
 		return errors.New("invalid name")
 	}
@@ -962,11 +962,14 @@ func (s *session) rename(old, name string) error {
 		return errors.New("Cannot rename a workspace root")
 	}
 	dest := filepath.Join(filepath.Dir(rel), name)
+	var folder bool
+	var info os.FileInfo
 	if r != nil {
 		v, err := r.call(sshRequest{Op: "rename", Name: filepath.ToSlash(rel), To: name}, nil, nil)
 		if err != nil {
 			return err
 		}
+		folder = v.OldRev == ""
 		// Renaming changes ctime. Only advance a matching base revision.
 		for _, t := range s.Tabs {
 			if t.Untitled || t.Name != old || v.OldRev == "" {
@@ -978,9 +981,17 @@ func (s *session) rename(old, name string) error {
 				t.doc.disk = r.file(dest, v)
 			}
 		}
-	} else if e := renameExclusive(filepath.Join(root, rel), filepath.Join(root, dest)); e != nil {
-		return e
+	} else {
+		info, err = os.Lstat(filepath.Join(root, rel))
+		if err != nil {
+			return err
+		}
+		folder = info.IsDir()
+		if e := renameExclusive(filepath.Join(root, rel), filepath.Join(root, dest)); e != nil {
+			return e
+		}
 	}
+	s.renameTimeline(old, next, folder, info, p)
 	return s.renamed(old, next)
 }
 

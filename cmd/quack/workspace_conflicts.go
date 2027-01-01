@@ -60,7 +60,7 @@ func (a *app) loadWorkspaceConflict(w *workspaceMerge, name string, wanted func(
 		return
 	}
 	q := remotehost.GitRequest{Operation: "ReadConflict", Tip: w.repo.mergeHead, Name: filepath.ToSlash(rel)}
-	a.mergeRead(w.repo, q, false, func(r folderRepo, g remotehost.GitReply) {
+	a.workspaceGitRead(w.repo, q, false, func(r folderRepo, g remotehost.GitReply) {
 		if a.syncUI.workspaceMerge != w || !wanted() {
 			return
 		}

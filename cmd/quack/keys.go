@@ -705,6 +705,14 @@ func (a *app) shortcutAction(e event) {
 		a.historyKey(e)
 		return
 	}
+	if a.focus == "tree" && a.gitView == nil && a.treeSelect < 0 {
+		// With no selection, don't open the first row or rename the active tab.
+		if len(a.entries) > 0 && (k == "Down" || k == "Up") {
+			a.treeSelect = 0
+			a.revealTreeRow(0, 0)
+		}
+		return
+	}
 	if k == "F2" && !e.ctrl {
 		if a.revision != nil && (d == nil || d.readOnly) {
 			return

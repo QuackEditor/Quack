@@ -132,6 +132,10 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		}
 		return open.viewRow(h.line)
 	}
+	// The narrow scrollbar has no sampled texture. Keep the actual row
+	// boundaries, even when the file is taller than the minimap texture.
+	scrollbar := p != nil && m == &p.scrollMarks
+	m.runs = m.runs[:0]
 	var marks [mapRows]byte
 	var tints [2][mapRows]byte
 	n := min(count, mapRows)
@@ -165,22 +169,29 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		} else if h.removed > 0 {
 			kind = 2
 		}
-		lo, _ := fill(marks[:], start, height, kind)
-		if split && endings {
-			fill(tints[0][:], start, height, 2)
-			if !p.stacked {
-				fill(tints[1][:], start, height, 2)
-			}
-		} else if split {
-			added, side := start, 1
-			if p.stacked {
-				added, side = start+h.removed, 0
-			}
-			if h.removed > 0 {
-				fill(tints[0][:], start, h.removed, 3)
-			}
-			if h.added > 0 {
-				fill(tints[side][:], added, h.added, 1)
+		var lo int
+		if scrollbar {
+			first, end := rows.view(start), rows.view(start+height)
+			m.runs = append(m.runs, mapMark{first, end, kind})
+			lo, _ = mapSampleRange(first, end, count, n)
+		} else {
+			lo, _ = fill(marks[:], start, height, kind)
+			if split && endings {
+				fill(tints[0][:], start, height, 2)
+				if !p.stacked {
+					fill(tints[1][:], start, height, 2)
+				}
+			} else if split {
+				added, side := start, 1
+				if p.stacked {
+					added, side = start+h.removed, 0
+				}
+				if h.removed > 0 {
+					fill(tints[0][:], start, h.removed, 3)
+				}
+				if h.added > 0 {
+					fill(tints[side][:], added, h.added, 1)
+				}
 			}
 		}
 		i++
@@ -191,7 +202,10 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 			})
 		}
 	}
-	m.runs = markRuns(m.runs[:0], marks[:n])
+	if scrollbar {
+		return
+	}
+	m.runs = markRuns(m.runs, marks[:n])
 	for side := range tints {
 		m.tints[side] = markRuns(m.tints[side][:0], tints[side][:n])
 	}
@@ -436,26 +450,35 @@ func (a *app) drawMinimap(s scrollList) {
 }
 
 // Keep change locations beside the narrow scrollbar when the overview
-// collapses. Its texture and cache are released, so use live row geometry.
+// collapses. Never project markers from partial viewport measurements.
 func (a *app) drawSplitMarks(s scrollList, p *revisionPreview) {
 	var rows wrapIndex
 	if a.handlers == &wrappedEditor {
-		// Drawing the text can measure more lines.
-		s, rows = a.editorList(), a.wrapGrid().index
+		rows.rows = a.wrapGrid().index.rows
+		if rows.rows == nil {
+			return
+		}
+		s.count = rows.view(p.rowCount())
 	}
 	_, thumb := s.thumb()
 	if thumb == 0 || s.count < 2 {
 		return
 	}
-	inset := s.arrowHeight()
-	track := box{a.w - scrollW, s.top() + inset, scrollW, s.height - 2*inset}
-	n, span := min(s.count, mapRows), track.h
-	if s.scrollPastEnd {
-		n--
-		span -= thumb
+	track := a.scrollTrack(s)
+	bottom := track.top + track.height
+	if s.scrollPastEnd && s.minimumThumb() {
+		// A minimum-size thumb stops short of the proportional endpoint.
+		track.height = a.px(s.top()+s.height-s.arrowHeight()-thumb) - track.top
+		track.extent = s.limit()
 	}
 	p.scrollMarks.update(&a.changes, p, s.count, rows)
-	a.drawChangeMarks(track, p.scrollMarks.runs, a.markerGrid(track, n, span))
+	x := a.editorEdge() - scrollW + 1
+	stroke := max(2, a.px(2))
+	for _, mark := range p.scrollMarks.runs {
+		y := min(bottom-stroke, track.at(s.pad+mark.start*s.stride))
+		end := min(bottom, max(y+stroke, track.at(s.pad+mark.end*s.stride)))
+		a.emit(a.px(x), y, a.px(x+3)-a.px(x), end-y, -1, 0, a.changeMarkColor(mark))
+	}
 }
 
 func (a *app) drawMapTints(p box, tints []mapMark, n, span int) {
@@ -472,15 +495,19 @@ func (a *app) drawMapTints(p box, tints []mapMark, n, span int) {
 	}
 }
 
+func (a *app) changeMarkColor(mark mapMark) ink {
+	switch mark.kind {
+	case 3:
+		return a.red
+	case 2:
+		return a.gitChanged
+	}
+	return a.gitNew
+}
+
 func (a *app) drawChangeMarks(p box, marks []mapMark, grid mapMarkerGrid) {
 	for _, mark := range marks {
-		color := a.gitNew
-		if mark.kind == 3 {
-			color = a.red
-		} else if mark.kind == 2 {
-			color = a.gitChanged
-		}
-		a.drawMapMark(p, p.x+1, mark, grid, color)
+		a.drawMapMark(p, p.x+1, mark, grid, a.changeMarkColor(mark))
 	}
 }
 

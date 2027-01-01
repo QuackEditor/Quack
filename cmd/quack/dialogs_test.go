@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -493,5 +494,58 @@ func TestDialogInputWidth(t *testing.T) {
 		if l.panel.w <= small.w || l.panel.w >= a.w-32 || l.textBox(queryField).w < a.width(&a.files, a.field.text) {
 			t.Fatal(mode, l.panel)
 		}
+	}
+}
+
+func TestDialogCenterWithRightSidebar(t *testing.T) {
+	a := confirmationApp(t)
+	a.h, a.Width = 701, 240
+	a.current().Name = strings.Repeat("long", 50) + ".go"
+	for _, mode := range []string{"restoreRevision", "trash", "close", "closeGroup", "switch", "keepBranch", "stage", "download", "ssh", "saveAs"} {
+		a.dialog = mode
+		a.w, a.web.width = 1001, 0
+		want := a.dialogLayout()
+		if want.panel.x != (1001-want.panel.w)/2 || mode != "saveAs" && want.panel.y != (a.h-want.panel.h)/2 {
+			t.Fatal(mode, want.panel)
+		}
+		for _, side := range []int{260, 440} {
+			a.w, a.web.width = 1001-side, side
+			got := a.dialogLayout()
+			if got.panel != want.panel || got.parts != want.parts {
+				t.Fatal(mode, side, got.panel, want.panel)
+			}
+			if mode == "restoreRevision" {
+				b := got.parts[closeSave]
+				x, y := b.x+b.w/2, b.y+b.h/2
+				if x <= a.w || got.hit(x, y) != closeSave {
+					t.Fatal("Restore button over sidebar", b)
+				}
+			}
+		}
+	}
+}
+
+func TestRestoreDialogOverRightSidebar(t *testing.T) {
+	a := confirmationApp(t)
+	a.dialog = "restoreRevision"
+	a.h = 600
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	a.panelShadow = box{1, 1, 160, 160}
+	a.icons[iconUndo] = box{w: 20, h: 20}
+	for i := range a.disks {
+		a.disks[i] = box{w: 2 * i, h: 2 * i}
+	}
+	draw := func(side int) []quad {
+		a.w, a.web.width = 960-side, side
+		a.full()
+		a.list = nil
+		a.overlay()
+		return a.list
+	}
+	want := draw(0)
+	got := draw(410)
+	if len(want) == 0 || !slices.Equal(got, want) {
+		t.Fatalf("Restore drew %d quads over sidebar, want %d", len(got), len(want))
 	}
 }

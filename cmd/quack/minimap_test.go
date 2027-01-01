@@ -686,3 +686,77 @@ func TestMinimapDenseHandle(t *testing.T) {
 		a.drag = ""
 	}
 }
+
+func TestWrappedSplitScrollbarMarkersStable(t *testing.T) {
+	a := scrollApp()
+	a.w, a.h, a.Width, a.scale, a.palette = 860, 670, 220, 1.5, &themes[0]
+	a.prefs.DiffLayout = splitLayout
+	a.full()
+	prefix := strings.Repeat("short\n"+strings.Repeat("prefix ", 28)+"\n", 42)
+	changed := strings.Repeat(strings.Repeat("changed ", 24)+"\n", 32)
+	suffix := strings.Repeat("short\n", 132)
+	d := a.doc()
+	d.root = tiny(prefix + changed + suffix)
+	d.saved = d.root
+	p := &revisionPreview{split: true, draft: d, snapshot: d.root}
+	p.install(revisionResult{old: &document{root: tiny(prefix + suffix), readOnly: true}, hunks: []gitHunk{{old: 84, line: 84, added: 32}}})
+	a.revision = p
+	a.bindEditor()
+	if a.handlers != &wrappedEditor || a.mapWidth() != 0 || p.stacked {
+		t.Fatal("expected a wrapped two-pane diff with a narrow scrollbar")
+	}
+	waitWrappedMap(t, a)
+	w := a.wrapGrid()
+	if w.index.rows == nil || a.mapReady() || len(a.minimap.spare) != 0 {
+		t.Fatal("expected exact row counts without a texture")
+	}
+	for _, past := range []bool{false, true} {
+		a.prefs.ScrollPastEnd = past
+		s := a.editorList()
+		start := s.pad + w.index.view(84)*s.stride
+		end := s.pad + w.index.view(116)*s.stride
+		for _, dpi := range []scale{1, 1.5, 163.0 / 96, 2} {
+			a.scale = dpi
+			a.full()
+			for _, delta := range []int{-s.stride, 0, s.stride} {
+				for _, entering := range []bool{true, false} {
+					offset := end + delta
+					if entering {
+						offset = start - s.height + delta
+					}
+					s.moveTo(offset)
+					a.list = nil
+					a.drawScrollbar(s, a.editorEdge(), false)
+					top, cap := a.list[0], a.list[2]
+					a.list = nil
+					a.drawSplitMarks(s, p)
+					mark := a.list[0]
+					gap := int(top.y) - int(mark.y+mark.h)
+					if entering {
+						gap = int(cap.y+cap.h) - int(mark.y)
+					}
+					// A row smaller than a device pixel may round to the same edge.
+					resolved := a.px(s.height-2*s.arrowHeight())*s.stride >= s.height+s.limit()
+					if delta == 0 && gap != 0 || delta*gap < 0 || resolved && delta != 0 && gap == 0 {
+						t.Fatalf("dpi=%g past=%v entering=%v offset=%d delta=%d gap=%d thumb=%d..%d marker=%+v", dpi, past, entering, offset, delta, gap, top.y, cap.y+cap.h, mark)
+					}
+				}
+			}
+		}
+		var first quad
+		for i, line := range []int{0, 60, 100, 160, 240, 40, 0} {
+			p.row = position(line)
+			s := a.editorList()
+			a.list = nil
+			a.drawSplitMarks(s, p)
+			if len(a.list) != 1 {
+				t.Fatal("missing change marker", a.list)
+			}
+			if i == 0 {
+				first = a.list[0]
+			} else if a.list[0] != first {
+				t.Fatalf("marker moved at line %d: %+v, want %+v", line, a.list[0], first)
+			}
+		}
+	}
+}

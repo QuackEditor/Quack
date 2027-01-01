@@ -334,11 +334,11 @@ func TestWelcomeRemoteDialog(t *testing.T) {
 	key("Tab")
 	key("Tab")
 	if key("Return") != welcomeWorkspace {
-		t.Fatal("missing Open Workspace")
+		t.Fatal("missing Open workspace")
 	}
 	key("Tab")
 	if id := key("Return"); id != welcomeRemote {
-		t.Fatal("Open remote is not below Open Workspace")
+		t.Fatal("Open remote is not below Open workspace")
 	}
 	a.chooseProject(ctx, welcomeRemote)
 	if a.form() != &a.field || !a.disabledPart(connectRemote) {

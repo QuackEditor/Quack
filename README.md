@@ -7,11 +7,11 @@
   <a href="https://quackeditor.com/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/user/README.md">Guide</a>
 </p>
 
-https://github.com/user-attachments/assets/ccc65e4e-9354-43bc-af47-f23044415f88
+https://github.com/user-attachments/assets/8147c61a-1068-49eb-a044-329a1bf1e1b1
 
 <p align="center">
-  🎬 <em>Lily Hop</em> · 2 minutes ·
-  <a href="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-lily-hop.mp4">1080p60 MP4</a>
+  🎬 <em>Encore</em> · 2 min 16 sec ·
+  <a href="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-encore.mp4">1080p60 MP4</a>
 </p>
 
 ## 🦆 What can the duck do?

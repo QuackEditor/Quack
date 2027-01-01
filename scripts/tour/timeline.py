@@ -33,7 +33,7 @@ def drag(t, name, frames, x, y, endx, endy):
     cut(end, name + "End")
 
 
-def screen(t):
+def screen(t, shots=shots, drags=drags):
     for start, end, name, n, *_ in drags:
         if start <= t < end:
             return name + str(round(n * (t - start) / (end - start)))
@@ -45,7 +45,7 @@ def ease(t, a, b):
     return v * v * (3 - 2 * v)
 
 
-def cursor(t):
+def cursor(t, clicks=clicks, drags=drags):
     for start, end, name, n, x, y, u, v in drags:
         if start <= t < end + 0.26:
             f = 0.5 - 0.5 * cos(pi * min(1, (t - start) / (end - start)))

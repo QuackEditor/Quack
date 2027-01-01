@@ -6,8 +6,9 @@ import wave
 from pathlib import Path
 
 import numpy as np
-import timeline
 from scipy.signal import butter, lfilter, sosfilt
+
+import timeline
 
 RATE = 48000
 TAU = np.pi * 2
@@ -212,8 +213,12 @@ def arrangement(parts, bpm, seconds=None):
     return body[: bars - len(ending)] + ending, 240 * bars / seconds
 
 
-def arrange(parts, bpm, seconds=None):
-    progression, bpm = arrangement(parts, bpm, seconds)
+def arrange(parts, bpm, seconds=None, picture=timeline):
+    if picture is not timeline and parts == form and seconds is None:
+        parts_for_music = [*parts[:-3], "swim", *parts[-3:]]
+    else:
+        parts_for_music = parts
+    progression, bpm = arrangement(parts_for_music, bpm, seconds)
     beat = 60 / bpm
     duration = round(len(progression) * 4 * beat * RATE)
 
@@ -315,6 +320,17 @@ def arrange(parts, bpm, seconds=None):
             [(0, 70, 0.9), (6, 69, 0.52), (9, 67, 0.39), (12, 65, 0.68)],
             [(1, 64, 0.42), (4, 67, 0.6), (8, 70, 0.46), (11, 67, 0.66)],
         ]
+        if picture is not timeline:
+            # Encore hook: two pickups, then an ascending answer.
+            motifs[0] = [(0, 72, 0.43), (3, 69, 0.31), (6, 72, 0.55), (9, 77, 0.61), (12, 81, 0.66)]
+            motifs[1] = [
+                (0, 81, 0.41),
+                (3, 77, 0.55),
+                (6, 74, 0.44),
+                (10, 72, 0.25),
+                (12, 69, 0.69),
+            ]
+            motifs[3] = [(0, 79, 0.32), (3, 76, 0.43), (6, 72, 0.6), (9, 74, 0.44), (12, 76, 0.67)]
         if part in ["pond", "hop", "solo"]:
             motif = motifs[(i + 4) % 8 if part == "solo" else i]
             if part == "solo" and i % 2 == 0:
@@ -354,7 +370,7 @@ def arrange(parts, bpm, seconds=None):
     # Voice and interaction cues stay at their frame times for the picture mix.
     # A custom form renders as an independent music bed.
     if seconds is None and parts == form and bpm == 120:
-        for t, x, y, style in timeline.clicks:
+        for t, x, y, style in picture.clicks:
             if style == "hover":
                 continue
             pan = (x / 768 - 1) * 0.52
@@ -362,117 +378,19 @@ def arrange(parts, bpm, seconds=None):
                 trigger("mouse-down", t + dt, 0.218, pan)
                 if style != "press":
                     trigger("mouse-up", t + dt + 0.057, 0.154, pan)
-        for t, char in timeline.keys:
+        for t, char in picture.keys:
             name = "space" if char == " " or char == "Esc" else f"key-{rng.integers(6)}"
             trigger(name, t, 0.238, rng.uniform(-0.24, 0.24))
-        for t, end, name, _, x, y, u, v in timeline.drags:
+        for t, end, name, _, x, y, u, v in picture.drags:
             trigger("mouse-up", end, 0.183, (u / 768 - 1) * 0.49)
             trigger("swish", t + 0.036, 0.076)
             if name in ["twin", "glide"]:
                 for i in range(7):
                     trigger("drop-" + str(i % 4), t + 0.48 + 0.471 * i, 0.046, 0.53)
-        for t in (
-            3.4,
-            14.4,
-            22,
-            28.04,
-            35.42,
-            42.47,
-            50.09,
-            56.95,
-            66.43,
-            70.07,
-            77.92,
-            81.07,
-            83.09,
-            85.09,
-            87.09,
-            90.23,
-            95.02,
-            103.62,
-            113.38,
-        ):
-            trigger("swish", t, 0.076)
-        for i, t in enumerate(
-            [
-                0.17,
-                0.41,
-                1.22,
-                1.36,
-                1.49,
-                1.64,
-                4,
-                5.08,
-                6.34,
-                7,
-                9.65,
-                11.5,
-                13.5,
-                21.3,
-                25.32,
-                31,
-                37.78,
-                40.86,
-                43,
-                46.43,
-                49.98,
-                53,
-                55.18,
-                58.77,
-                60.57,
-                65.12,
-                68,
-                72,
-                75.62,
-                80.14,
-                83.47,
-                85.47,
-                87.47,
-                90.5,
-                94.14,
-                96,
-                98.8,
-                100.51,
-                106.45,
-                108.36,
-                111.46,
-                114.72,
-                115,
-                115.2,
-            ]
-        ):
-            trigger("drop-" + str(i % 4), t, 0.134 if i < 6 else 0.087, 0.34 * np.sin(i * 2))
-        for t in [0.76, 1.42, 114.66]:
-            trigger("splash", t, 0.176)
-        for t in [51.83, 75.74, 101.82, 116]:
-            trigger("chime", t, 0.164)
-        for t, phrase in [
-            (0.02, "01"),
-            (2.24, "pq"),
-            (9.92, "10"),
-            (12.74, "2"),
-            (19.9, "q"),
-            (34.85, "01"),
-            (40.98, "q"),
-            (46.66, "12"),
-            (52.1, "012"),
-            (56.24, "p"),
-            (60.87, "11"),
-            (64.93, "q"),
-            (72.02, "1"),
-            (75.84, "03"),
-            (88.24, "pq"),
-            (94.45, "1"),
-            (102.04, "11"),
-            (108.8, "02"),
-            (114.1, "01"),
-            (115.36, "p"),
-            (117.07, "120"),
-            (118.64, "pq"),
-        ]:
-            for i, ch in enumerate(phrase):
-                name = {"q": "quack", "p": "peep"}.get(ch, "hum-" + ch)
-                trigger(name, t + i * 0.361, 0.188 if ch.isdigit() else 0.169, -0.18 + 0.19 * i)
+        if picture is timeline:
+            lily_cues(trigger)
+        else:
+            picture.accents(trigger)
     (audio / "cues.json").write_text(json.dumps(sorted(log, key=lambda x: x["sample"]), indent=2))
     mix = stereo()
     music = stereo()
@@ -498,8 +416,114 @@ def arrange(parts, bpm, seconds=None):
     print(f"{len(progression)} bars at {bpm} BPM, {duration / RATE:g} seconds, {len(log)} effects")
 
 
+def lily_cues(trigger):
+    for t in (
+        3.4,
+        14.4,
+        22,
+        28.04,
+        35.42,
+        42.47,
+        50.09,
+        56.95,
+        66.43,
+        70.07,
+        77.92,
+        81.07,
+        83.09,
+        85.09,
+        87.09,
+        90.23,
+        95.02,
+        103.62,
+        113.38,
+    ):
+        trigger("swish", t, 0.076)
+    for i, t in enumerate(
+        [
+            0.17,
+            0.41,
+            1.22,
+            1.36,
+            1.49,
+            1.64,
+            4,
+            5.08,
+            6.34,
+            7,
+            9.65,
+            11.5,
+            13.5,
+            21.3,
+            25.32,
+            31,
+            37.78,
+            40.86,
+            43,
+            46.43,
+            49.98,
+            53,
+            55.18,
+            58.77,
+            60.57,
+            65.12,
+            68,
+            72,
+            75.62,
+            80.14,
+            83.47,
+            85.47,
+            87.47,
+            90.5,
+            94.14,
+            96,
+            98.8,
+            100.51,
+            106.45,
+            108.36,
+            111.46,
+            114.72,
+            115,
+            115.2,
+        ]
+    ):
+        trigger("drop-" + str(i % 4), t, 0.134 if i < 6 else 0.087, 0.34 * np.sin(i * 2))
+    for t in [0.76, 1.42, 114.66]:
+        trigger("splash", t, 0.176)
+    for t in [51.83, 75.74, 101.82, 116]:
+        trigger("chime", t, 0.164)
+    for t, phrase in [
+        (0.02, "01"),
+        (2.24, "pq"),
+        (9.92, "10"),
+        (12.74, "2"),
+        (19.9, "q"),
+        (34.85, "01"),
+        (40.98, "q"),
+        (46.66, "12"),
+        (52.1, "012"),
+        (56.24, "p"),
+        (60.87, "11"),
+        (64.93, "q"),
+        (72.02, "1"),
+        (75.84, "03"),
+        (88.24, "pq"),
+        (94.45, "1"),
+        (102.04, "11"),
+        (108.8, "02"),
+        (114.1, "01"),
+        (115.36, "p"),
+        (117.07, "120"),
+        (118.64, "pq"),
+    ]:
+        for i, ch in enumerate(phrase):
+            name = {"q": "quack", "p": "peep"}.get(ch, "hum-" + ch)
+            trigger(name, t + i * 0.361, 0.188 if ch.isdigit() else 0.169, -0.18 + 0.19 * i)
+
+
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
+    args.add_argument("--encore", action="store_true", help="use the Encore edit and hook")
     length = args.add_mutually_exclusive_group()
     length.add_argument(
         "--seconds", type=float, help="fit music to this duration, preserving the ending"
@@ -517,4 +541,7 @@ if __name__ == "__main__":
     audio = opts.output
     bank = audio / "one-shots"
     bank.mkdir(parents=True, exist_ok=True)
-    arrange(opts.form, opts.bpm, opts.seconds)
+    picture = timeline
+    if opts.encore:
+        import encore as picture
+    arrange(opts.form, opts.bpm, opts.seconds, picture)

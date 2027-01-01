@@ -366,7 +366,7 @@ def splash(c, t, x, y):
         )
 
 
-def title(c, t, ending=False):
+def title(c, t, ending=False, typeset=label, footer=("github.com/QuackEditor/Quack", 32)):
     a = t - 114 if ending else t
     settle = ramp(a, -0.42, 0.84) if ending else ramp(a, 0, 1.53)
     x = 522 + (1 - settle) * (552 if ending else 924)
@@ -421,7 +421,7 @@ def title(c, t, ending=False):
             sin(pi * u),
         )
     op = ramp(a, 1 if ending else 1.91, 1.58 if ending else 2.38)
-    label(
+    typeset(
         c,
         960,
         (650 if ending else 725) + 22 * (1 - op),
@@ -431,13 +431,12 @@ def title(c, t, ending=False):
         op,
     )
     if ending:
-        label(c, 960, 757, "quackeditor.com", 69, "FFDE68", ramp(a, 1.52, 2.1))
-        label(
+        typeset(c, 960, 757, "quackeditor.com", 69, "FFDE68", ramp(a, 1.52, 2.1))
+        typeset(
             c,
             960,
             854,
-            "github.com/QuackEditor/Quack",
-            32,
+            *footer,
             "A0E9EC",
             ramp(a, 2.04, 2.55),
             font="Fira Code Medium",

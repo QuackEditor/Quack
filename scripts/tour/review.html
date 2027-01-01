@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quack · Encore</title>
+<style>
+@font-face{font-family:Gluten;src:url(fonts/gluten.ttf)}
+@font-face{font-family:Nunito;src:url(fonts/nunito.ttf)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 10% 0%,#15394a,transparent 58%),#0a1121;color:#eff8ff;font:650 16px Nunito,system-ui,sans-serif;min-height:100vh}
+main{width:min(95vw,calc(155vh + 196px),1750px);margin:auto;padding:3vh 0}
+header,footer,form,aside,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font:850 40px Gluten,system-ui;margin:0;color:#ffdf4a}
+small,footer,span{font-size:14px;color:#a6bacf}
+section{display:grid;grid-template-columns:minmax(0,1fr) 235px;gap:22px;margin:18px 0}
+video{display:block;width:100%;aspect-ratio:16/9;background:#071022;border-radius:16px;box-shadow:0 12px 40px #02071370}
+nav{display:block;overflow:auto;max-height:calc(100vh - 185px);scrollbar-width:thin}
+button,input{font:inherit;border:0;border-radius:9px;color:inherit;padding:8px 13px;background:#ffffff0b}
+button{cursor:pointer}
+nav button{display:block;width:100%;text-align:left;background:none;padding:6px 9px;font-size:15px}
+button:hover{background:#ffffff19}
+button[aria-pressed=true],button[aria-current=true]{background:#74dfd91a;color:#90f9e3}
+span{display:inline-block;width:54px;font-variant-numeric:tabular-nums}
+[aria-current=true] span{color:#ffdc63}
+input{flex:1;min-width:180px;background:#040c1b;margin:4px 0}
+a{color:#8bf4de;text-decoration:none}
+button:focus-visible,input:focus-visible,a:hover{outline:2px solid #ffdc63}
+form{margin:11px 0}
+li{margin:4px 0;overflow-wrap:anywhere}
+@media(max-width:940px),(max-height:680px){section{display:block}main{width:95vw}nav{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:2px;max-height:240px}}
+</style>
+<main>
+<header><h1>Quack <small>ENCORE &nbsp; / &nbsp; 1080p60</small></h1>
+<aside><button id="inline">README</button><button id="master">Master</button></aside></header>
+<section>
+<div>
+<video id="film" controls playsinline preload="auto"></video>
+<form><span id="time">00:00</span><input id="note" aria-label="Revision note" placeholder="Leave a note at this frame" required><button>Add note</button></form>
+<ol></ol>
+</div>
+<nav aria-label="Chapters"></nav>
+</section>
+<footer><a href="audio/mix.wav">Full mix</a><a href="audio/music.wav">Music</a><a href="audio/duck.wav">Duck</a><a href="audio/foley.wav">Clicks and keys</a><a href="audio/cues.json">Cue sheet</a>
+<button id="save">Save notes</button></footer>
+</main>
+<script>
+const chapters=EDIT_CHAPTERS, nameBase=EDIT_MOVIE
+const $=s=>document.querySelector(s), film=$('#film'), notes=[]
+const stamp=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')
+function load(master){
+  const pos=film.currentTime, resume=!film.paused
+  $('#inline').setAttribute('aria-pressed',!master)
+  $('#master').setAttribute('aria-pressed',master)
+  film.onloadedmetadata=()=>{film.currentTime=pos;if(resume)film.play()}
+  film.src=nameBase+(master?'-master':'')+'.mp4'
+}
+$('#inline').onclick=()=>load(false)
+$('#master').onclick=()=>load(true)
+const buttons=chapters.map(([at,label])=>{
+  const b=document.createElement('button'), s=document.createElement('span')
+  s.textContent=stamp(at)
+  b.append(s,label)
+  b.onclick=()=>{film.currentTime=at;film.play()}
+  $('nav').append(b)
+  return b
+})
+film.ontimeupdate=()=>{
+  const t=film.currentTime
+  $('#time').textContent=stamp(t)
+  const active=chapters.findLastIndex(([at])=>at<=t)
+  buttons.forEach((b,i)=>{
+    if(i===active&&!b.hasAttribute('aria-current')){
+      b.setAttribute('aria-current','true')
+      const nav=$('nav'), y=b.getBoundingClientRect().top-nav.getBoundingClientRect().top
+      if(y<0||y+b.offsetHeight>nav.clientHeight)nav.scrollTop+=y-nav.clientHeight/2
+    }else if(i!==active)b.removeAttribute('aria-current')
+  })
+}
+$('#note').onfocus=()=>film.pause()
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  const t=film.currentTime, text=$('#note').value
+  notes.push({frame:Math.round(t*60),seconds:t,text})
+  const li=document.createElement('li'),b=document.createElement('button')
+  b.textContent=stamp(t)
+  b.onclick=()=>{film.pause();film.currentTime=t}
+  li.append(b,' ',text)
+  $('ol').append(li)
+  $('#note').value=''
+}
+$('#save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(notes,null,2)],{type:'application/json'}))
+  a.download=nameBase+'-notes.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+load(false)
+</script>
+</html>

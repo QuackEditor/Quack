@@ -1,5 +1,7 @@
 # Lily Hop
 
+For the newer 1080p60 README production and revision player, see [Encore](ENCORE.md).
+
 Quack’s two-minute pond tour. The edit uses the actual editor and a disposable Go project. Keep the footage, render cache, private profile and exports in a production directory outside the editor checkout. The first cut used Quack at `283849e` and Pages at `baeee26`.
 
 ## Remix the soundtrack

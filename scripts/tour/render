@@ -7,7 +7,7 @@ for ((i=${1:-0}; i<${2:-120}; i+=4)); do
     dst=$(printf 'chunks/p%03d.mp4' "$i")
     if [[ -s "$dst" && -z "${REDO:-}" ]]; then continue; fi
     echo "$dst" "$(date -u +%T)"
-    python3 "$tools/film.py" render "$i" "$((i+4))" | ffmpeg -y -hide_banner -loglevel error \
+    python3 "$tools/${FILM:-film}.py" render "$i" "$((i+4))" | ffmpeg -y -hide_banner -loglevel error \
         -f rawvideo -pix_fmt bgra -r 60 -s 1920x1080 -i - \
         -vf 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p' \
         -threads 3 -c:v libx264 -preset veryfast -crf 15 -colorspace bt709 -color_trc bt709 \

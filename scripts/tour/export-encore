@@ -1,0 +1,52 @@
+#!/bin/bash
+# Render in an Encore production folder with shots/, fonts/ and audio/.
+set -euo pipefail
+tools=$(cd "$(dirname "$0")" && pwd)
+name=${1:-encore-v1}
+test ! -e "$name.mp4" && test ! -e "$name-master.mp4" || {
+    echo 'Choose a new revision name.' >&2
+    exit 1
+}
+end=$(PYTHONPATH="$tools" python3 -c 'from encore import END;print(END)')
+# Never reuse the first cut's terminal chunks after replacing the prompts.
+refresh_terminal=0
+for shot in shots/localPrompt.png shots/localEcho{1..10}.png shots/localOutput.png shots/localSplit.png; do
+    test -s "$shot" || { echo "Missing anonymous terminal capture $shot" >&2; exit 1; }
+    if [[ -z "${REDO:-}" && ( "$shot" -nt chunks/p020.mp4 || "$shot" -nt chunks/p024.mp4 ) ]]; then
+        refresh_terminal=1
+    fi
+done
+if [[ $refresh_terminal == 1 ]]; then
+    REDO=1 FILM=premiere bash "$tools/render" 20 28
+fi
+FILM=premiere bash "$tools/render" 0 "$end"
+for ((i=0;i<end;i+=4)); do
+    printf "file 'chunks/p%03d.mp4'\n" "$i"
+done >parts.txt
+ffmpeg -v error -n -f concat -safe 0 -i parts.txt -i audio/mix.wav \
+    -map 0:v -map 1:a -c:v copy -video_track_timescale 60000 -af volume=-2dB \
+    -c:a aac -b:a 256k -metadata title="Quack • Encore" -movflags +faststart "$name-master.mp4"
+python3 "$tools/check.py" "$name-master.mp4" --encore
+
+# Leave space for MP4 tables and AAC variability under the decimal 10 MB limit.
+rate=$((76400/end-96))
+for attempt in 1 2 3; do
+    video=(-c:v libx264 -preset veryfast -threads 3 -b:v "${rate}k" -g 240
+        -x264-params "rc-lookahead=48:aq-strength=0.8" -passlogfile "chunks/$name")
+    echo "Encoding at $rate kb/s"
+    ffmpeg -v warning -threads 2 -i "$name-master.mp4" "${video[@]}" -pass 1 -an -f null -
+    ffmpeg -v warning -y -threads 2 -i "$name-master.mp4" -i audio/mix.wav -map 0:v -map 1:a -af volume=-2dB "${video[@]}" -pass 2 \
+        -c:a aac -b:a 96k -video_track_timescale 60000 -movflags +faststart "$name.tmp.mp4"
+    bytes=$(wc -c <"$name.tmp.mp4")
+    if ((bytes<10000000)); then
+        python3 "$tools/check.py" "$name.tmp.mp4" --encore
+        ffmpeg -v error -xerror -i "$name.tmp.mp4" -f null -
+        mv "$name.tmp.mp4" "$name.mp4"
+        echo "$bytes bytes"
+        python3 "$tools/review.py" "$name.mp4"
+        exit 0
+    fi
+    rate=$((rate-(bytes-9750000)*8/end/1000))
+done
+echo 'Size budget exceeded' >&2
+exit 1

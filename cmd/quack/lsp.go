@@ -20,6 +20,7 @@ import (
 // Only enabled LSP interactions allocate a client. The UI can cancel it
 // without waiting for a pipe, a language server or a previous request.
 type lspClient struct {
+	prefix      string
 	ctx         context.Context
 	stop        context.CancelFunc
 	mu          sync.Mutex
@@ -85,6 +86,7 @@ func (c *lspClient) receive(out io.Reader) {
 		if dec.Decode(&r) != nil {
 			return
 		}
+		prefixLanguageReply(&r, c.prefix)
 		if r.Server != nil {
 			c.latest.Store(r.Server)
 			postWake()
@@ -192,7 +194,7 @@ func (a *app) needsServerApproval() bool {
 }
 
 func (a *app) lspSupported() bool {
-	if a.workspace != nil || a.restricted() || !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
+	if a.restricted() || !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() || a.workspace != nil && a.languageRoot() == "" {
 		return false
 	}
 	lang, _ := a.language(a.activeName())
@@ -200,10 +202,13 @@ func (a *app) lspSupported() bool {
 }
 
 func (a *app) languageClient() *lspClient {
+	if a.lsp != nil && a.lsp.prefix != a.languagePrefix() {
+		a.stopLSP()
+	}
 	if a.lsp == nil || a.lsp.ctx.Err() != nil {
 		a.dismissHover()
 		ctx, stop := context.WithCancel(context.Background())
-		a.lsp = &lspClient{ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1), colors: make(chan *lspbridge.TokenReport, 1)}
+		a.lsp = &lspClient{prefix: a.languagePrefix(), ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1), colors: make(chan *lspbridge.TokenReport, 1)}
 	}
 	return a.lsp
 }
@@ -220,7 +225,7 @@ type lspSnapshot struct {
 func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapshot, error) {
 	name := a.activeName()
 	_, group := a.language(name)
-	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
+	s := lspSnapshot{a.languageRoot(), lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
 	s.query.Server = a.serveWith(name)
 	if v := a.extensions.serving; v != nil {
 		req := a.tool(v.ext, v.Command[0], v.Group)
@@ -233,7 +238,11 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
 	editing := action == lspbridge.Rename || action == lspbridge.CodeAction
 	total := 0
+	prefix := a.languagePrefix()
 	for _, t := range a.Tabs {
+		if prefix != "" && !strings.HasPrefix(t.Name, prefix) {
+			continue
+		}
 		if t.Name != name && !t.dirty() {
 			if _, g := a.language(t.Name); g == group && reportsOpen(t) {
 				s.query.Open = append(s.query.Open, t.Name)
@@ -302,6 +311,9 @@ func (s lspSnapshot) run(ctx context.Context, c *lspClient) (lspbridge.Reply, er
 	// on every keystroke would also kill the shared helper.
 	if q.Action == lspbridge.WorkspaceSymbol && ctx.Err() == nil {
 		ctx = c.ctx
+	}
+	if err := stripLanguagePrefix(&q, c.prefix); err != nil {
+		return lspbridge.Reply{}, err
 	}
 	return c.exchange(ctx, s.dir, q)
 }

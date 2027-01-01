@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+
 	"sort"
 	"strings"
 	"time"
@@ -34,14 +34,14 @@ func (a *app) reviewWorkspaceEdits(s lspSnapshot, edits map[string][]lspbridge.T
 			a.message(operation + " stopped · file outside project or missing")
 			return
 		}
-		info, err := os.Stat(filepath.Join(a.root, name))
+		info, err := os.Stat(a.absolutePath(name))
 		if err != nil || info.Size() > lspbridge.MaxDocument {
 			a.message(operation + " unavailable in " + name)
 			return
 		}
 		// The server read this file itself, perhaps before another program
 		// changed it. Ignore times in the future, which say nothing.
-		changed := changeTime(filepath.Join(a.root, name), info)
+		changed := changeTime(a.absolutePath(name), info)
 		if _, draft := s.roots[name]; !draft && !changed.Before(s.asked) && !changed.After(time.Now()) {
 			a.message(operation + " stopped · " + name + " changed meanwhile")
 			return
@@ -131,7 +131,7 @@ func sameRenameText(a, b *tree) bool {
 // Stage every file before changing any document. Never write to disk or
 // turn each replacement into a new cursor. Each tab gets one undo step.
 func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
-	if !a.lspAvailable() || a.root != s.dir || a.activeName() != s.query.Name || a.moving != nil {
+	if !a.lspAvailable() || a.languageRoot() != s.dir || a.activeName() != s.query.Name || a.moving != nil {
 		return errors.New("project changed")
 	}
 	tabs := make(map[string]*tab)
@@ -157,7 +157,7 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 	changes := make([][]change, len(files))
 	paths := map[string]bool{}
 	for i, f := range files {
-		path, err := resolveProjectPath(a.root, f.name)
+		path, err := a.resolveProjectPath(f.name)
 		if err != nil || paths[path] {
 			return fmt.Errorf("invalid file %s", f.name)
 		}

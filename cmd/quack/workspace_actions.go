@@ -272,7 +272,7 @@ func (a *app) removeWorkspaceFolder(f *workspaceFolder) {
 			return
 		}
 	}
-	if a.copying != nil || a.moving != nil || a.saving != nil || a.trash != nil {
+	if a.repoJob != nil || a.copying != nil || a.moving != nil || a.saving != nil || a.trash != nil {
 		a.message("Wait for file operations to finish")
 		return
 	}

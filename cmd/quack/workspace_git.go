@@ -1,0 +1,350 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/QuackEditor/Quack/internal/toolpath"
+)
+
+type folderRepo struct {
+	key, root string
+	snapshot  syncSnapshot
+	status    gitStatus
+}
+type repositoryAction struct {
+	repo        folderRepo
+	op, message string
+	stage       *entry
+	err         error
+	uncertain   bool
+}
+
+func (a *app) workspaceChanges() {
+	if a.repoJob != nil {
+		a.message("Wait for the current Git operation")
+		return
+	}
+	var folders []folderRepo
+	for _, f := range a.workspace.folders {
+		if f.ssh == nil {
+			folders = append(folders, folderRepo{key: f.key, root: f.Path})
+		}
+	}
+	a.asyncScan(func(ctx context.Context) func() {
+		seen := map[string]bool{}
+		var repos []folderRepo
+		for _, f := range folders {
+			if ctx.Err() != nil {
+				break
+			}
+			s, e := syncRead(ctx, f.root, syncSnapshot{})
+			if e != nil || seen[s.Root] {
+				continue
+			}
+			f.snapshot = s
+			f.status = readGitStatus(ctx, f.root, gitStatus{})
+			if f.status.branch == "" {
+				continue
+			}
+			seen[s.Root] = true
+			repos = append(repos, f)
+		}
+		return func() { a.showWorkspaceChanges(repos) }
+	})
+}
+func (a *app) showWorkspaceChanges(repos []folderRepo) {
+	if len(repos) == 0 {
+		a.message("No available local Git repositories")
+		return
+	}
+	var items []menuAction
+	for _, op := range []string{"Commit", "Fetch", "Pull", "Push"} {
+		items = append(items, choice(iconBranch, op+"…", func() {
+			var actions []repositoryAction
+			for _, repo := range repos {
+				if op == "Commit" && len(repo.status.staged) == 0 {
+					continue
+				}
+				actions = append(actions, repositoryAction{repo: repo, op: op})
+			}
+			if len(actions) == 0 {
+				a.message("Stage changes before committing")
+				return
+			}
+			if op == "Commit" {
+				a.askText("Shared commit message", "", func(message string) {
+					if strings.TrimSpace(message) == "" {
+						a.message("Enter a commit message")
+						return
+					}
+					for i := range actions {
+						actions[i].message = message
+					}
+					a.reviewRepositories(actions, nil)
+				})
+			} else {
+				a.reviewRepositories(actions, nil)
+			}
+		}).more())
+	}
+	for _, repo := range repos {
+		label := repo.key + " · " + repo.status.branch
+		var rows []menuAction
+		for _, name := range sortedPaths(repo.status.paths) {
+			m := repo.status.paths[name]
+			if m.kind <= gitIgnored {
+				continue
+			}
+			rows = append(rows, choice(iconFile, name, func() { a.workspaceGitFile(repo, name, m) }).noted(m.label()))
+		}
+		if len(rows) == 0 {
+			rows = append(rows, choice(iconCheck, "Clean", nil))
+		}
+		items = append(items, section(label, rows...)...)
+	}
+	a.syncMenu(choice(iconBranch, "Workspace Git Changes", nil), items...)
+}
+func (a *app) workspaceGitFile(repo folderRepo, name string, m gitMark) {
+	path := filepath.Join(repo.key, name)
+	var choices []menuAction
+	if m.work != gitDeleted {
+		choices = append(choices, choice(iconFile, "Open File", func() { a.open(path) }))
+	}
+	if m.unstaged && m.kind != gitConflict {
+		choices = append(choices, choice(iconBranch, "Stage Saved File", func() { a.runRepositories([]repositoryAction{{repo: repo, op: "Stage", stage: &entry{name: name}}}) }))
+	}
+	if m.staged {
+		choices = append(choices, choice(iconBranch, "Unstage File", func() {
+			a.runRepositories([]repositoryAction{{repo: repo, op: "Unstage", stage: &entry{name: repo.status.prefix + name, staged: true}}})
+		}))
+	}
+	a.syncMenu(choice(iconFile, path, nil), choices...)
+}
+func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) {
+	if skip == nil {
+		skip = map[int]bool{}
+	}
+	op := actions[0].op
+	var rows []menuAction
+	var selected []repositoryAction
+	for i, v := range actions {
+		if !skip[i] {
+			selected = append(selected, v)
+		}
+		s := v.repo.snapshot
+		label := v.repo.key + " · " + s.Branch
+		note := s.Pull.name()
+		switch op {
+		case "Push":
+			note = s.Push.name()
+		case "Fetch":
+			note = strings.Join(s.Remotes, ", ")
+		case "Commit":
+			note = fmt.Sprintf("%d staged · %s", len(v.repo.status.staged), v.message)
+		}
+		rows = append(rows, checkChoice(!skip[i], label, func() { skip[i] = !skip[i]; a.reviewRepositories(actions, skip) }).noted(note))
+		if op == "Commit" && !skip[i] {
+			rows = append(rows, choice(iconRename, "Edit message · "+v.repo.key, func() {
+				a.askText("Commit in "+v.repo.key, v.message, func(msg string) {
+					if strings.TrimSpace(msg) != "" {
+						actions[i].message = msg
+					}
+					a.reviewRepositories(actions, skip)
+				})
+			}))
+			for _, path := range sortedPaths(v.repo.status.staged) {
+				rows = append(rows, choice(iconFile, path, nil))
+			}
+		}
+	}
+	if len(selected) > 0 {
+		rows = append(rows, choice(iconCheck, op+" selected repositories", func() { a.runRepositories(selected) }))
+	}
+	a.syncMenu(choice(iconBranch, "Review "+op, nil), rows...)
+}
+
+func (v *repositoryAction) run(ctx context.Context) error {
+	repo := v.repo
+	s := repo.snapshot
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	canonical, err := toolpath.Canonical(repo.root)
+	if err != nil || canonical != repo.root {
+		return errors.New("Folder changed")
+	}
+	project := ""
+	if v.op == "Pull" {
+		project = repo.root
+	}
+	return withRepo(ctx, s, project, func() error {
+		now, err := syncRead(ctx, repo.root, s)
+		if err != nil {
+			return err
+		}
+		if s.Root != now.Root || now.Head != s.Head || now.Branch != s.Branch || now.URLs != s.URLs || now.Common != s.Common {
+			return errCheckoutMoved
+		}
+		if now.Operation != "" {
+			return errors.New("Finish the pending Git operation first")
+		}
+		switch v.op {
+		case "Stage", "Unstage":
+			return (stageRequest{status: repo.status, item: *v.stage}).run(ctx, repo.root)
+		case "Commit":
+			e := commitStaged(ctx, repo.root, repo.status, v.message, false)
+			if e != nil {
+				head, check := gitRun(ctx, s.Root, "", "rev-parse", "HEAD")
+				if check != nil || head != s.Head {
+					v.uncertain = true
+				}
+			}
+			return e
+		case "Fetch":
+			if len(s.Remotes) == 0 {
+				return errors.New("No remotes")
+			}
+			for _, r := range s.Remotes {
+				if _, e := transfer(ctx, s, r, nil, "fetch", "--no-recurse-submodules", "--", r); e != nil {
+					return e
+				}
+			}
+			return nil
+		case "Pull":
+			if now.Pull.Remote != s.Pull.Remote || now.Pull.Branch != s.Pull.Branch || s.Pull.Remote == "" {
+				return errors.New("Review the upstream branch")
+			}
+			if _, err = transfer(ctx, s, s.Pull.Remote, nil, "fetch", "--no-recurse-submodules", "--", s.Pull.Remote); err != nil {
+				return err
+			}
+			current, err := syncRead(ctx, s.Root, s)
+			if err != nil {
+				return err
+			}
+			if current.Branch != s.Branch || current.Head != s.Head || current.Pull.Remote != s.Pull.Remote || current.Pull.Branch != s.Pull.Branch || current.Pull.ID == "" {
+				return errCheckoutMoved
+			}
+			if current.Pull.ID == s.Head {
+				return nil
+			}
+			p, e := planPull(ctx, current, nil)
+			if e != nil {
+				return e
+			}
+			if len(p.blocked) > 0 || len(p.tracked) > 0 || p.ignored != nil {
+				return errors.New("Review local changes before pulling")
+			}
+			_, e = gitRun(ctx, s.Root, "", "merge", "--ff-only", "--no-edit", current.Pull.ID)
+			if e != nil {
+				head, check := gitRun(ctx, s.Root, "", "rev-parse", "HEAD")
+				v.uncertain = check != nil || head != s.Head
+			}
+			return e
+		case "Push":
+			if s.Push != now.Push || s.Push.ID == "" {
+				return errors.New("Review the remote tracking branch first")
+			}
+			if receipt, e := readReceipt(s); e != nil || receipt != nil {
+				v.uncertain = true
+				return errors.New("Check the previous push first")
+			}
+			p := pushReview{snapshot: s, target: s.Push}
+			if e := p.prepare(ctx); e != nil {
+				return e
+			}
+			if e := p.send(ctx, nil); e != nil {
+				receipt, check := readReceipt(s)
+				if check != nil {
+					v.uncertain = true
+					return e
+				}
+				if receipt != nil {
+					result, verify := receipt.verify(ctx, s, nil)
+					if verify != nil {
+						v.uncertain = true
+						return fmt.Errorf("Verify the remote before retrying: %w", verify)
+					}
+					if strings.HasPrefix(result, "Server matches the requested update") {
+						return nil
+					}
+					v.uncertain = !strings.HasPrefix(result, "Server still has the previous state")
+				}
+				return e
+			}
+			return nil
+		}
+		return errors.New("Unknown Git operation")
+	})
+}
+
+func runRepoJobs(ctx context.Context, actions []repositoryAction) {
+	var wg sync.WaitGroup
+	pool := make(chan struct{}, 3)
+	for i := range actions {
+		if actions[i].err != nil {
+			continue
+		}
+		pool <- struct{}{}
+		wg.Go(func() { defer func() { <-pool }(); actions[i].err = actions[i].run(ctx) })
+	}
+	wg.Wait()
+}
+func (a *app) runRepositories(actions []repositoryAction) {
+	if a.repoJob != nil || a.saving != nil || a.gitJob != nil || a.blockRestricted() {
+		return
+	}
+	for i, v := range actions {
+		f := a.workspace.byKey[v.repo.key]
+		if f == nil || f.Path != v.repo.root || !a.canRunIn(f) {
+			actions[i].err = errors.New("Folder unavailable or restricted")
+			continue
+		}
+		if v.op == "Pull" {
+			for _, t := range a.Tabs {
+				if t.dirty() && withinEntry(t.Name, f.key) {
+					actions[i].err = errors.New("Save local drafts before pulling")
+					break
+				}
+			}
+		}
+	}
+	done := make(chan []repositoryAction, 1)
+	a.repoJob = done
+	ctx, cancel := context.WithCancel(context.Background())
+	a.repoCancel = cancel
+	a.message(actions[0].op + " in progress…")
+	go func() { defer cancel(); runRepoJobs(ctx, actions); done <- actions; postWake() }()
+}
+func (a *app) pollRepoJob() {
+	select {
+	case list := <-a.repoJob:
+		a.repoJob = nil
+		a.repoCancel = nil
+		a.checkDisk()
+		a.rebuild()
+		var rows []menuAction
+		var retry []repositoryAction
+		for _, v := range list {
+			label := v.repo.key + " · " + v.op
+			if v.err == nil {
+				rows = append(rows, choice(iconCheck, label, nil).noted("Done"))
+				continue
+			}
+			rows = append(rows, choice(iconWarning, label, nil).noted(v.err.Error()))
+			if !v.uncertain {
+				v.err = nil
+				retry = append(retry, v)
+			}
+		}
+		if len(retry) > 0 {
+			rows = append(rows, choice(iconBranch, "Retry Failed", func() { a.runRepositories(retry) }))
+		}
+		a.syncMenu(choice(iconBranch, "Workspace Git Results", nil), rows...)
+	default:
+	}
+}

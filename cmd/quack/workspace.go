@@ -35,6 +35,7 @@ type workspace struct {
 	byKey   map[string]*workspaceFolder
 }
 type workspaceFolder struct {
+	restricted bool
 	workspaceLocation
 	key     string
 	ssh     *sshProject
@@ -105,6 +106,7 @@ func resolveFolder(base string, loc workspaceLocation) (*workspaceFolder, error)
 			}
 		}
 		f.Path, f.key = p, filepath.Base(p)
+		f.restricted = folderRestricted(p)
 	}
 	if !filepath.IsLocal(f.key) || f.key == "." || strings.ContainsAny(f.key, "/\\\n\r") {
 		f.key = "Folder"
@@ -340,23 +342,24 @@ func (a *app) canRunIn(f *workspaceFolder) bool {
 		}
 		return !a.blockRestricted()
 	}
-	base, err := localfile.StateHome()
-	if err != nil {
-		a.message(err.Error())
-		return false
-	}
-	parent, err := restrictedParent(base, f.Path)
-	if err != nil || parent != "" || a.restricted() {
-		a.message(restrictedNotice)
-		return false
-	}
-	var flags struct{ Restricted bool }
-	data, err := os.ReadFile(filepath.Join(sessionDir(base, f.Path), "session.json"))
-	if err != nil && !os.IsNotExist(err) || err == nil && (json.Unmarshal(data, &flags) != nil || flags.Restricted) {
+	if a.restricted() || folderRestricted(f.Path) {
 		a.message(restrictedNotice)
 		return false
 	}
 	return true
+}
+func folderRestricted(path string) bool {
+	base, err := localfile.StateHome()
+	if err != nil {
+		return true
+	}
+	parent, err := restrictedParent(base, path)
+	if err != nil || parent != "" {
+		return true
+	}
+	var flags struct{ Restricted bool }
+	data, err := os.ReadFile(filepath.Join(sessionDir(base, path), "session.json"))
+	return err != nil && !os.IsNotExist(err) || err == nil && (json.Unmarshal(data, &flags) != nil || flags.Restricted)
 }
 
 // A nested workspace folder, or an in-project alias, can reach an already

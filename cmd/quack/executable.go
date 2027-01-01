@@ -90,8 +90,11 @@ func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 
 func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 	r := toolRequest{ext: x, root: a.root, name: name, scope: scope}
+	if a.workspace != nil && (x == nil || a.serverRequest().scope == scope && a.serverRequest().ext == x) {
+		r.root = a.languageRoot()
+	}
 	r.lookup = a.lookup(r.extensionID(), r.group(), name)
-	g, ok := a.ToolGrants[r.key()]
+	g, ok := a.ToolGrants[a.toolGrantKey(r)]
 	r.node = g.Node
 	if !a.restricted() && ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
 		r.approved = g.Location
@@ -120,7 +123,7 @@ func (r toolRequest) authorized() (string, error) {
 
 // Called on every frame. The helper verifies the actual path before use.
 func (a *app) hasServerGrant(r toolRequest) bool {
-	g, ok := a.ToolGrants[r.key()]
+	g, ok := a.ToolGrants[a.toolGrantKey(r)]
 	r.node = g.Node
 	return !a.restricted() && ok && g == r.grant(g.Location)
 }
@@ -136,7 +139,7 @@ func (a *app) rememberTool(r toolRequest, loc toolpath.Location) {
 	if r.scope == "process" && r.approved.Path != "" && loc != r.approved {
 		a.stopExtensionWorkers(r.ext)
 	}
-	a.ToolGrants[r.key()] = r.grant(loc)
+	a.ToolGrants[a.toolGrantKey(r)] = r.grant(loc)
 	a.checkpointSoon()
 	a.paint = true
 }
@@ -177,7 +180,7 @@ func (a *app) reviewTool(r toolRequest, done func(bool)) {
 
 func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Location, err error, done func(bool)) {
 	valid := func() bool {
-		if a.remote != nil || a.root != r.root {
+		if a.remote != nil || a.root != r.root && (a.workspace == nil || a.languageRoot() != r.root) {
 			return false
 		}
 		if r.ext == nil {

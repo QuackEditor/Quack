@@ -417,6 +417,9 @@ func (a *app) commandAvailable(c command) bool {
 	if c.id >= addWorkspaceRoot && c.id <= sharedWindow {
 		return a.session != nil && a.state != ""
 	}
+	if c.id == toggleGitView && a.session != nil && a.workspace != nil {
+		return true
+	}
 	if c.id == recoverDeleted {
 		return a.session != nil && a.state != "" && a.remote == nil
 	}

@@ -24,6 +24,8 @@ type entry struct {
 }
 
 type app struct {
+	repoJob        chan []repositoryAction
+	repoCancel     context.CancelFunc
 	shared         *sharedSession
 	nextWorkspace  string
 	passive        *editorGroup
@@ -1237,6 +1239,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if a.repoJob != nil {
+		a.pollRepoJob()
+	}
 	if a.session != nil && a.shareStart != nil {
 		a.pollShared()
 	}

@@ -29,6 +29,9 @@ func reopenWorld(t *testing.T, a *app) *app {
 	b.git.gitStatus = gitStatus{} // it arrives after the window opens
 	b.git.requested = true
 	must(t, json.Unmarshal(data, b.session))
+	if a.workspace != nil {
+		must(t, b.initWorkspace(a.workspaceConfig()))
+	}
 	b.restoreDiffs()
 	b.loadProject("")
 	if b.term != nil && b.term.current != nil {
@@ -161,6 +164,55 @@ func TestWorldHistory(t *testing.T) {
 	a = reopenWorld(t, a)
 	if h := a.history; h == nil || h.file != "one/a.go" || h.selected != 4 || a.revision == nil || a.revision.commit.id != id || a.current().Name != "one/a.go" || len(a.Tabs) != 1 {
 		t.Fatal("wrong file history")
+	}
+}
+
+func TestWorldLocalTimeline(t *testing.T) {
+	root := t.TempDir()
+	const name = "note.txt"
+	must(t, os.WriteFile(filepath.Join(root, name), []byte("current"), 0600))
+	a := historyApp(t, root)
+	a.Tabs = nil
+	a.session.capture = a.captureWorld
+	a.open(name)
+	job := a.prefs.timelineJob(a.timelineDir(name), name)
+	job.before, job.after, job.original, job.when = []byte("before"), []byte("current"), true, time.Now().UnixNano()
+	must(t, job.store())
+	a.loadHistory(name)
+	settleWorld(t, a)
+	a.history.hideGit = true
+	a.history.filterTimeline()
+	a.history.selected = 1
+	a.previewRevision(a.history.rows[1], false)
+	waitRevision(t, a)
+	a = reopenWorld(t, a)
+	if h := a.history; h == nil || h.file != name || !h.hideGit || h.selected != 1 || a.revision == nil || a.revision.historical || a.revision.restore || a.revision.commit.id != h.rows[1].id {
+		t.Fatal("local Timeline comparison was not restored", a.notice)
+	}
+	a.exitHistory()
+	a = reopenWorld(t, a)
+	if a.history != nil {
+		t.Fatal("closed Timeline reopened")
+	}
+}
+
+func TestWorldWorkspaceTimeline(t *testing.T) {
+	dir, _ := syncFixture(t)
+	a := historyApp(t, t.TempDir())
+	a.Tabs = nil
+	a.session.capture = a.captureWorld
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: t.TempDir()}, {Path: dir}}}))
+	name := filepath.Join(a.workspace.folders[1].key, "a")
+	a.loadHistory(name)
+	settleWorld(t, a)
+	a.focus = "tree"
+	a.history.hideLocal = true
+	a.history.filterTimeline()
+	a.history.selected = 0
+	id := a.history.rows[0].id
+	a = reopenWorld(t, a)
+	if h := a.history; h == nil || h.file != name || !h.hideLocal || h.selected != 0 || h.rows[0].id != id || a.focus != "tree" || len(a.Tabs) != 0 {
+		t.Fatal("workspace Timeline did not reopen on its own", a.notice)
 	}
 }
 

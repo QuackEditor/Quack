@@ -184,6 +184,14 @@ func inside(root, path string) bool {
 	if root == "" {
 		return false
 	}
+	if runtime.GOOS == "darwin" {
+		r, e := Canonical(root)
+		p, err := Canonical(path)
+		if e != nil || err != nil {
+			return true
+		}
+		root, path = r, p
+	}
 	rel, err := filepath.Rel(root, path)
 	return err == nil && filepath.IsLocal(rel)
 }
@@ -236,6 +244,13 @@ func (l Lookup) Resolve(root, name string) (Location, error) {
 	return Location{}, &exec.Error{Name: name, Err: exec.ErrNotFound}
 }
 
+// Node uses the server's runtime search path, excluding discovery-only paths.
+func (l Lookup) Node(root string) (Location, error) {
+	l.Override = ""
+	l.Paths = nil
+	return l.Resolve(root, "node")
+}
+
 // Environment belongs to one server. Discovery-only paths stay out of it.
 func (l Lookup) Environment(root string) []string {
 	var paths, env []string
@@ -247,6 +262,20 @@ func (l Lookup) Environment(root string) []string {
 	for _, pair := range InheritedEnvironment() {
 		k, _, _ := strings.Cut(pair, "=")
 		if _, ok := l.Env[Key(k)]; !ok && Key(k) != "PATH" {
+			switch strings.ToUpper(k) {
+			case "PYTHONPATH", "NODE_PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH":
+				_, value, _ := strings.Cut(pair, "=")
+				var clean []string
+				for _, path := range filepath.SplitList(value) {
+					if filepath.IsAbs(path) && !inside(root, path) {
+						clean = append(clean, path)
+					}
+				}
+				if len(clean) == 0 {
+					continue
+				}
+				pair = k + "=" + strings.Join(clean, string(os.PathListSeparator))
+			}
 			env = append(env, pair)
 		}
 	}

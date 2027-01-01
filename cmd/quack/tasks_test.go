@@ -30,6 +30,12 @@ func TestTaskDiscovery(t *testing.T) {
 		t.Fatal("expected confirmation")
 	}
 	press(a, "Return", 0)
+	if a.term != nil || a.picker != nil {
+		t.Fatal("default confirmation must cancel")
+	}
+	a.taskCommand(runTask)
+	press(a, "Return", 0)
+	pickMenu(t, a, "Run")
 	p := a.term.current.active
 	if !slices.Equal(p.start.Task, []string{"tool", "two words"}) {
 		t.Fatal(p.start)

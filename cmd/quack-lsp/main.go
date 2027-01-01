@@ -124,7 +124,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		p.report(lspbridge.Starting, "")
 		return r, p.failed(err)
 	}
-	starting := p.active == nil || p.active.location != loc || !reflect.DeepEqual(p.active.tools, q.Lookup) || p.active.command != command || !reflect.DeepEqual(p.active.config, q.Server)
+	starting := p.active == nil || p.active.location != loc || p.active.node != q.Node || !reflect.DeepEqual(p.active.tools, q.Lookup) || p.active.command != command || !reflect.DeepEqual(p.active.config, q.Server)
 	if starting {
 		name := command
 		if q.Server != nil {
@@ -139,7 +139,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		if err == nil {
 			p.active.command = command
 			p.active.config = q.Server
-			p.active.tools, p.active.location = q.Lookup, loc
+			p.active.tools, p.active.location, p.active.node = q.Lookup, loc, q.Node
 			cmd := p.active.cmd
 			p.status.Path, p.status.Args, p.status.PID = cmd.Path, cmd.Args[1:], cmd.Process.Pid
 		}

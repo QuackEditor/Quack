@@ -33,7 +33,7 @@ func (a *app) markdownImage(l *markdownLayout, raw string, width int) *markdownI
 	m := &markdownImage{}
 	p := l.page
 	if u.Scheme == "https" && registry.WebLink(raw) && (u.Port() == "" || u.Port() == "443") {
-		if p != nil && !p.remoteImages {
+		if p == nil || !p.remoteImages {
 			l.blocked = true
 			return nil
 		}

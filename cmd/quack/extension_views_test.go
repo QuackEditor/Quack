@@ -567,9 +567,18 @@ func TestExtensionSettings(t *testing.T) {
 		t.Fatal("still allowed")
 	}
 	press(firstInstalled + extensionControls + expandControl)
+	oldTool := extensionTool
+	t.Cleanup(func() { extensionTool = oldTool })
+	forgot := false
+	extensionTool = func(_ context.Context, args ...string) (string, error) {
+		forgot = slices.Equal(args, []string{"forget", "test.other"})
+		return "", nil
+	}
+	a.allowExtension(a.extensions.installed[1])
 	press(firstInstalled + extensionControls + removeControl)
+	pickMenu(t, a, "Unload ")
 	waitExtensions(t, a, "the removal", func() bool { return a.extensions.scanning == nil })
-	if len(a.extensions.installed) != 1 || a.settings == nil {
+	if !forgot || a.Extensions["test.other"] != "" || len(a.extensions.installed) != 1 || a.settings == nil {
 		t.Fatal("still loaded")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "quack.json")); err != nil {

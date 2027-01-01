@@ -47,6 +47,7 @@ func (a *app) stopLSP() {
 		}
 		a.lsp.stop()
 		a.lsp, a.extensions.serving = nil, nil
+		a.extensions.served = nil
 		a.releaseHoverFonts()
 	}
 }
@@ -226,7 +227,7 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 		s.query.Approved = req.approved
 	} else {
 		req := a.tool(nil, builtinTools[group], group)
-		s.query.Lookup, s.query.Approved = req.lookup, req.approved
+		s.query.Lookup, s.query.Approved, s.query.Node = req.lookup, req.approved, req.node
 	}
 	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
 	editing := action == lspbridge.Rename || action == lspbridge.CodeAction

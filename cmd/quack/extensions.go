@@ -64,10 +64,8 @@ func (x *installedExtension) grant() string {
 	if x.source.URL != "" {
 		return x.Digest() + " " + x.source.URL
 	}
-	for _, account := range x.Permissions.Accounts {
-		if account.APIKey != nil {
-			return x.Digest() + " " + x.dir
-		}
+	if x.dir != "" {
+		return x.Digest() + " " + x.dir
 	}
 	return x.Digest()
 }
@@ -115,6 +113,7 @@ type extensionStore struct {
 	chosen     chan func(*app) // while the folder picker is open
 	stopChoice context.CancelFunc
 	pending    *extensionPackage
+	served     map[string]*extensionServer
 	serving    *extensionServer // the last one that quack-lsp was asked for
 	client     *extensionClient
 	extensionRecovery

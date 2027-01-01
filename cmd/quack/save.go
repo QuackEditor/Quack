@@ -97,11 +97,10 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, format bool) bool 
 			if format && a.remote == nil && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]
 				switch value := rules.get("format_on_save"); value {
-				case "false":
-					id = ""
-				case "", "true", "unset":
+				case "", "true", "unset", id:
+					// Only the user's per-suffix choice can enable a formatter.
 				default:
-					id = value
+					id = ""
 				}
 				if id != "" {
 					if ext := a.extensions.byID(id); ext != nil && a.extensionAllowed(ext) && !t.doc.binary() && !t.doc.readOnly && !a.privateToolPath(t.Name) {

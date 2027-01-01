@@ -97,6 +97,7 @@ func TestExtensionViewButtons(t *testing.T) {
 	a, c := openTestView(t)
 	v := a.extensions.view
 	v.ext.API = 11
+	a.allowExtension(v.ext)
 	answerQuack(t, a, c, extbridge.ListItems, map[string]any{"items": testItems, "buttons": []extbridge.ViewButton{{Command: "go", Icon: "play"}, {Command: "missing", Icon: "play"}}})
 	if len(v.buttons) != 1 || v.buttons[0].Tooltip != "Go" {
 		t.Fatal(v.buttons)

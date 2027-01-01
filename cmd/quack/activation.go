@@ -37,6 +37,10 @@ func forwardFile(ctx context.Context, path string) error {
 		return err
 	}
 	dir := filepath.Dir(path)
+	boundary, err := restrictedParent(base, path)
+	if err != nil {
+		return err
+	}
 	var lastErr error
 	for {
 		lock, err := os.Open(filepath.Join(sessionDir(base, dir), "lock"))
@@ -52,7 +56,7 @@ func forwardFile(ctx context.Context, path string) error {
 			lastErr = err
 		}
 		parent := filepath.Dir(dir)
-		if parent == dir {
+		if parent == dir || dir == boundary {
 			if lastErr != nil {
 				return lastErr
 			}
@@ -147,7 +151,11 @@ func listenLocal(prefix string, publish func(string) error, withdraw func(), han
 	// Keep the socket private and short even with a long state directory.
 	base := "/tmp"
 	if runtime.GOOS == "windows" {
-		base = os.TempDir()
+		home, err := os.UserCacheDir()
+		if err != nil {
+			return nil, err
+		}
+		base = home
 	}
 	dir, err := os.MkdirTemp(base, prefix)
 	if err != nil {

@@ -143,6 +143,18 @@ func (m *Manifest) canReadProblems() bool {
 // approval no longer counts.
 func (m *Manifest) Digest() string {
 	rights := m.Permissions.Digest()
+	if m.Main != "" {
+		rights += "/script"
+	}
+	if m.InlineHints {
+		rights += "/hints"
+	}
+	if m.API >= 3 && m.Permissions.Project != "" {
+		rights += "/search"
+	}
+	if m.API >= 4 && m.Permissions.Documents != "" {
+		rights += "/selections"
+	}
 	if len(m.WebViews) > 0 {
 		rights = fmt.Sprintf("%x", sha256.Sum256(append(Data(m.WebViews), rights...)))[:16]
 	}
@@ -164,6 +176,12 @@ func (m *Manifest) Digest() string {
 
 // Describe lists what the user agrees to.
 func (m *Manifest) Describe() (list []string) {
+	if m.Main != "" {
+		list = append(list, "Run JavaScript in the extension host")
+	}
+	if m.InlineHints {
+		list = append(list, "Provide inline hints while you type")
+	}
 	if len(m.WebViews) > 0 {
 		list = append(list, "Show packaged WebViews in a tab or right sidebar")
 	}

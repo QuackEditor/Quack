@@ -351,6 +351,8 @@ func TestProjectTypeScriptApproval(t *testing.T) {
 	defer a.stopLSP()
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
+	node := filepath.Join(bin, "node")
+	must(t, os.WriteFile(node, nil, 0755))
 	global := filepath.Join(bin, "typescript-language-server")
 	must(t, os.WriteFile(global, nil, 0755))
 	pkg := filepath.Join(a.root, "node_modules", "typescript")
@@ -396,6 +398,9 @@ func TestProjectTypeScriptApproval(t *testing.T) {
 	}
 	key := a.serverRequest().key()
 	old := a.ToolGrants[key]
+	if old.Node.Path != node {
+		t.Fatal("Node approval missing", old)
+	}
 	old.Rights = ""
 	a.ToolGrants[key] = old
 	if a.lspAvailable() {

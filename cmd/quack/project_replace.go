@@ -295,7 +295,18 @@ func (a *app) replaceInProject(r projectReplacement) error {
 		}
 	}()
 	changes, skipped := make([][]change, len(r.files)), 0
+	seen := make(map[string]bool)
 	for i, f := range r.files {
+		if a.remote == nil {
+			path, err := a.resolveProjectPath(f.name)
+			if err != nil {
+				return err
+			}
+			if seen[path] {
+				return fmt.Errorf("duplicate replacement target · %s", f.name)
+			}
+			seen[path] = true
+		}
 		t := tabs[f.name]
 		if t == nil {
 			t = &tab{Name: strings.Clone(f.name)}

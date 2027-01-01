@@ -235,7 +235,17 @@ func (d *document) save() error {
 	if f, ok := d.disk.(*sshFile); ok {
 		return f.save(d)
 	}
-	path, err := filepath.EvalSymlinks(d.path)
+	var path string
+	var err error
+	if d.projectRoot != "" {
+		var name string
+		name, err = filepath.Rel(d.projectRoot, d.path)
+		if err == nil {
+			path, err = resolveProjectPath(d.projectRoot, name)
+		}
+	} else {
+		path, err = filepath.EvalSymlinks(d.path)
+	}
 	if err != nil {
 		return err
 	}
@@ -507,7 +517,7 @@ func (t *tab) loadFrom(root string, remote *sshProject) error {
 	} else if remote != nil {
 		d, e = remote.load(t.Name, t.Binary)
 	} else {
-		d, e = loadDocument(filepath.Join(root, t.Name), t.Binary)
+		d, e = loadSourceDocument(root, t.Name, filepath.Join(root, t.Name), t.Binary)
 	}
 	t.setFileError(e)
 	if e != nil {
@@ -627,9 +637,10 @@ type session struct {
 	OldFontBase  int             `json:"FontBase,omitempty"`
 	askedServers map[string]bool // prompt once per built-in server per session
 
-	PrivateStorage    bool `json:",omitempty"`
-	Restricted        bool `json:",omitempty"`
-	TerminalClipboard bool `json:",omitempty"`
+	PrivateStorage       bool `json:",omitempty"`
+	inheritedRestriction bool
+	Restricted           bool `json:",omitempty"`
+	TerminalClipboard    bool `json:",omitempty"`
 
 	ToolPaths    toolpath.Settings    `json:",omitempty"`
 	ToolGrants   map[string]toolGrant `json:",omitempty"`
@@ -698,6 +709,15 @@ func openSession(root string) (*session, error) {
 	if e != nil && !os.IsNotExist(e) {
 		lock.Close()
 		return nil, fmt.Errorf("read session: %w", e)
+	}
+	if !s.Restricted {
+		parent, err := restrictedParent(base, root)
+		if err != nil {
+			lock.Close()
+			return nil, err
+		}
+		s.inheritedRestriction = parent != ""
+		s.Restricted = s.inheritedRestriction
 	}
 	for _, t := range s.Tabs {
 		if len(t.RawName) > 0 {
@@ -779,12 +799,14 @@ func (s *session) startCheckpoint() {
 	tabs, active := s.checkpointTabs()
 	s.Groups = s.saveGroups(tabs)
 	defer func() { s.Groups = nil }()
+	// Inherited restrictions last only while an ancestor is restricted.
 	data, e := json.Marshal(struct {
-		DraftRoot string
-		Tabs      []*tab
-		Active    int
+		DraftRoot  string
+		Restricted bool `json:",omitempty"`
+		Tabs       []*tab
+		Active     int
 		*session
-	}{draftRoot, tabs, active, s})
+	}{draftRoot, s.Restricted && !s.inheritedRestriction, tabs, active, s})
 	done := make(chan error, 1)
 	s.writing = done
 	if e != nil {

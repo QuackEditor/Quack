@@ -84,6 +84,7 @@ func TestExtensionServerApproval(t *testing.T) {
 	x := a.extensions.installed[0]
 	a.allowExtension(x)
 	a.serveWith("a.txt")
+	a.serveWith("a.go") // A later snapshot may never reach the helper.
 	a.languageClient()
 	problem()
 	a.disallowExtension(x)

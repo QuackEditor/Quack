@@ -483,13 +483,23 @@ func (a *app) disallowExtension(x *installedExtension) {
 
 func (a *app) removeExtensionFolder(dir string) {
 	for _, x := range a.extensions.installed {
-		if x.dir == dir {
-			a.stopAllWorkers(x)
+		if x.dir != dir {
+			continue
 		}
+		remove := choice(iconTrash, "Unload "+x.Name, func() {
+			a.stopAllWorkers(x)
+			a.disallowExtension(x)
+			a.changeExtensions("Could not unload the extension", "", x.ID, func() error {
+				if err := forgetExtension(x.ID); err != nil {
+					return err
+				}
+				return saveExtensionConfig(func(config *extensionConfig) error {
+					config.Folders = slices.DeleteFunc(config.Folders, func(s string) bool { return s == dir })
+					return nil
+				})
+			})
+		})
+		a.askMenu(choice(iconWarning, "Unload "+x.Name+"?", nil), cancelChoice(), remove.risky(), choice(iconRight, "Deletes stored data and logins. Keeps the source folder.", nil))
+		return
 	}
-	a.stopExtensions()
-	a.changeExtensionFolders("Could not unload the extension", func(config *extensionConfig) error {
-		config.Folders = slices.DeleteFunc(config.Folders, func(s string) bool { return s == dir })
-		return nil
-	})
 }

@@ -103,6 +103,10 @@ func (a *app) reviewServer() {
 func (a *app) serveWith(name string) *lspbridge.Server {
 	a.extensions.serving = a.serverFor(name)
 	if v := a.extensions.serving; v != nil {
+		if a.extensions.served == nil {
+			a.extensions.served = make(map[string]*extensionServer)
+		}
+		a.extensions.served[v.Group] = v
 		return v.Server
 	}
 	return nil
@@ -111,12 +115,15 @@ func (a *app) serveWith(name string) *lspbridge.Server {
 // checkServers stops a server that was removed, changed or is no longer
 // allowed. The next look at one of its files starts the new one.
 func (a *app) checkServers() {
-	old := a.extensions.serving
-	if old == nil {
-		return
+	// A later snapshot may fail before the helper receives a new request.
+	for _, old := range a.extensions.served {
+		a.checkServer(old)
 	}
+}
+
+func (a *app) checkServer(old *extensionServer) {
 	for _, v := range a.extensions.servers {
-		if v.Group == old.Group && reflect.DeepEqual(v.Server, old.Server) && a.extensionAllowed(v.ext) {
+		if v.Group == old.Group && v.ext.grant() == old.ext.grant() && reflect.DeepEqual(v.Server, old.Server) && a.extensionAllowed(v.ext) {
 			return
 		}
 	}

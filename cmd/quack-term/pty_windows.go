@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -24,6 +26,15 @@ func startPTY(dir string, args []string, w, h int) (terminalPTY, error) {
 		}
 		args = []string{shell}
 	}
+	exe, err := exec.LookPath(args[0])
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(exe) {
+		return nil, exec.ErrDot
+	}
+	args = slices.Clone(args)
+	args[0] = exe
 	// ConPtyEnv passes the environment block directly to CreateProcess.
 	// Replace inherited terminal settings even when their casing differs.
 	env := slices.DeleteFunc(os.Environ(), func(entry string) bool {

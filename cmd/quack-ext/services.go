@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/httpbridge/https"
 	"github.com/QuackEditor/Quack/internal/localfile"
 )
 
@@ -58,8 +59,7 @@ type fetchResponse struct {
 }
 
 var transport http.RoundTripper = &http.Transport{
-	Proxy:               http.ProxyFromEnvironment,
-	DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
+	DialContext:         (&net.Dialer{Control: https.PublicAddress, Timeout: 10 * time.Second}).DialContext,
 	TLSHandshakeTimeout: 10 * time.Second,
 	ForceAttemptHTTP2:   true,
 	MaxIdleConns:        8,
@@ -115,7 +115,7 @@ func requestHTTP(req *http.Request, redirect func(*http.Request, []*http.Request
 		if errors.As(err, &denied) {
 			return nil, denied
 		}
-		return nil, extbridge.Errorf(extbridge.Network, err.Error())
+		return nil, extbridge.Errorf(extbridge.Network, "HTTPS request failed")
 	}
 	return res, nil
 }

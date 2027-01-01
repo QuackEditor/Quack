@@ -32,8 +32,8 @@ func TestLanguageServers(t *testing.T) {
 		}
 	}
 	code := `"main":"m.ts","commands":{"go":{"title":"Go"}}`
-	if m, err := parse(code); err != nil || m.Digest() != m.Permissions.Digest() {
-		t.Error("approvals without servers changed", err)
+	if m, err := parse(code); err != nil || m.Digest() == m.Permissions.Digest() {
+		t.Error("script approval missing", err)
 	}
 	if _, err := parse(code + "," + server(zig)); err != nil {
 		t.Error("code and a server", err)
@@ -94,5 +94,17 @@ func TestPermissionPrivacy(t *testing.T) {
 	}
 	if strings.Contains(strings.Join((&Manifest{}).Describe(), " "), "across projects") {
 		t.Fatal("storage disclosure for a package without extension code")
+	}
+}
+
+func TestSecurityManifestCapabilities(t *testing.T) {
+	m := Manifest{API: 2, Permissions: Permissions{Documents: "read", Project: "read"}}
+	seen := map[string]bool{}
+	for _, change := range []func(){func() {}, func() { m.Main = "index.ts" }, func() { m.API = 3 }, func() { m.API = 4 }, func() { m.API = 6; m.InlineHints = true }} {
+		change()
+		if seen[m.Digest()] {
+			t.Fatal("reused grant", m)
+		}
+		seen[m.Digest()] = true
 	}
 }

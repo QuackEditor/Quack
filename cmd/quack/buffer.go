@@ -309,19 +309,23 @@ func inserted(b []byte) *source {
 	}
 	return s
 }
-func openSource(path string, forceBinary bool) (*source, os.FileInfo, error) {
-	st, err := os.Stat(path)
+func openSource(root, path string, forceBinary bool) (*source, os.FileInfo, error) {
+	var f *os.File
+	var err error
+	if root != "" {
+		f, err = openProjectFile(root, path)
+	} else {
+		if err = checkRegular(path); err == nil {
+			f, err = openShared(path)
+		}
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	if !st.Mode().IsRegular() {
-		return nil, nil, errors.New("only regular files can be opened")
+	st, err := f.Stat()
+	if err == nil && !st.Mode().IsRegular() {
+		err = errors.New("only regular files can be opened")
 	}
-	f, err := openShared(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	st, err = f.Stat()
 	if err != nil {
 		f.Close()
 		return nil, nil, err

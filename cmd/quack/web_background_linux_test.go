@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -300,5 +301,80 @@ func TestUninstallStopsBackground(t *testing.T) {
 	a.extensions.webWorkers.Wait()
 	if len(recordedBackgrounds(x)) != 0 {
 		t.Fatal("kept the records")
+	}
+}
+
+func TestWorkspaceWebProcess(t *testing.T) {
+	useTestExtensionHost(t)
+	a := extensionApp(t)
+	x := a.extensions.commands[0].ext
+	x.Permissions.Processes = map[string][]string{"echo": {"sh", "-c", `while read -r line; do printf '"%s"\n' "$PWD"; done`}}
+	x.Permissions.BackgroundProcesses = map[string]string{"echo": "worker.ts"}
+	must(t, os.WriteFile(filepath.Join(x.dir, "worker.ts"), []byte(`export function handle(e, port) {
+ if (e.type === "input") port.send(e.message)
+ if (e.type === "output") port.post(e.message)
+ return true
+ }`), 0600))
+	first, second := a.root, t.TempDir()
+	a.root = filepath.Join(t.TempDir(), "Work.quack-workspace")
+	config := workspaceFile{Folders: []workspaceLocation{{Path: first}, {Path: second}}}
+	must(t, os.WriteFile(a.root, extbridge.Data(config), 0600))
+	must(t, a.initWorkspace(config))
+	a.allowExtension(x)
+	c := newExtensionClient()
+	a.extensions.client = c
+	defer c.stop()
+	w := &extensionWeb{client: c, owner: x, ready: true}
+	a.web.live = map[int]*webPane{1: {id: 1, extension: w}}
+	if a.webProcessRoot() != first {
+		t.Fatal("no active workspace file", a.webProcessRoot())
+	}
+	a.current().Name = filepath.Join(a.workspace.folders[1].key, "a.txt")
+	req := a.tool(x, "sh", "process")
+	if req.root != second {
+		t.Fatal("wrong process folder", req.root)
+	}
+	loc, err := req.resolve()
+	must(t, err)
+	a.rememberTool(req, loc)
+	address := a.workerAddress(x, "echo")
+	defer stopBackground(address)
+	c.webRequest(extbridge.Message{ID: 1, Extension: x.ID, Method: "webviews.start", Data: extbridge.Data(webRequest{Instance: 1, Program: "echo"})})(a)
+	waitExtensions(t, a, "workspace process", func() bool { return len(c.out) > 0 })
+	if reply := <-c.out; reply.Error != nil || w.process == nil {
+		t.Fatal("start", reply.Error)
+	}
+	defer w.process.cancel()
+	w.process.input <- json.RawMessage("1")
+	select {
+	case line, ok := <-w.process.output:
+		if !ok || string(line) != string(extbridge.Data(second)) {
+			t.Fatal("working directory", string(line), w.process.exit)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no background reply")
+	}
+	a.current().Name = filepath.Join(a.workspace.folders[0].key, "a.txt")
+	if a.currentToolRoot(req) || a.tool(x, "sh", "process").approved.Path != "" || a.workerAddress(x, "echo") == address {
+		t.Fatal("worker or grant crossed folders")
+	}
+	req = a.tool(x, "sh", "process")
+	a.askTool(req, loc, nil, nil, func(ok bool) {
+		if !ok {
+			t.Fatal("approval failed")
+		}
+	})
+	pickMenu(t, a, "Allow for all local folders")
+	shared := a.tool(x, "sh", "process")
+	if roots := a.processRoots(shared); !slices.Equal(roots, []string{first, second}) {
+		t.Fatal("shared", roots)
+	}
+	a.workspace.folders[1].restricted = true
+	if roots := a.processRoots(shared); !slices.Equal(roots, []string{first}) {
+		t.Fatal("restricted included", roots)
+	}
+	a.workspace.folders[0].restricted = true
+	if a.webProcessRoot() != "" {
+		t.Fatal("restricted folder allowed")
 	}
 }

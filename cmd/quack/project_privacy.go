@@ -113,8 +113,9 @@ func (a *app) stopRestrictedWorker(x *installedExtension) {
 		a.removeFeeds(func(key statusSource) bool { return key.ext == x })
 		// Pausing a project keeps its stored status and approvals intact.
 		for id := range x.Permissions.BackgroundProcesses {
-			address := a.workerAddress(x, id)
-			a.extensions.webWorkers.Go(func() { stopBackground(address) })
+			for _, address := range a.workerAddresses(x, id) {
+				a.extensions.webWorkers.Go(func() { stopBackground(address) })
+			}
 		}
 	}
 }

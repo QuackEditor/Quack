@@ -429,7 +429,9 @@ func (a *app) allowExtension(x *installedExtension) {
 func (a *app) stopExtensionWorkers(x *installedExtension) {
 	a.removeFeeds(func(key statusSource) bool { return key.ext == x })
 	for id := range x.Permissions.BackgroundProcesses {
-		a.stopWorker(x, a.workerAddress(x, id))
+		for _, address := range a.workerAddresses(x, id) {
+			a.stopWorker(x, address)
+		}
 	}
 }
 

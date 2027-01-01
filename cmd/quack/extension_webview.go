@@ -339,6 +339,7 @@ func (a *app) closeExtensionWebViews(owner string) {
 }
 
 type webRequest struct {
+	Workspace                     bool
 	Title                         string
 	Run                           uint64
 	View, Location, HTML, Program string
@@ -455,6 +456,10 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				fail(extbridge.Busy, "The view is not ready or already has a running process")
 				return
 			}
+			if a.webProcessRoot() == "" {
+				fail(extbridge.PermissionDenied, "Select an unrestricted local workspace folder to run this program")
+				return
+			}
 			c.authorize(a, m.ID, a.tool(w.owner, args[0], "process"), func(tool toolRequest, err error) {
 				if err != nil {
 					c.reply(m.ID, nil, err)
@@ -468,15 +473,18 @@ func (c *extensionClient) webRequest(m extbridge.Message) func(*app) {
 				proc = newWebProcess(c.ctx, w.sequence)
 				proc.tool = tool
 				w.process = proc
-				root := a.root
 				if entry := w.owner.Permissions.BackgroundProcesses[q.Program]; entry != "" {
 					proc.address = a.workerAddress(w.owner, q.Program)
 					proc.record = backgroundRecord(w.owner, proc.address)
 					proc.worker = extbridge.Background{Directory: w.owner.dir, Entry: entry}
 					a.watchStatus(w.owner, q.Program, proc)
 				}
-				a.extensions.webWorkers.Go(func() { proc.run(root, args) })
-				c.reply(m.ID, proc.id, nil)
+				a.extensions.webWorkers.Go(func() { proc.run(tool.root, args) })
+				if q.Workspace && a.workspace != nil {
+					c.reply(m.ID, map[string]any{"process": proc.id, "folders": a.processRoots(tool)}, nil)
+				} else {
+					c.reply(m.ID, proc.id, nil)
+				}
 			})
 			return
 		case "webviews.next", "webviews.send", "webviews.stop":

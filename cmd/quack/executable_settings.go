@@ -72,7 +72,11 @@ func (a *app) toolMenu() {
 	all = slices.Compact(all)
 	for _, key := range slices.Sorted(maps.Keys(a.ToolGrants)) {
 		g := a.ToolGrants[key]
-		list = append(list, section("Project approvals · "+firstText(g.Extension, "Built-in")+" · "+g.Scope, choice(iconClose, "Revoke "+g.Name+" · "+g.Location.Path, func() {
+		title := "Project approvals · " + firstText(g.Extension, "Built-in") + " · " + g.Scope
+		if a.workspace != nil && g.Project != a.root {
+			title += " · " + g.Project
+		}
+		list = append(list, section(title, choice(iconClose, "Revoke "+g.Name+" · "+g.Location.Path, func() {
 			if x := a.extensions.byID(g.Extension); x != nil {
 				a.stopExtensionWorkers(x)
 			}

@@ -114,6 +114,8 @@ If a move stops partway through, look beside the destination for **`.quack-move-
 
 ## Extension WebViews
 
+In a workspace, an interactive WebView program starts in the active file’s folder, or the first folder when no workspace file is active. Select a local, unrestricted folder to run it. **Allow for this folder** keeps its approval separate. **Allow for all local folders** lets the extension use the current unrestricted local folders together. Folders added later need approval. You can revoke approvals in **Preferences → Git & tools**.
+
 [Extensions](extensions.md#webviews) can open a WebView in a tab or the right sidebar on Windows, macOS, Linux, NetBSD, OpenBSD and FreeBSD. [Install Quack](install.md) and keep the matching `quack-ext` beside `quack`. Drag the sidebar's left edge to resize it.
 
 Quack uses [Ombrine](https://github.com/QuackEditor/ombrine-webview) for JavaScript, HTML and CSS. The renderer runs in a separate process and ships with Quack.

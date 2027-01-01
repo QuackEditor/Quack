@@ -14,6 +14,7 @@ import (
 var builtinTools = map[string]string{"go": "gopls", "rust": "rust-analyzer", "python": "pyright-langserver", "cpp": "clangd", "typescript": "typescript-language-server"}
 
 type toolGrant struct {
+	Shared                                          bool `json:",omitempty"`
 	Project, Extension, Source, Rights, Name, Scope string
 	Location                                        toolpath.Location
 	Node                                            toolpath.Location `json:",omitzero"`
@@ -22,6 +23,7 @@ type toolGrant struct {
 // Workers only see immutable snapshots. Keep dynamic arguments separate
 // even when a fixed command happens to have the same ID.
 type toolRequest struct {
+	shared            bool
 	server            *remoteServer
 	ext               *installedExtension // nil for built-in language servers
 	root, name, scope string
@@ -86,12 +88,14 @@ func (r toolRequest) grant(loc toolpath.Location) toolGrant {
 	if source == "" {
 		source = r.ext.dir
 	}
-	return toolGrant{r.root, r.ext.ID, source, r.ext.grant(), r.name, r.scope, loc, toolpath.Location{}}
+	return toolGrant{r.shared, r.root, r.ext.ID, source, r.ext.grant(), r.name, r.scope, loc, toolpath.Location{}}
 }
 
 func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 	r := toolRequest{ext: x, root: a.root, name: name, scope: scope}
-	if a.workspace != nil && (x == nil || a.serverRequest().scope == scope && a.serverRequest().ext == x) {
+	if a.workspace != nil && scope == "process" && x != nil {
+		r.root = a.webProcessRoot()
+	} else if a.workspace != nil && (x == nil || a.serverRequest().scope == scope && a.serverRequest().ext == x) {
 		r.root = a.languageRoot()
 	}
 	return a.boundTool(r)
@@ -99,7 +103,7 @@ func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 func (a *app) boundTool(r toolRequest) toolRequest {
 	r.lookup = a.lookup(r.extensionID(), r.group(), r.name)
 	g, ok := a.projectGrant(r)
-	r.node = g.Node
+	r.node, r.shared = g.Node, g.Shared
 	if !a.restricted() && ok && g == r.grant(g.Location) && (r.ext == nil || a.extensionAllowed(r.ext)) {
 		r.approved = g.Location
 	}
@@ -194,9 +198,70 @@ func (a *app) reviewTool(r toolRequest, done func(bool)) {
 	}, cancel)
 }
 
+// WebView programs run on the desktop. Never use a workspace descriptor
+// as a directory or silently substitute another folder for an SSH project.
+func (a *app) webProcessRoot() string {
+	if a.workspace == nil {
+		return a.root
+	}
+	f := a.activeFolder()
+	if f.ssh != nil || f.restricted {
+		return ""
+	}
+	return f.Path
+}
+
+func (a *app) processFolders() []string {
+	var roots []string
+	for _, f := range a.workspace.folders {
+		if f.ssh == nil && !f.restricted {
+			roots = append(roots, f.Path)
+		}
+	}
+	return roots
+}
+
+// Store explicit grants for today's folders. New folders never inherit them.
+func (a *app) shareProcess(r toolRequest, loc toolpath.Location) {
+	r.shared = true
+	for _, root := range a.processFolders() {
+		r.root = root
+		g, _ := a.projectGrant(r)
+		r.approved = g.Location
+		a.rememberTool(r, loc)
+	}
+}
+
+// Individually approved processes do not share their directories.
+func (a *app) processRoots(r toolRequest) []string {
+	if a.workspace == nil {
+		return nil
+	}
+	roots := []string{r.root}
+	if r.shared {
+		for _, root := range a.processFolders() {
+			if root == roots[0] {
+				continue
+			}
+			r.root = root
+			if g, ok := a.projectGrant(r); ok && g == r.grant(r.approved) {
+				roots = append(roots, root)
+			}
+		}
+	}
+	return roots
+}
+
+func (a *app) currentToolRoot(r toolRequest) bool {
+	if r.scope == "process" && r.ext != nil && a.workspace != nil {
+		return r.root != "" && r.root == a.webProcessRoot()
+	}
+	return a.root == r.root || a.workspace != nil && a.languageRoot() == r.root
+}
+
 func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Location, err error, done func(bool)) {
 	valid := func() bool {
-		if a.remote != nil || a.root != r.root && (a.workspace == nil || a.languageRoot() != r.root) {
+		if a.remote != nil || !a.currentToolRoot(r) {
 			return false
 		}
 		if r.ext == nil {
@@ -222,6 +287,9 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Loc
 		return
 	}
 	list := []menuAction{choice(iconClose, "Deny", deny)}
+	if a.workspace != nil && r.scope == "process" {
+		list = append(list, choice(iconFolder, r.root, nil))
+	}
 	label := r.name
 	if r.ext == nil && r.scope == "typescript" {
 		if len(local) > 0 {
@@ -248,17 +316,29 @@ func (a *app) askTool(r toolRequest, loc toolpath.Location, local []toolpath.Loc
 			list = append(list, section("Outside this project", choice(iconRight, loc.Path, func() { a.askTool(r, loc, nil, nil, done) }))...)
 		}
 	} else if err == nil {
-		list = append(list, choice(iconCheck, "Allow for this project", func() {
-			if !valid() {
-				deny()
-				return
+		allow := func(shared bool) func() {
+			return func() {
+				if !valid() {
+					deny()
+					return
+				}
+				if r.lookup.Override != "" && r.lookup.Override != a.lookup(r.extensionID(), r.group(), r.name).Override {
+					a.setToolOverride(true, r.settingsID(), r.name, r.lookup.Override)
+				}
+				if shared {
+					a.shareProcess(r, loc)
+				} else {
+					r.shared = false
+					a.rememberTool(r, loc)
+				}
+				done(true)
 			}
-			if r.lookup.Override != "" && r.lookup.Override != a.lookup(r.extensionID(), r.group(), r.name).Override {
-				a.setToolOverride(true, r.settingsID(), r.name, r.lookup.Override)
-			}
-			a.rememberTool(r, loc)
-			done(true)
-		}))
+		}
+		if r.scope == "process" && a.workspace != nil && len(a.processFolders()) > 1 {
+			list = append(list, choice(iconCheck, "Allow for this folder", allow(false)), choice(iconCheck, "Allow for all local folders", allow(true)))
+		} else {
+			list = append(list, choice(iconCheck, "Allow for this project", allow(false)))
+		}
 	}
 	list = append(list, choice(iconFolderOpen, "Browse…", func() { a.browseTool("", set, deny) }))
 	if len(local) > 0 {
@@ -316,7 +396,7 @@ func (c *extensionClient) authorize(a *app, call uint64, r toolRequest, done fun
 	c.worker(call, func() {
 		loc, local, err := r.discover(false)
 		c.post(func(a *app) {
-			if a.extensions.client != c || a.root != r.root || !a.extensionAllowed(r.ext) {
+			if a.extensions.client != c || !a.currentToolRoot(r) || !a.extensionAllowed(r.ext) {
 				done(r, errToolDenied)
 				return
 			}
@@ -336,11 +416,32 @@ func (c *extensionClient) authorize(a *app, call uint64, r toolRequest, done fun
 }
 
 func (a *app) workerAddress(x *installedExtension, id string) string {
+	return a.workerAddressAt(x, id, a.webProcessRoot())
+}
+
+// Revocation also covers workers started before switching folders.
+func (a *app) workerAddresses(x *installedExtension, id string) []string {
+	if a.workspace == nil {
+		return []string{a.workerAddress(x, id)}
+	}
+	var addresses []string
+	for _, f := range a.workspace.folders {
+		if f.ssh == nil {
+			addresses = append(addresses, a.workerAddressAt(x, id, f.Path))
+		}
+	}
+	return addresses
+}
+
+func (a *app) workerAddressAt(x *installedExtension, id, root string) string {
 	name := x.Permissions.Processes[id][0]
 	// Stopping an existing worker still needs its original location after
 	// launching tools has been disabled.
-	r := toolRequest{root: a.root, ext: x, name: name, scope: "process"}
-	loc := a.ToolGrants[r.key()].Location
+	r := toolRequest{root: root, ext: x, name: name, scope: "process"}
+	loc := a.ToolGrants[a.toolGrantKey(r)].Location
+	if a.workspace != nil {
+		id += "\x00" + root
+	}
 	return backgroundAddress(a.root, x, id+"\x00"+loc.Path+"\x00"+loc.Target)
 }
 

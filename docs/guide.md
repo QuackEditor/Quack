@@ -798,7 +798,7 @@ The branch panel stays open after a switch.
 
 Right-click a file in the tree and choose **Timeline**. The sidebar lists local saves and Git commits for that file, newest first. The filter button lets you hide either source or open **Timeline settings**. Git follows renames on the current branch. Local snapshots belong to the project and file path.
 
-When the newest local save matches the file on disk, it appears as **Current**. Click it to open the editable file with any unsaved changes intact. Right-click it for the same menu as in the file tree.
+When the newest local save matches the file on disk, it appears as **Current**. Click it to open the editable file with any unsaved changes intact.
 
 Click an earlier version or use **↑** and **↓** to preview a change. The green and red counts before the time show lines added and removed. A save compares with the previous local snapshot. A commit compares with its Git parent, even if you staged only part of a save. Both sides are read-only. Press **Enter** to move focus into the preview.
 

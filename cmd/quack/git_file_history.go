@@ -52,11 +52,10 @@ func (r *gitReader) fileChange(c *historyCommit) {
 func (a *app) revisionMenu(e event, i int) {
 	h := a.history
 	c := h.rows[i]
-	h.selected = i
 	if c.file.current {
-		a.showFileMenu(e, entry{name: h.file})
 		return
 	}
+	h.selected = i
 	var actions []menuAction
 	if c.file.blob != "" {
 		actions = append(actions, menuAction{icon: iconUndo, label: "Restore and Save", run: func() {

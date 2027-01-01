@@ -45,13 +45,12 @@ func TestTimelineLocal(t *testing.T) {
 	if h.rows[0].subject != "Current" {
 		t.Fatal(h.rows[0])
 	}
-	a.revisionMenu(event{}, 0)
-	if m := a.treeMenu; m == nil || !m.fileTree || m.item.name != name || m.action(5).label != "Timeline" {
-		t.Fatal(m)
-	}
-	a.treeMenu = nil
 	a.chooseHistory(1, -1, false)
 	p := waitRevision(t, a)
+	a.historyMenu(event{button: 3}, 0, historyHit{})
+	if a.treeMenu != nil || h.selected != 1 || a.revision != p {
+		t.Fatal("right-clicking Current should leave the preview and selection unchanged")
+	}
 	a.chooseHistory(0, -1, false)
 	if a.revision != nil || a.doc() != d || a.focus != "code" {
 		t.Fatal("Current should open the live document")

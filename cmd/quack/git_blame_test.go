@@ -28,6 +28,51 @@ func waitBlame(t *testing.T, a *app) {
 	}
 }
 
+func TestGitBlameHashes(t *testing.T) {
+	a := scrollApp()
+	a.prefs.FileBlame, a.prefs.GitAvatars = true, avatarOff
+	a.git.branch = "main"
+	a.doc().src = &source{}
+	prepareStatusPainter(a)
+	a.blame.key = a.blameKey()
+	draw := func(id string, width int) []quad {
+		a.w = width
+		a.full()
+		a.list, a.blame.hits = nil, nil
+		a.blame.rows = map[int]attribution{0: {id: id, author: "Quack", when: time.Now().Unix()}}
+		a.drawBlame(a.doc(), 0, 100, a.Width, 500, a.codeRight(), false)
+		var marks []quad
+		for _, q := range a.list {
+			if q.color != a.dim && q.color != a.border {
+				marks = append(marks, q)
+			}
+		}
+		return marks
+	}
+	id := "abc1234" + strings.Repeat("0", 33)
+	wide := draw(id, 1200)
+	if len(wide) != 7 || a.blameAt(int(wide[0].x), 100).id != id {
+		t.Fatal("expected seven clickable hash glyphs", wide)
+	}
+	// The seven-pixel test font puts the author first and the age last.
+	left := a.Width + 7
+	right := a.Width + a.blameWidth(a.doc()) - 7
+	if int(wide[0].x) < left+7*len("Quack")+8 || int(wide[6].x+wide[6].w) != right-7*len("now")-6 {
+		t.Fatal("expected author, hash, age", wide)
+	}
+	other := draw("abc1235", 1200)
+	if len(other) != 7 || other[0].color == wide[0].color {
+		t.Fatal("different commits have the same tint", other)
+	}
+	narrow := draw(id, 560)
+	if len(narrow) != 1 || narrow[0].color != wide[0].color || narrow[0].w != 3 || int(narrow[0].h) != a.lh {
+		t.Fatal("expected matching compact marker", narrow)
+	}
+	if marks := draw("", 1200); len(marks) != 0 || len(a.blame.hits) != 0 {
+		t.Fatal("uncommitted line has a hash or link", marks)
+	}
+}
+
 func TestGitBlameDraft(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root, run := gitFixture(t)

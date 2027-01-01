@@ -124,7 +124,7 @@ func TestStartLayoutTallPanel(t *testing.T) {
 		if d.h != projectDuckSize || d.y < top || d.y+d.h > bottom || abs(2*d.y+d.h-top-bottom) > 1 {
 			t.Fatal("duck not centered above panel", d, top, bottom)
 		}
-		if l.showName || l.pathText != "" || l.tip.h != 0 || l.actions != [len(startActions)]box{} {
+		if l.showName || l.name != "" || l.tip.h != 0 || l.actions != [len(startActions)]box{} {
 			t.Fatal("expected only the duck above a tall panel", l)
 		}
 		if a.editorRegion(d.x+d.w/2, d.y+d.h/2) != editorDuck {
@@ -218,7 +218,7 @@ func TestTipShuffle(t *testing.T) {
 			for _, elapsed := range []time.Duration{tipOut, tipOut + tipIn} {
 				a.animateTip(now.Add(elapsed))
 				next := a.startLayout()
-				if next.duck != l.duck || next.actions != l.actions || next.path != l.path ||
+				if next.duck != l.duck || next.actions != l.actions || next.title != l.title ||
 					next.tip.y != l.tip.y || next.tip.x+next.tip.w/2 != l.tip.x+l.tip.w/2 {
 					t.Fatal("the stack or tip heading moved between tips", l.tip, next.tip)
 				}

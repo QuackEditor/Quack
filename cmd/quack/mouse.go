@@ -311,10 +311,10 @@ func (a *app) editorRegion(x, y int) editorRegion {
 			if l.duck.has(x, y) {
 				return editorDuck
 			}
-			if a.workspace != nil && l.title.has(x, y) {
-				return editorWorkspaceTitle
-			}
-			if l.path.has(x, y) {
+			if l.title.has(x, y) {
+				if a.workspace != nil {
+					return editorWorkspaceTitle
+				}
 				return editorRootPath
 			}
 			if s := l.folders; y >= s.header && y < s.header+s.height {

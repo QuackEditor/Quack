@@ -27,13 +27,13 @@ func (a *app) endStartName(save bool) {
 }
 
 type startLayout struct {
-	title           box
-	duck, path, tip box
-	showName        bool
-	pathText        string
-	folders         scrollList
-	actions         [len(startActions)]box
-	lines           []tipLine
+	title     box
+	duck, tip box
+	showName  bool
+	name      string
+	folders   scrollList
+	actions   [len(startActions)]box
+	lines     []tipLine
 }
 
 // Center the whole stack between the bars. Reserve the status bar even before
@@ -63,20 +63,14 @@ func (a *app) startLayout() startLayout {
 	if a.root != "" && head+nameHeight+rows <= room {
 		l.showName = true
 		head += nameHeight
-		if head+pathHeight+rows <= room {
-			if a.workspace == nil {
-				l.pathText = a.fitName(&a.ui, a.root, width-2*startCopyWidth-8)
-				head += pathHeight
-			} else {
-				n := len(a.workspace.folders)
-				const stride = 21
-				// Keep the outer spacing of one path, tightening only the gaps between folders.
-				visible := min(n, 1+(room-head-rows-pathHeight)/stride)
-				l.folders = scrollList{pos: &a.startFolders, motion: &a.wheel, stride: stride, count: n, height: visible * stride}
-				l.folders.bound()
-				if visible > 0 {
-					head += pathHeight + (visible-1)*stride
-				}
+		if a.workspace != nil && head+pathHeight+rows <= room {
+			n := len(a.workspace.folders)
+			const stride = 21
+			visible := min(n, 1+(room-head-rows-pathHeight)/stride)
+			l.folders = scrollList{pos: &a.startFolders, motion: &a.wheel, stride: stride, count: n, height: visible * stride}
+			l.folders.bound()
+			if visible > 0 {
+				head += pathHeight + (visible-1)*stride
 			}
 		}
 	}
@@ -97,19 +91,22 @@ func (a *app) startLayout() startLayout {
 		}
 	}
 	l.duck = box{x - projectDuckSize/2, y, projectDuckSize, projectDuckSize}
-	if l.showName && a.workspace != nil {
-		name := a.title()
-		if a.focus == startNameFocus {
-			name = a.startName.text
+	if l.showName {
+		if a.workspace == nil {
+			l.name = a.fitName(&a.heading, filepath.Base(a.root), width-2*startCopyWidth-8)
+			w := a.width(&a.heading, l.name)
+			l.title = box{x - w/2, y + projectDuckSize + 5, w + startCopyWidth, 32}
+		} else {
+			name := a.title()
+			if a.focus == startNameFocus {
+				name = a.startName.text
+			}
+			w := min(max(16, width-32), max(16, a.width(&a.heading, name)+8))
+			l.title = box{x - w/2, y + projectDuckSize + 5, w, 32}
+			l.name = a.fitName(&a.heading, name, width-40)
 		}
-		w := min(max(16, width-32), max(16, a.width(&a.heading, name)+8))
-		l.title = box{x - w/2, y + projectDuckSize + 5, w, 32}
 	}
 	l.folders.header = y + projectDuckSize + 38
-	if l.pathText != "" {
-		w := a.width(&a.ui, l.pathText)
-		l.path = box{x - w/2, y + projectDuckSize + 38, w + startCopyWidth, 24}
-	}
 	w := min(340, width-16)
 	for i := range l.actions {
 		l.actions[i] = box{x - w/2, y + head + i*actionRow, w, actionRow}
@@ -136,25 +133,12 @@ func (a *app) drawStart() {
 	if l.actions[0].h == 0 {
 		return
 	}
-	if l.showName && a.focus == startNameFocus {
-		b := l.title
-		b.x += 3
-		b.w -= 3
-		a.inputBox(&a.startName, b, "", true)
-	} else if l.showName {
-		project := filepath.Base(a.root)
-		if a.workspace != nil {
-			project = a.title()
-		}
-		name := a.fitName(&a.heading, project, a.w-a.Width-40)
-		a.label(&a.heading, x-a.width(&a.heading, name)/2, y+30, name, a.fg)
-	}
 	region := outsideEditor
 	if a.focused && a.drag == "" && !a.confirming() {
 		region = a.editorRegion(a.mx, a.my)
 	}
-	if l.pathText != "" {
-		a.drawStartPath(l, region == editorRootPath)
+	if l.showName {
+		a.drawStartTitle(l, region == editorRootPath)
 	}
 	if s := l.folders; s.height > 0 {
 		clip := a.clip
@@ -162,7 +146,12 @@ func (a *app) drawStart() {
 		for i := s.index(s.header); i < s.count && s.origin()+i*s.stride < s.header+s.height; i++ {
 			b, label := a.startFolderRow(s, i)
 			id := editorFolderPath + editorRegion(i)
-			a.drawPathCopy(b, label, region == id, id)
+			color := a.dim
+			if region == id {
+				color = a.fg
+			}
+			a.text(b.x, b.y+16, label, color)
+			a.drawPathCopy(b, region == id, id)
 		}
 		if s.limit() > 0 {
 			a.drawScrollbar(s, a.w-6, false)
@@ -188,24 +177,30 @@ func (a *app) drawStart() {
 // The copy icon belongs to the target, but the path stays centered without it.
 const startCopyWidth = 24
 
-func (a *app) drawStartPath(l startLayout, over bool) {
-	a.drawPathCopy(l.path, l.pathText, over, editorRootPath)
+func (a *app) drawStartTitle(l startLayout, over bool) {
+	b := l.title
+	if a.focus == startNameFocus {
+		b.x += 3
+		b.w -= 3
+		a.inputBox(&a.startName, b, "", true)
+		return
+	}
+	x := l.duck.x + l.duck.w/2 - a.width(&a.heading, l.name)/2
+	a.label(&a.heading, x, b.y+25, l.name, a.fg)
+	if a.workspace == nil {
+		a.drawPathCopy(b, over, editorRootPath)
+	}
 }
 
 func (a *app) startFolderRow(s scrollList, i int) (box, string) {
 	width := a.w - a.Width
-	label := a.fitName(&a.ui, a.workspace.folders[i].Path, width-2*startCopyWidth-32)
+	label := a.fitName(&a.ui, a.workspace.folders[i].shortName(), width-2*startCopyWidth-32)
 	w := a.width(&a.ui, label)
 	return box{a.Width + width/2 - w/2, s.origin() + i*s.stride, w + startCopyWidth, s.stride}, label
 }
 
-func (a *app) drawPathCopy(b box, path string, over bool, id editorRegion) {
+func (a *app) drawPathCopy(b box, over bool, id editorRegion) {
 	copied := !a.rootCopied.IsZero() && (a.copiedFolder == id || a.copiedFolder == outsideEditor && id == editorRootPath)
-	color := a.dim
-	if over {
-		color = a.fg
-	}
-	a.text(b.x, b.y+16, path, color)
 	if !over && !copied {
 		return
 	}
@@ -214,16 +209,19 @@ func (a *app) drawPathCopy(b box, path string, over bool, id editorRegion) {
 	a.icon(icon, right-startCopyWidth/2+2, b.y+b.h/2, color)
 	// A narrow window only has room for the check.
 	if copied && right+4+a.width(&a.small, "Copied") <= a.w-8 {
-		a.note(right+4, b.y+16, "Copied", color)
+		a.note(right+4, b.y+b.h/2+5, "Copied", color)
 	}
 }
 
-func (a *app) copyRoot(id editorRegion) {
-	path := a.root
+func (a *app) startCopyPath(id editorRegion) string {
 	if id >= editorFolderPath {
-		path = a.workspace.folders[id-editorFolderPath].Path
+		return a.workspace.folders[id-editorFolderPath].Path
 	}
-	if !copyText(path) {
+	return a.root
+}
+
+func (a *app) copyRoot(id editorRegion) {
+	if !copyText(a.startCopyPath(id)) {
 		a.copyFailed("path")
 		return
 	}

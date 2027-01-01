@@ -84,6 +84,9 @@ func TestTimelineLocal(t *testing.T) {
 	if len(rows) != 4 || rows[0].subject != "Restored" || rows[2].subject != "Saved" {
 		t.Fatal(rows)
 	}
+	if f := rows[0].file; f.plus != 1 || f.minus != 1 || f.before != rows[2].file.blob {
+		t.Fatal("Restore and Save should compare with the prior contents", f)
+	}
 	press(a, "Z", ctrl)
 	if contents(d.root) != "new original\n" {
 		t.Fatal("lost draft")
@@ -414,7 +417,26 @@ func TestTimelineCurrentAboveEvents(t *testing.T) {
 	if len(a.list) != 1+len("Current") {
 		t.Fatal("expected only the file icon and Current label", a.list)
 	}
-	h.selected = 1
+	if h.rows[1].file.plus != 247 || h.rows[1].file.minus != 0 || h.rows[2].file.minus != 247 || h.rows[2].file.plus != 0 {
+		t.Fatal("wrong recovery counts", h.rows[1].file, h.rows[2].file)
+	}
+	for i, want := range map[int][2]int{1: {247, 0}, 2: {0, 247}} {
+		a.chooseHistory(i, -1, false)
+		p := waitRevision(t, a)
+		if len(p.hunks) != 1 || p.hunks[0].added != want[0] || p.hunks[0].removed != want[1] {
+			t.Fatal("incorrect event diff", i, p.hunks)
+		}
+	}
+	a.chooseHistory(0, -1, false)
+	a.typed("draft ")
+	a.revisionMenu(event{}, 1)
+	if a.treeMenu == nil || len(a.treeMenu.actions) != 1 || a.treeMenu.actions[0].label != "Compare with Current" {
+		t.Fatal("restoring Current must not overwrite edits", a.treeMenu)
+	}
+	a.chooseTreeAction(0)
+	if p := waitRevision(t, a); p.restore || !p.draft.dirty() {
+		t.Fatal("comparison lost the draft")
+	}
 	h.timelineRows = append(h.timelineRows, historyCommit{file: &fileVersion{}, id: "1234567", when: now.Unix() + 1})
 	h.filterTimeline()
 	if !h.rows[0].file.current || h.selected != 2 || h.rows[h.selected].subject != "Restored" {

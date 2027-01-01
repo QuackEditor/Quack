@@ -72,14 +72,20 @@ func matchesSavedFile(ctx context.Context, root string, remote *sshProject, f *f
 func localTimeline(dir, name string) ([]historyCommit, error) {
 	list, err := timelineEntries(dir, true)
 	var rows []historyCommit
-	var previous string
+	var previous snapshot
+	var prior string
+	deleted := false
 	for _, v := range list {
 		if v.event != "" {
-			if previous == "" {
+			if previous.path == "" {
 				continue
 			}
+			f := &fileVersion{local: true, event: v.event, path: name, before: previous.path, blob: previous.path, plus: -1}
 			title := "Deleted"
 			switch v.event {
+			case timelineDelete:
+				f.plus, f.minus = 0, previous.lines
+				deleted = true
 			case timelineRename:
 				label, err := os.ReadFile(v.path)
 				if err != nil || len(label) == 0 {
@@ -88,24 +94,33 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 				title = "Renamed · " + string(label)
 			case timelineRestore:
 				title = "Restored"
+				// Older recovery markers had no detail. A preceding
+				// deletion still identifies the empty baseline.
+				detail, _ := os.ReadFile(v.path)
+				if string(detail) == "recovery" || len(detail) == 0 && deleted {
+					f.before, f.plus = "", previous.lines
+				} else if prior != "" {
+					// Restore and Save rewrote an existing file.
+					f.before, f.plus, f.minus = prior, previous.added, previous.removed
+				}
+				deleted = false
 			}
-			f := &fileVersion{local: true, event: v.event, path: name, before: previous, blob: previous, plus: -1}
 			id := fmt.Sprintf("%s-%d", v.event[1:], v.when)
 			rows = append(rows, historyCommit{file: f, id: id, subject: title, when: v.when / 1e9})
 			continue
 		}
-		f := &fileVersion{local: true, path: name, blob: v.path, before: previous, plus: v.added, minus: v.removed}
-		if previous == "" {
+		f := &fileVersion{local: true, path: name, blob: v.path, before: previous.path, plus: v.added, minus: v.removed}
+		if previous.path == "" {
 			// A first capture (including a Trash backup) has no local
 			// predecessor. Its size isn't a count of edited lines.
 			f.plus, f.minus = -1, -1
 		}
 		label := "Saved"
-		if v.original != 0 && previous == "" {
+		if v.original != 0 && previous.path == "" {
 			f.original = true
 			label = "Original version"
 		}
-		previous = v.path
+		prior, previous = previous.path, v
 		rows = append(rows, historyCommit{file: f, id: fmt.Sprintf("save-%d", v.when), subject: label, when: v.when / 1e9})
 	}
 	slices.Reverse(rows)

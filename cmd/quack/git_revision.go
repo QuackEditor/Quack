@@ -165,6 +165,9 @@ func (a *app) openRevision(c historyCommit, restore, historical bool) {
 		} else if c.file.before == "" {
 			p.leftTitle = "Empty file"
 		}
+		if c.file.event == timelineDelete {
+			p.rightTitle = "Deleted"
+		}
 		if c.file.from != "" {
 			p.leftPath = c.file.from
 		}
@@ -254,7 +257,12 @@ func (p *revisionPreview) start(root string) {
 			if historical {
 				r.old, r.err = load(file.before)
 				if r.err == nil {
-					r.next, r.err = load(file.blob)
+					// Keep the pre-deletion blob for Compare with Current.
+					after := file.blob
+					if file.event == timelineDelete {
+						after = ""
+					}
+					r.next, r.err = load(after)
 				}
 				if r.err == nil {
 					current = r.next.root

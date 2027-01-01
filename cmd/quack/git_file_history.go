@@ -59,11 +59,16 @@ func (a *app) revisionMenu(e event, i int) {
 	h.selected = i
 	var actions []menuAction
 	if c.file.blob != "" {
-		actions = append(actions, menuAction{icon: iconUndo, label: "Restore and Save", run: func() {
-			if a.history == h && !h.stale() {
-				a.previewRevision(c, true)
-			}
-		}})
+		// Local events can reference the same saved bytes as Current.
+		// Reapplying them would only discard unsaved edits.
+		current := h.rows[0].file
+		if !c.file.local || !current.current || c.file.blob != current.blob {
+			actions = append(actions, menuAction{icon: iconUndo, label: "Restore and Save", run: func() {
+				if a.history == h && !h.stale() {
+					a.previewRevision(c, true)
+				}
+			}})
+		}
 		actions = append(actions, choice(iconCompare, "Compare with Current", func() {
 			if a.history == h && !h.stale() {
 				a.previewRevision(c, false)

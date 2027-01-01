@@ -133,7 +133,7 @@ func (a *app) queueSave(target *tab, include func(*tab) bool, mode saveMode) boo
 			item.snapshot = *t.doc
 			item.capture = a.captureTimeline(t.Name, t.doc)
 			if mode == saveRestore {
-				item.capture.job.event = timelineRestore
+				item.capture.job.event, item.capture.job.eventDetail = timelineRestore, "revision"
 			}
 			if format && (a.remoteFor(t.Name) == nil || a.remoteFor(t.Name).server != nil) && !t.doc.binary() && !t.doc.readOnly {
 				id := a.FormatOnSave[formatSuffix(t.Name)]

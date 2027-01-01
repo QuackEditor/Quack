@@ -300,6 +300,7 @@ func (c timelineCapture) recoverDeleted(root, name string, remote *sshProject, p
 	if err == nil && c.writer != nil {
 		j := c.job
 		j.after, j.when, j.event = data, time.Now().UnixNano(), timelineRestore
+		j.eventDetail = "recovery"
 		j.done = make(chan struct{})
 		c.writer.queue <- j
 		<-j.done

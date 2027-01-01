@@ -40,6 +40,7 @@ func timelineEventType(name string) timelineEvent {
 }
 
 type timelineWrite struct {
+	eventDetail             string
 	event                   timelineEvent
 	dir, name               string
 	move                    *timelineMove
@@ -238,7 +239,7 @@ func (j timelineWrite) store() error {
 			err = j.saveSnapshot(files)
 		}
 		if err == nil && j.event != "" {
-			err = j.recordEvent(j.dir, j.event, "")
+			err = j.recordEvent(j.dir, j.event, j.eventDetail)
 		}
 	}
 	if err == nil && j.budget > 0 {

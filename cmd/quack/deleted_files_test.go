@@ -104,7 +104,7 @@ func TestRecoverDeletedSafety(t *testing.T) {
 func TestRecoverDeletedAfterSave(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")
-	a.typed("new ")
+	a.typed("new\n")
 	a.saveFiles(false)
 	if !a.finishSave(true) {
 		t.Fatal(a.notice)
@@ -129,7 +129,13 @@ func TestRecoverDeletedAfterSave(t *testing.T) {
 	if len(old.versions) != 2 {
 		t.Fatal("old history unreachable")
 	}
-	must(t, restoreDeleted(a.root, "a.go", old.versions[1].path))
+	capture := timelineCapture{a.timelineWriter(), a.timelineJob("a.go", a.prefs)}
+	must(t, capture.recoverDeleted(a.root, "a.go", nil, old.versions[1].path))
+	rows, err := localTimeline(a.timelineDir("a.go"), "a.go")
+	must(t, err)
+	if len(rows) != 4 || rows[0].file.plus != 1 || rows[0].file.minus != 0 || rows[0].file.before != "" {
+		t.Fatal("expected recovery of the original one-line version", rows)
+	}
 	data, err := os.ReadFile(path)
 	must(t, err)
 	if string(data) != "hello world\n" {

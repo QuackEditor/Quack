@@ -24,7 +24,7 @@ If the two match exactly, Timeline hides the duplicate original. Without an earl
 
 Quack creates missing folders and opens the recovered file. It leaves existing files untouched.
 
-Moving a file to Trash in Quack adds **Deleted** to its Timeline. Recovering it adds **Restored**, even when you choose the most recent version. **Restore and Save** also adds **Restored** when it writes a revision. These entries point to the file contents at the time of each action. The recovery picker lists only saved versions.
+Moving a file to Trash in Quack adds **Deleted** to its Timeline. Recovering it adds **Restored**, even when you choose the most recent version. **Restore and Save** also adds **Restored** when it writes a revision. Deleting a file shows every line removed. Recovery shows every line in the selected version added back. Restoring over an existing file shows the changes from the preceding save. When an event points to the **Current** snapshot, its menu offers **Compare with Current** and omits **Restore and Save**. The recovery picker lists only saved versions.
 
 Recovery uses local Timeline snapshots. Quack brings older history into the shared Timeline as you browse or save files. For older snapshots that lack a filename, open the original project, choose **Find older history by path...** and enter the original project-relative path. A file deleted outside Quack can be recovered if Quack recorded its path and contents before deletion.
 

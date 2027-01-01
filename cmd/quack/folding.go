@@ -256,10 +256,31 @@ func shiftFoldView(f *foldSet, row *position, old, next *tree, edits []viewEdit)
 
 // Share the gutter with line numbers and leave the Git marker lane clear.
 // Do no local range detection until the pointer enters the gutter.
-const foldInset = 15
+const (
+	foldInset     = 15
+	foldRadius    = 5
+	foldGutterEnd = foldInset - foldRadius // last pixel before the Git marker lane
+)
+
+// Entering the line numbers reveals the arrows. Inside that area only
+// moving onto, off or between arrow targets changes the highlight.
+func (a *app) foldHoverChanged(x, y, wasX, wasY int) bool {
+	if !a.prefs.LineNumbers || a.zen {
+		return false
+	}
+	code := a.codeX()
+	inside, wasInside := x <= code-foldGutterEnd, wasX <= code-foldGutterEnd
+	if !inside && !wasInside || !a.canFold() {
+		return false
+	}
+	if inside != wasInside {
+		return true
+	}
+	return a.foldHit(x, y) != a.foldHit(wasX, wasY)
+}
 
 func (a *app) foldHit(x, y int) int {
-	if !a.prefs.LineNumbers || a.zen || !a.canFold() || abs(x-(a.codeX()-foldInset)) >= 6 || y < a.editorTop() || y >= a.editorFloor() || a.editorSeparatorAt(x, y) {
+	if !a.prefs.LineNumbers || a.zen || !a.canFold() || abs(x-(a.codeX()-foldInset)) > foldRadius || y < a.editorTop() || y >= a.editorFloor() || a.editorSeparatorAt(x, y) {
 		return -1
 	}
 	s := a.editorList()
@@ -316,7 +337,7 @@ func (a *app) drawFolds(s scrollList, d *document) {
 		return
 	}
 	x := a.codeX() - foldInset
-	hover := a.mx >= a.editorLeft() && a.mx < a.codeX() && a.my >= s.top() && a.my < a.editorFloor() && !a.popupOpen() && !a.editorSeparatorAt(a.mx, a.my)
+	hover := a.mx >= a.editorLeft() && a.mx <= x+foldRadius && a.my >= s.top() && a.my < a.editorFloor() && !a.popupOpen() && !a.editorSeparatorAt(a.mx, a.my)
 	anchor := -1
 	if a.treeMenu != nil && a.passive == nil {
 		anchor = a.treeMenu.foldLine - 1
@@ -341,7 +362,7 @@ func (a *app) drawFolds(s scrollList, d *document) {
 		if closed {
 			color = a.blue
 		}
-		if line == anchor || hover && abs(a.mx-x) < 6 && a.my >= y && a.my < y+a.lh {
+		if line == anchor || hover && abs(a.mx-x) <= foldRadius && a.my >= y && a.my < y+a.lh {
 			color = a.fg
 		}
 		a.icon(foldIcon(!closed), x, y+a.lh/2, color)

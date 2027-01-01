@@ -931,7 +931,7 @@ func (a *app) mouse(e event) {
 			// A single motion event can cross the entire tree or minimap.
 			// Skip repainting only when both endpoints share a region.
 			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
-				a.paint = a.paint || region == editorText && (a.inGutter(x) || a.inGutter(wasX)) || a.onSplit(x) != a.onSplit(wasX) ||
+				a.paint = a.paint || region == editorText && a.foldHoverChanged(x, y, wasX, wasY) || a.onSplit(x) != a.onSplit(wasX) ||
 					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
 				if len(a.blame.hits) > 0 && a.blameAt(x, y) != a.blameAt(wasX, wasY) {
 					a.paint = true

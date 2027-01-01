@@ -108,7 +108,7 @@ func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 	s := a.editorList()
 	row := a.baseRow(s.index(y))
 	h := g.open
-	gutter := abs(x-a.markerX()) <= 6 && (h != nil || !a.prefs.LineNumbers || x > a.codeX()-10)
+	gutter := abs(x-a.markerX()) <= 6 && (h != nil || !a.prefs.LineNumbers || x > a.codeX()-foldGutterEnd)
 	if h != nil && row >= h.line && row < h.viewRow(h.line) && y >= s.origin() {
 		if row == h.line || gutter {
 			return h, true

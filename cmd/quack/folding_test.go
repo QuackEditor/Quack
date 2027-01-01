@@ -78,6 +78,29 @@ func TestFoldGutterNavigation(t *testing.T) {
 	}
 }
 
+func TestFoldGutterHover(t *testing.T) {
+	a := foldApp()
+	code, y := a.codeX(), a.editorList().origin()+4
+	a.mx, a.my = code+20, y
+	move := func(x, y int, want bool) {
+		t.Helper()
+		a.paint = false
+		a.mouse(event{kind: evMouse, x: x, y: y})
+		if a.paint != want {
+			t.Fatalf("at (%d,%d) repaint=%v, want %v", x, y, a.paint, want)
+		}
+	}
+	move(a.markerX(), y, false)
+	move(code-25, y, true)
+	move(code-26, y, false)
+	move(code-foldInset, y, true)
+	move(code-foldInset, y+1, false)
+	move(code-foldInset, y+a.lh, true)
+	move(code-25, y, true)
+	move(a.markerX(), y, true)
+	move(code+20, y, false)
+}
+
 func TestFoldGutterMenu(t *testing.T) {
 	a := foldApp()
 	a.h = 600

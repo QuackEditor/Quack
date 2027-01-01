@@ -129,6 +129,60 @@ func TestGitBlameDraft(t *testing.T) {
 	}
 }
 
+func TestGitBlameScrollCache(t *testing.T) {
+	root, run := gitFixture(t)
+	must(t, os.WriteFile(filepath.Join(root, "file"), []byte(strings.Repeat("line\n", 12*blamePage+7)), 0644))
+	run("add", "file")
+	run("commit", "-qm", "root")
+	a := historyApp(t, root)
+	defer a.blame.stop()
+	a.open("file")
+	a.prefs.FileBlame = true
+	now := time.Now()
+	scroll := func(line int) {
+		a.editorList().moveTo(line * a.lh)
+		a.tickBlame(now)
+	}
+	scroll(0)
+	if a.blame.pending == nil || !a.blame.due.IsZero() {
+		t.Fatal("file blame waited for idle")
+	}
+	waitBlame(t, a)
+	scroll(blamePage - 60)
+	if a.blame.pending == nil || a.blame.rows[blamePage-60].original != blamePage-59 {
+		t.Fatal("missing prefetch before the visible rows run out")
+	}
+	waitBlame(t, a)
+	for _, line := range []int{520, 800, 490, 60, 810, 0} {
+		scroll(line)
+		if a.blame.pending != nil || !a.blame.due.IsZero() || a.blame.rows[line].original != line+1 {
+			t.Fatalf("cached scroll to %d started work or lost attribution", line)
+		}
+	}
+	for i := 2; i <= 12; i++ {
+		scroll(i*blamePage + 2)
+		waitBlame(t, a)
+		if a.blame.rows[i*blamePage].original != i*blamePage+1 || len(a.blame.rows) > 8*blamePage {
+			t.Fatalf("page %d: cached %d lines", i, len(a.blame.rows))
+		}
+	}
+	scroll(0)
+	waitBlame(t, a)
+	if a.blame.rows[0].original != 1 {
+		t.Fatal("evicted row did not reload")
+	}
+	a.doc().set(point(0))
+	a.typed("new\n")
+	scroll(0)
+	if len(a.blame.rows) != 0 || a.blame.pending != nil || a.blame.due.IsZero() {
+		t.Fatal("edit did not invalidate and debounce")
+	}
+	waitBlame(t, a)
+	if a.blame.rows[0].id != "" || a.blame.rows[1].original != 1 {
+		t.Fatal("stale draft blame")
+	}
+}
+
 func TestGitBlameScrollLongestLine(t *testing.T) {
 	a := scrollApp()
 	prepareStatusPainter(a)

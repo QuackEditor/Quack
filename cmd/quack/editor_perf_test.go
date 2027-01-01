@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Run against either build. Set QUACK_EDITOR_BENCH to plain, wrapped or
-// toggled. Avoid the user's clipboard, preferences, sessions and repositories.
+// Run against either build. Set QUACK_EDITOR_BENCH to plain, wrapped,
+// toggled or folding. Avoid the user's clipboard, preferences, sessions and repositories.
 func TestEditorPerformance(t *testing.T) {
 	mode := os.Getenv("QUACK_EDITOR_BENCH")
 	if mode == "" {
@@ -23,6 +23,9 @@ func TestEditorPerformance(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	line := "\treturn renderDocument(source, options, selection, " + strings.Repeat("parameter, ", 9) + "last) // Καλημέρα 🌍 שלום\n"
+	if mode == "folding" {
+		line = "func example() {\n" + line + "}\n"
+	}
 	name := func(i int) string { return fmt.Sprintf("sample%02d.ts", i) }
 	for i := 0; i < 50; i++ {
 		must(t, os.WriteFile(filepath.Join(root, name(i)), []byte(strings.Repeat(line, 240)), 0600))
@@ -56,6 +59,26 @@ func TestEditorPerformance(t *testing.T) {
 			v = append(v, time.Since(start))
 		}
 		t.Logf("case=%s n=%d median=%.3f p95=%.3f max=%.3f slow=%d fps=%.2f", label, n, v.percentile(50), v.percentile(95), v.percentile(100), v.slow(), v.fps())
+	}
+	if mode == "folding" {
+		measure("open", 48, func(i int) { a.openMode(name(i+1), false) })
+		a.switchTab(0)
+		a.focus = "code"
+		for _, phase := range []string{"plain", "collapsed"} {
+			a.stopScroll()
+			a.editorList().moveTo(0)
+			a.doc().set(point(4))
+			a.reveal()
+			if phase == "collapsed" {
+				a.foldCommand(foldAll, 0)
+				if a.doc().folds == nil {
+					t.Fatal("no folds")
+				}
+			}
+			measure(phase+"-typing", 120, func(i int) { a.typed("x"); a.tick() })
+			measure(phase+"-scroll", 160, func(i int) { a.editorList().moveTo(i * a.lh) })
+		}
+		return
 	}
 	mem := func(n int) {
 		runtime.GC()

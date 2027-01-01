@@ -55,7 +55,12 @@ func (a *app) plainTypeText(d *document, s string) {
 	}
 }
 func (a *app) navigate(e event) { a.editor().navigate(a, e) }
-func (a *app) reveal()          { a.editor().reveal(a) }
+func (a *app) reveal() {
+	if d := a.doc(); d != nil && d.folds != nil {
+		a.exposeFold(d, d.root.prefix(d.main().Head).lines)
+	}
+	a.editor().reveal(a)
+}
 func (a *app) editorList() scrollList {
 	s := a.editor().editorList(a)
 	if v := a.providerChoices(); v != nil {

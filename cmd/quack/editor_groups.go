@@ -109,15 +109,16 @@ func (g *editorGroup) remove(t *tab) {
 type editorView struct {
 	Carets    []cursor
 	Row, Col  position
-	ASCII     bool `json:",omitempty"`
-	HexCols   int  `json:",omitempty"`
+	ASCII     bool     `json:",omitempty"`
+	HexCols   int      `json:",omitempty"`
+	Folds     *foldSet `json:",omitempty"`
 	wrap      *wrapLayout
 	index     cursorIndex
 	movements cursorHistory
 }
 
 func (d *document) view() editorView {
-	return editorView{d.carets, d.row, d.col, d.asciiColumn, d.hexCols, d.wrap, d.cursorView, d.movements}
+	return editorView{d.carets, d.row, d.col, d.asciiColumn, d.hexCols, d.folds, d.wrap, d.cursorView, d.movements}
 }
 
 func (d *document) swapView(v *editorView) {
@@ -126,6 +127,7 @@ func (d *document) swapView(v *editorView) {
 	if d.binary() && v.HexCols > 0 {
 		d.hexCols = v.HexCols
 	}
+	d.folds = v.Folds
 	d.wrap, d.cursorView, d.movements = v.wrap, v.index, v.movements
 	*v = old
 }
@@ -136,7 +138,8 @@ func (t *tab) useView(g *editorGroup) {
 	}
 	if v := t.parked[g]; v != nil {
 		if t.doc == nil {
-			old := &editorView{Carets: t.Carets, Row: t.Row, Col: t.Col, ASCII: t.ASCII}
+			old := &editorView{Carets: t.Carets, Row: t.Row, Col: t.Col, ASCII: t.ASCII, Folds: t.Folds}
+			t.Folds = v.Folds
 			if len(t.CursorDeltas) > 0 {
 				old.Carets = unpackCursors(t.CursorDeltas)
 			}
@@ -186,7 +189,9 @@ func (d *document) shiftViews(old, next *tree, edits []viewEdit) {
 		e := edits[i-1]
 		return e.after + max(0, p-e.end)
 	}
+	d.folds = shiftFoldView(d.folds, &d.row, old, next, edits)
 	for _, v := range d.parked {
+		v.Folds = shiftFoldView(v.Folds, &v.Row, old, next, edits)
 		// Keep the first visible source line anchored when a sibling
 		// inserts or deletes lines above it.
 		if row := int(v.Row); row > 0 && row < old.lines() && old.lines() != next.lines() {

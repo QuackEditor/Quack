@@ -87,6 +87,7 @@ type server struct {
 	provider       *diagnosticProvider
 	diagnosticURI  string
 	diagnostics    diagnosticInbox
+	folding        bool
 	tokens         tokenSession
 	disk           diskFiles
 }

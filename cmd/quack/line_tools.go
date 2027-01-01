@@ -16,11 +16,14 @@ func (a *app) askText(hint, text string, submit func(string)) {
 // Visit a bounded prefix of each line from an immutable snapshot. The
 // callback can scan a longer line separately, without buffering it all.
 func visitLines(ctx context.Context, t *tree, visit func(row, at, end int, line []byte) bool) error {
-	const prefix = 4096
-	buf := make([]byte, min(128<<10, t.len()))
+	return visitLinesFrom(ctx, t, 0, 4096, visit)
+}
+
+func visitLinesFrom(ctx context.Context, t *tree, start, prefix int, visit func(row, at, end int, line []byte) bool) error {
+	buf := make([]byte, min(128<<10, t.len()-start))
 	var line []byte
-	row, at := 1, 0
-	for p := 0; p < t.len(); {
+	row, at := 1, start
+	for p := start; p < t.len(); {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

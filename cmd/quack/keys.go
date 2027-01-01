@@ -430,7 +430,11 @@ func (a *app) plainNavigate(e event) {
 			if e.key == "Up" {
 				step = -1
 			}
-			at = t.offset(clamp(y+step, 0, t.lines()-1), x, d.indent.size())
+			dst := y + step
+			if d.folds != nil && a.revision == nil {
+				dst = d.folds.source(d.folds.view(y) + step)
+			}
+			at = t.offset(clamp(dst, 0, t.lines()-1), x, d.indent.size())
 		case "PageUp", "PageDown":
 			x, y := t.xy(at, d.indent.size())
 			row := a.viewRow(y)

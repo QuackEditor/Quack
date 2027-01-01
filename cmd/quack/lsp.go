@@ -31,6 +31,7 @@ type lspClient struct {
 	diagnostics diagnosticState
 	colors      chan *lspbridge.TokenReport
 	semantic    *semanticState
+	folds       atomic.Pointer[lspbridge.FoldReport]
 	tokenID     atomic.Uint64
 	latest      atomic.Pointer[lspbridge.ServerStatus]
 	status      *lspbridge.ServerStatus // last state consumed by the UI
@@ -85,6 +86,11 @@ func (c *lspClient) receive(out io.Reader) {
 		}
 		if r.Server != nil {
 			c.latest.Store(r.Server)
+			postWake()
+			continue
+		}
+		if r.Folds != nil {
+			c.folds.Store(r.Folds)
 			postWake()
 			continue
 		}

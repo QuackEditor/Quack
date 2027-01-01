@@ -51,6 +51,9 @@ func (a *app) toggleHunk(h *gitHunk) {
 		return
 	}
 	g.pick = diffPick{anchor: -1, head: -1}
+	if a.doc().folds != nil {
+		a.setFolds(nil)
+	}
 	g.open, g.row = h, a.doc().row
 	s := a.editorList()
 	// Keep the context still if the whole change already fits. For a
@@ -72,7 +75,12 @@ func (a *app) toggleHunk(h *gitHunk) {
 	a.paint = true
 }
 
-func (a *app) markerX() int { return a.codeX() - 8 }
+func (a *app) markerX() int {
+	if a.prefs.LineNumbers && a.changes.open == nil {
+		return a.codeX() - 5
+	}
+	return a.codeX() - 8
+}
 
 // A selected source row takes precedence over a marker on right-click.
 // Virtual diff rows and unselected markers keep their own actions.
@@ -100,7 +108,7 @@ func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 	s := a.editorList()
 	row := a.baseRow(s.index(y))
 	h := g.open
-	gutter := abs(x-a.markerX()) <= 6
+	gutter := abs(x-a.markerX()) <= 6 && (h != nil || !a.prefs.LineNumbers || x > a.codeX()-10)
 	if h != nil && row >= h.line && row < h.viewRow(h.line) && y >= s.origin() {
 		if row == h.line || gutter {
 			return h, true
@@ -114,7 +122,7 @@ func (a *app) gutterHit(x, y int) (*gitHunk, bool) {
 	if hit := g.at(a.sourceLine(gap)); hit != nil && hit != h && hit.added == 0 && a.visualRow(a.baseRow(gap)) == gap && abs(y-s.origin()-gap*a.lh) <= 6 {
 		return hit, true
 	}
-	if hit := g.at(h.sourceLine(row)); hit != nil && hit.added > 0 && y >= s.origin() && row < s.count {
+	if hit := g.at(a.plainSourceLine(row)); hit != nil && hit.added > 0 && y >= s.origin() && row < s.count {
 		return hit, true
 	}
 	return nil, false

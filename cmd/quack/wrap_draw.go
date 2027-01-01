@@ -284,6 +284,11 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 			a.clip = pane
 		}
 		a.shiftX = scrollShift{}
+		if d.folds != nil && p == nil && s.to == s.end && issues == nil && label == nil && !ending && len(preview.spans) == 0 {
+			if r, ok := d.folds.at(line); ok {
+				a.foldLabel(r, x+width*a.cw, y, x0, right)
+			}
+		}
 		if a.passive == nil && !a.zen && !d.readOnly && (a.prefs.FileBlame && s.sub == 0 || a.prefs.LineBlame && active && line == act && s.to == s.end) {
 			inline := a.prefs.LineBlame && active && line == act && issues == nil && s.to == s.end
 			a.drawBlame(d, line, y, edge, x+width*a.cw+extra, right, inline)
@@ -292,6 +297,7 @@ func (a *app) wrappedDrawCodePane(list scrollList, d *document, edge, right int)
 	if p == nil {
 		list.hint.draw(a, list, pane, x0, scrollShift{})
 		a.drawMarkers(list)
+		a.drawFolds(list, d)
 	}
 	a.shiftY = scrollShift{}
 	a.full()

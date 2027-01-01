@@ -64,6 +64,7 @@ type mapMark struct {
 }
 
 type mapMarks struct {
+	folds       *foldSet
 	first, open *gitHunk
 	split       bool
 	alignment   *revisionAlignment
@@ -135,7 +136,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 	var tints [2][mapRows]byte
 	n := min(count, mapRows)
 	fill := func(row []byte, start, height int, kind byte) (int, int) {
-		start, end := rows.view(start), rows.view(start+height)
+		start, end := rows.view(m.folds.view(start)), rows.view(m.folds.view(start+height))
 		lo, hi := mapSampleRange(start, end, count, n)
 		for j := lo; j < hi; j++ {
 			row[j] = kind
@@ -185,7 +186,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 		i++
 		if len(hunks) > mapRows {
 			i += sort.Search(len(hunks)-i, func(j int) bool {
-				lo2, _ := mapSampleRange(rows.view(startRow(&hunks[i+j])), 0, count, n)
+				lo2, _ := mapSampleRange(rows.view(m.folds.view(startRow(&hunks[i+j]))), 0, count, n)
 				return lo2 > lo
 			})
 		}
@@ -199,6 +200,7 @@ func (m *mapMarks) update(g *diffTracker, p *revisionPreview, count int, rows wr
 // Problem reports and Git changes arrive independently. Cache the projected
 // ranges until either the file's report or its display geometry changes.
 type mapProblems struct {
+	folds        *foldSet
 	first        *lspbridge.Diagnostic
 	open         *gitHunk
 	split        *revisionAlignment
@@ -234,7 +236,7 @@ func (a *app) updateMapProblems(count int, rows *visualRows) {
 		if split != nil {
 			return rows.view(split.rightRows.view(line))
 		}
-		return rows.view(open.viewRow(line))
+		return rows.view(m.folds.view(open.viewRow(line)))
 	}
 	n := min(count, mapRows)
 	var marks [mapRows]byte
@@ -362,6 +364,16 @@ func (a *app) drawMinimap(s scrollList) {
 		var rows wrapIndex
 		if wrapped {
 			rows.rows = m.rows
+		}
+		var folds *foldSet
+		if a.revision == nil && a.changes.open == nil {
+			folds = a.doc().folds
+		}
+		if m.marks.folds != folds {
+			m.marks = mapMarks{folds: folds}
+		}
+		if m.problems.folds != folds {
+			m.problems = mapProblems{folds: folds}
 		}
 		m.marks.update(&a.changes, a.revision, s.count, rows)
 		a.updateMapProblems(s.count, rows.rows)

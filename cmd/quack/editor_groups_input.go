@@ -403,7 +403,9 @@ func (a *app) groupMouse(e event) bool {
 			a.withGroup(g, func(*document) {
 				switch a.editorRegion(e.x, e.y) {
 				case editorText:
-					if !a.inGutter(e.x) {
+					if a.inGutter(e.x) && a.foldHit(e.x, e.y) >= 0 {
+						icon = cursorHand
+					} else if !a.inGutter(e.x) {
 						icon = cursorText
 						if a.prefs.EnableLSP && !e.settled {
 							a.scheduleHover(e.x, e.y)

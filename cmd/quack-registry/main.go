@@ -29,7 +29,13 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected manifest, readme, icon, screenshot, screenshot2x, validate, docs or site")
+		return errors.New("expected manifest, readme, icon, screenshot, screenshot2x, validate, docs, handbook or site")
+	}
+	if args[0] == "handbook" {
+		if len(args) != 4 {
+			return errors.New("usage: handbook <gh-pages> <docs-folder> <revision>")
+		}
+		return generateHandbook(args[1], args[2], args[3])
 	}
 	if args[0] == "docs" {
 		if len(args) != 2 {

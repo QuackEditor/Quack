@@ -39,6 +39,7 @@ type docResult struct {
 
 type document struct {
 	File, Title, Description, URL string
+	Root, Source                  string
 	Body                          template.HTML
 	Sections                      []docSection
 	Contents                      []docLink
@@ -125,6 +126,12 @@ func sectionText(h *ast.Heading, source []byte) string {
 }
 
 func readDocs(dir string) ([]*document, error) {
+	return readCollection(dir, docsRoot, "https://github.com/QuackEditor/extensions/blob/main/docs/")
+}
+
+var screenshot = regexp.MustCompile(`^images/[a-z0-9-]+[.]png$`)
+
+func readCollection(dir, base, source string) ([]*document, error) {
 	md := goldmark.New(goldmark.WithExtensions(extension.GFM,
 		highlight.NewHighlighting(highlight.WithFormatOptions(chroma.WithClasses(true)))))
 	files := map[string]*docSource{}
@@ -146,7 +153,7 @@ func readDocs(dir string) ([]*document, error) {
 		if err != nil {
 			return err
 		}
-		d := &document{File: name, URL: docsRoot}
+		d := &document{File: name, URL: base, Root: base, Source: source + name}
 		if !d.Home() {
 			d.URL += strings.TrimSuffix(name, ".md") + "/"
 		}
@@ -177,7 +184,7 @@ func readDocs(dir string) ([]*document, error) {
 	// Use the grouped lists in the landing page for both navigation and reading order.
 	sections := []docSection{}
 	pages := []*document{home.document}
-	order := []docLink{{Label: "Overview", URL: docsRoot}}
+	order := []docLink{{Label: "Overview", URL: base}}
 	listed := map[string]bool{home.File: true}
 	for name, s := range files {
 		err = ast.Walk(s.root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -186,6 +193,14 @@ func readDocs(dir string) ([]*document, error) {
 			}
 			if h, ok := node.(*ast.Heading); ok && s == home && h.Level == 2 {
 				sections = append(sections, docSection{Title: string(h.Text(s.source))})
+			}
+			if img, ok := node.(*ast.Image); ok && base == "/docs/" {
+				file := string(img.Destination)
+				info, err := fs.Stat(root, file)
+				if !screenshot.MatchString(file) || err != nil || !info.Mode().IsRegular() || len(img.Text(s.source)) == 0 {
+					return ast.WalkStop, fmt.Errorf("%s: invalid screenshot or missing description: %s", name, file)
+				}
+				img.Destination = []byte(base + file)
 			}
 			link, ok := node.(*ast.Link)
 			if !ok {

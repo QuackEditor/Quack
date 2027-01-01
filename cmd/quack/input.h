@@ -65,7 +65,12 @@ static Input pollInput(int timeout, SDL_Window *win, Frame *frame, QuackTouchpad
         r.y = e.motion.y;
         break;
     case SDL_EVENT_MOUSE_WHEEL: {
-        float sign = e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1;
+        // Cocoa already applies Natural Scrolling to both deltas. SDL's
+        // FLIPPED flag describes that adjustment, so keep the delivered signs.
+        float sign = 1;
+#ifndef __APPLE__
+        if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) sign = -1;
+#endif
         r.wheelTime = SDL_NS_TO_MS(e.wheel.timestamp);
         r.wheelDevice = e.wheel.which;
         r.continuous = (e.wheel.which & 0xffff0000u) == QUACK_XI_SCROLL;

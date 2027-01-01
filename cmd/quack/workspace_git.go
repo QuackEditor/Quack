@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -534,11 +535,20 @@ func (f folderRepo) checkRemotePush(ctx context.Context) error {
 	return err
 }
 func (f *folderRepo) readRemote(ctx context.Context) error {
-	reply, err := f.server.request(ctx, remotehost.Request{Op: "git"})
+	reply, err := f.server.request(ctx, remotehost.Request{Op: "git", Git: remotehost.GitRequest{IncludeIgnored: true}})
 	if err != nil {
 		return err
 	}
-	return f.setGitSnapshot(reply.Git)
+	if err := f.setGitSnapshot(reply.Git); err != nil {
+		return err
+	}
+	for raw := range bytes.SplitSeq(reply.Git.Ignored, []byte{0}) {
+		name := filepath.FromSlash(string(bytes.TrimSuffix(raw, []byte{'/'})))
+		if recoveryPath(name) {
+			f.status.add(name, gitMark{kind: gitIgnored})
+		}
+	}
+	return nil
 }
 func (f *folderRepo) setGitSnapshot(g remotehost.GitReply) error {
 	f.revision = g.Revision

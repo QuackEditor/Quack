@@ -523,7 +523,7 @@ func (a *app) drawStatus() {
 			return
 		}
 	}
-	mark := a.git.mark(t.Name)
+	mark := a.displayMark(t.Name)
 	gitLabel, markWidth := "", 0
 	if mark.kind != gitClean {
 		gitLabel = mark.label()

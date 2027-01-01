@@ -20,6 +20,7 @@ import (
 // Only expose the operations the workspace review can submit. The project
 // cannot supply Git flags, environment, commands or credentials.
 type GitRequest struct {
+	IncludeIgnored                     bool   `json:",omitempty"`
 	Mode, ConflictRevision             string `json:",omitempty"`
 	Result                             []byte `json:"-"`
 	Operation, Expected, Name, Message string
@@ -36,6 +37,7 @@ func patchOptions() []string {
 }
 
 type GitReply struct {
+	Ignored                                []byte               `json:",omitempty"`
 	MergeHead, MergeMessage, AbortRevision string               `json:",omitempty"`
 	Plan                                   *MergePlan           `json:",omitempty"`
 	Conflict                               *MergeConflict       `json:",omitempty"`
@@ -246,6 +248,15 @@ func GitContext(ctx context.Context, root string, q GitRequest) (GitReply, error
 	reviewed.WriteString(status)
 	reply.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(reviewed.String()+"\x00"+config+"\x00"+upstream+"\x00"+merge+"\x00"+message)))
 	if q.Operation == "" {
+		// Ignored names are for display only. Keep them out of the
+		// worktree revision and the clean checks used by Git operations.
+		if q.IncludeIgnored {
+			ignored, err := git("", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+			if err != nil {
+				return reply, err
+			}
+			reply.Ignored = []byte(ignored)
+		}
 		return reply, nil
 	}
 	reply.Status = nil

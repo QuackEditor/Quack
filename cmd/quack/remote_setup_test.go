@@ -188,9 +188,23 @@ func TestRemoteWorkspaceGit(t *testing.T) {
 		if len(a.git.panel.repos) != 1 || a.selectedRepo().root != local {
 			t.Fatal("unapproved SSH folder in selector")
 		}
+		// Only the approved helper can report ignored files. They must
+		// not change the revision previously reviewed for the push.
+		must(t, os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("cache/\n*.tmp\n"), 0600))
+		must(t, os.Mkdir(filepath.Join(dir, "cache"), 0700))
+		must(t, os.WriteFile(filepath.Join(dir, "cache", "data"), []byte("cached"), 0600))
+		must(t, os.WriteFile(filepath.Join(dir, "extra.tmp"), nil, 0600))
 		a.WorkspaceSSH = map[string]bool{f.Path: true}
 		a.git.requested = true
 		waitRepoPanel(t, a)
+		for _, name := range []string{"cache", "cache/data", "extra.tmp"} {
+			if a.treeKind(entry{name: filepath.Join(f.key, name), dir: name == "cache"}) != gitIgnored {
+				t.Fatal("missing SSH ignore", name)
+			}
+		}
+		if r := a.git.panel.byKey[f.key]; r.revision != repo.revision || r.status.dirty {
+			t.Fatal("ignored files changed SSH Git state")
+		}
 		a.selectRepo(f.key)
 		waitRepoPanel(t, a)
 		if len(a.git.panel.repos) != 2 || a.selectedRepo().server != server || a.graph == nil || len(a.graph.rows) != 2 || a.graph.rows[0].subject != "remote commit" || len(a.graph.rows[0].refs) == 0 {

@@ -324,10 +324,33 @@ func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	heading.finish()
 }
 
+func (a *app) treeKind(e entry) gitKind {
+	if a.gitView != nil {
+		if e.dir {
+			return gitClean
+		}
+		if e.staged {
+			return a.git.staged[e.name].kind
+		}
+		return a.git.paths[e.name].work
+	}
+	g, name := a.displayGit(e.name)
+	kind := g.mark(name).kind
+	if e.dir {
+		kind = max(kind, g.folders[name])
+	}
+	return kind
+}
+
 func (a *app) treeColors(e entry, kind gitKind) (label, marker ink) {
 	marker = a.gitColor(kind)
-	if kind == gitIgnored || !e.dir && kind != gitClean || kind == gitUntracked && a.git.untrackedDir(e.name) {
+	if kind == gitIgnored || !e.dir && kind != gitClean {
 		return marker, marker
+	}
+	if kind == gitUntracked {
+		if g, name := a.displayGit(e.name); g.untrackedDir(name) {
+			return marker, marker
+		}
 	}
 	return a.fg, marker
 }
@@ -490,18 +513,7 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	} else {
 		a.fileIcon(x, mid, e.name)
 	}
-	kind := a.git.mark(e.name).kind
-	if a.gitView != nil {
-		if e.dir {
-			kind = gitClean
-		} else if e.staged {
-			kind = a.git.staged[e.name].kind
-		} else {
-			kind = a.git.paths[e.name].work
-		}
-	} else if e.dir {
-		kind = max(kind, a.git.folders[e.name])
-	}
+	kind := a.treeKind(e)
 	color, marker := a.treeColors(e, kind)
 	clip := a.clip
 	name := filepath.Base(e.name)

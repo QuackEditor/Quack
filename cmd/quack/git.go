@@ -119,6 +119,27 @@ func (g *gitStatus) mark(name string) gitMark {
 	return g.base
 }
 
+// Display paths are already clean. Strip the private workspace key exactly
+// once, independent of the repository selected in the status bar.
+func (a *app) displayGit(name string) (*gitStatus, string) {
+	if !a.workspaceGitEnabled() || a.restricted() {
+		return &a.git.gitStatus, name
+	}
+	if a.workspace == nil {
+		return a.statusGitState(), name
+	}
+	key, rel, _ := strings.Cut(name, string(filepath.Separator))
+	if r := a.git.panel.byKey[key]; r != nil {
+		return &r.status, rel
+	}
+	return &a.git.gitStatus, name
+}
+
+func (a *app) displayMark(name string) gitMark {
+	g, rel := a.displayGit(name)
+	return g.mark(rel)
+}
+
 func (g *gitStatus) add(name string, m gitMark) {
 	name = filepath.FromSlash(strings.TrimSuffix(name, "/"))
 	if name == "" || name == "." {

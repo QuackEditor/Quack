@@ -82,7 +82,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 		title.name, title.width, title.w = name, a.width(&a.files, name), 0
 	}
 	title.folder = folder
-	kind := a.git.mark(path).kind
+	kind := a.displayMark(path).kind
 	end := tabEnd
 	if kind.badge() != "" {
 		end += tabBadge
@@ -118,21 +118,22 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 }
 
 type tabStrip struct {
-	profile     tabProfile
-	view        box
-	gitDigest   [32]byte
-	extent      int
-	offset      position
-	follow      bool // Reveal the selection until the user scrolls away.
-	titles      []tabTitle
-	drag        *tabDrag
-	landing     *tabLanding
-	transition  *tabTransition
-	swapPreview bool
-	guest       closingGuest
-	opening     time.Time // first temporary Git tab in an empty preview slot
-	overview    string    // the last title of the commit's own tab
-	last        time.Time
+	profile       tabProfile
+	view          box
+	gitDigest     [32]byte
+	folderVersion uint64
+	extent        int
+	offset        position
+	follow        bool // Reveal the selection until the user scrolls away.
+	titles        []tabTitle
+	drag          *tabDrag
+	landing       *tabLanding
+	transition    *tabTransition
+	swapPreview   bool
+	guest         closingGuest
+	opening       time.Time // first temporary Git tab in an empty preview slot
+	overview      string    // the last title of the commit's own tab
+	last          time.Time
 }
 
 func (a *app) tabList() scrollList {
@@ -147,8 +148,8 @@ func (a *app) layoutTabs(space int) {
 	r := &a.tabRow
 	r.profile = a.prefs.tabProfile(topBar - tabTop)
 	// Avoid looking up every open path and its ancestors on each frame.
-	refresh := r.view.w != space || r.gitDigest != a.git.digest
-	r.gitDigest = a.git.digest
+	refresh := r.view.w != space || r.gitDigest != a.git.digest || r.folderVersion != a.git.panel.version
+	r.gitDigest, r.folderVersion = a.git.digest, a.git.panel.version
 	r.syncTitles(a.Tabs, a.Active)
 	r.view = box{a.tabStart(), 0, space, topBar}
 	r.extent = 0

@@ -14,6 +14,8 @@ import (
 type repoPanel struct {
 	workspaceGraph
 	folders      []folderRepo
+	byKey        map[string]*folderRepo // all workspace folders, before deduplicating repositories
+	version      uint64                 // invalidate cached tab colors when folder statuses arrive
 	localPending int
 	saved        map[string]bool
 	results      chan repoResult
@@ -37,6 +39,14 @@ func (a *app) repoSaved(name string) {
 		p.saved = map[string]bool{}
 	}
 	p.saved[f.key] = true
+	// A parent .gitignore can also affect a subfolder opened as its own root.
+	if r := p.byKey[f.key]; r != nil && r.snapshot.Root != "" && r.server == nil {
+		for key, other := range p.byKey {
+			if other.snapshot.Root == r.snapshot.Root {
+				p.saved[key] = true
+			}
+		}
+	}
 }
 
 func (p *repoPanel) stop() {
@@ -69,7 +79,10 @@ func (a *app) pollRepoPanel(now time.Time) {
 	p := &g.panel
 	if a.restricted() {
 		p.stop()
-		p.saved = nil
+		if p.byKey != nil {
+			p.version++
+		}
+		p.saved, p.byKey = nil, nil
 		p.workspaceGraph = workspaceGraph{}
 		g.requested = false
 		return
@@ -79,10 +92,12 @@ func (a *app) pollRepoPanel(now time.Time) {
 		case v, ok := <-p.results:
 			if !ok {
 				a.applyRepositories(distinctRepos(p.folders))
+				p.version++
 				p.stop()
 				break
 			}
 			p.folders[v.index] = v.repo
+			a.paint = true
 			if v.repo.server == nil {
 				p.localPending--
 			}
@@ -90,6 +105,7 @@ func (a *app) pollRepoPanel(now time.Time) {
 			// even when an earlier folder is waiting on SSH.
 			if p.repo.root == "" && (p.localPending == 0 && a.GitFolder == "" || v.repo.key == a.GitFolder && v.repo.status.branch != "") {
 				a.applyRepositories(distinctRepos(p.folders))
+				p.version++
 			}
 		default:
 			return
@@ -103,11 +119,15 @@ func (a *app) pollRepoPanel(now time.Time) {
 	p.folders = make([]folderRepo, len(folders))
 	var jobs []folderRepo
 	var indices []int
-	previous := make(map[string]*folderRepo)
-	if !g.requested {
-		for i := range p.repos {
-			previous[p.repos[i].key] = &p.repos[i]
+	// Keep the last snapshot visible while a folder refreshes. The
+	// worker only sends values, so these pointers stay on the UI thread.
+	previous := p.byKey
+	p.byKey = make(map[string]*folderRepo, len(folders))
+	for i, r := range folders {
+		if old := previous[r.key]; old != nil && old.server == r.server && old.root == r.root {
+			p.folders[i] = *old
 		}
+		p.byKey[r.key] = &p.folders[i]
 	}
 	// Start local checks first, but always use the source order for display.
 	for _, remote := range []bool{false, true} {
@@ -116,9 +136,6 @@ func (a *app) pollRepoPanel(now time.Time) {
 				continue
 			}
 			if !g.requested && !p.saved[r.key] {
-				if old := previous[r.key]; old != nil && old.server == r.server && old.root == r.root {
-					p.folders[i] = *old
-				}
 				continue
 			}
 			if !remote {

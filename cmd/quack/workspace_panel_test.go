@@ -153,3 +153,83 @@ func TestWorkspaceRepoStatusLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceTreeGitColors(t *testing.T) {
+	left, git := gitFixture(t)
+	right, _ := gitFixture(t)
+	write := func(root, name, body string) {
+		t.Helper()
+		path := filepath.Join(root, name)
+		must(t, os.MkdirAll(filepath.Dir(path), 0700))
+		must(t, os.WriteFile(path, []byte(body), 0600))
+	}
+	write(left, "src/main.go", "tracked")
+	git("add", "src/main.go")
+	git("commit", "-qm", "track main")
+	write(left, ".gitignore", "build/\n*.go\n")
+	write(right, ".gitignore", "*.txt\n")
+	for _, root := range []string{left, right} {
+		write(root, "build/out.bin", "cached")
+		write(root, "src/extra.go", "new")
+		write(root, "src/data.txt", "new")
+	}
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{
+		{Path: left, Name: "Project"}, {Path: right, Name: "Project"}, {Path: filepath.Join(left, "src")}, {Path: t.TempDir()},
+	}}))
+	a.palette = &themes[0]
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	if len(a.git.panel.repos) != 2 {
+		t.Fatal("nested folder should share its repository in the picker")
+	}
+	check := func(folder int, path string, dir bool, want gitKind, color ink) {
+		t.Helper()
+		e := entry{name: filepath.Join(a.workspace.folders[folder].key, path), dir: dir}
+		kind := a.treeKind(e)
+		label, _ := a.treeColors(e, kind)
+		if kind != want || label != color {
+			t.Fatalf("%s got %v/%x, want %v/%x", e.name, kind, label, want, color)
+		}
+	}
+	for i := range 2 {
+		a.selectRepo(a.workspace.folders[i].key)
+		check(0, "build", true, gitIgnored, a.muted)
+		check(0, "build/out.bin", false, gitIgnored, a.muted)
+		check(0, "src/extra.go", false, gitIgnored, a.muted)
+		check(0, "src/main.go", false, gitClean, a.fg)
+		check(0, "src/data.txt", false, gitUntracked, a.gitNew)
+		check(0, "src", true, gitUntracked, a.fg)
+		check(1, "build", true, gitUntracked, a.gitNew)
+		check(1, "build/out.bin", false, gitUntracked, a.gitNew)
+		check(1, "src/extra.go", false, gitUntracked, a.gitNew)
+		check(1, "src/data.txt", false, gitIgnored, a.muted)
+		check(2, "extra.go", false, gitIgnored, a.muted)
+		check(3, "src/data.txt", false, gitClean, a.fg)
+	}
+	a.scale = 1
+	a.files.glyphs = make(map[rune]glyph)
+	for _, r := range "extra.go · Project…" {
+		a.files.glyphs[r] = glyph{advance: 8}
+	}
+	a.open(filepath.Join(a.workspace.folders[0].key, "src", "extra.go"))
+	a.layoutTabs(600)
+	if a.tabRow.titles[0].kind != gitIgnored {
+		t.Fatal("ignored tab in unselected repository")
+	}
+	write(left, ".gitignore", "*.txt\n")
+	a.repoSaved(filepath.Join(a.workspace.folders[0].key, ".gitignore"))
+	waitRepoPanel(t, a)
+	a.layoutTabs(600)
+	if a.tabRow.titles[0].kind != gitUntracked {
+		t.Fatal("tab kept stale ignored color")
+	}
+	check(0, "build/out.bin", false, gitUntracked, a.gitNew)
+	check(0, "src/extra.go", false, gitUntracked, a.gitNew)
+	check(2, "extra.go", false, gitUntracked, a.gitNew)
+	check(2, "data.txt", false, gitIgnored, a.muted)
+	check(1, "src/data.txt", false, gitIgnored, a.muted)
+	a.setRestricted(true)
+	waitRepoPanel(t, a)
+	check(0, "src/data.txt", false, gitClean, a.fg)
+}

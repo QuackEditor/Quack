@@ -8,6 +8,9 @@ from pathlib import Path
 
 from timeline import END, FPS
 
+if "--encore" in sys.argv:
+    from encore import END
+
 movie = Path(sys.argv[1])
 
 

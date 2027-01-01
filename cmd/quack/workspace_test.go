@@ -195,6 +195,30 @@ func TestWorkspaceOffline(t *testing.T) {
 	if got := contents(s.doc().root); got != "my original\n" {
 		t.Fatalf("restored %q", got)
 	}
+	s.workspace.folders[1].failure = "Offline"
+	a := &app{session: s}
+	for _, quick := range []bool{false, true} {
+		a.quick = quick
+		query := "my original"
+		if quick {
+			query = "work"
+		}
+		out := make(chan result, 8)
+		jobs := a.workspaceQueries(nil, nil)
+		go searchWorkspace(t.Context(), jobs[1:], query, quick, false, out)
+		found, partial := false, false
+		for row := range out {
+			if row.path == name {
+				found = true
+			}
+			if strings.Contains(row.problem, "Offline") {
+				partial = true
+			}
+		}
+		if !found || !partial {
+			t.Fatal("missing offline results or indicator", quick, found, partial)
+		}
+	}
 	s.doc().typeText("new ", false)
 	must(t, s.persist())
 	s.close()

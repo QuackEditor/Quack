@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -18,6 +20,8 @@ type folderQuery struct {
 	drafts    map[string]*tree
 	recent    []string
 	options   matchOptions
+	offline   bool
+	cached    map[string]string
 }
 
 func (a *app) workspaceQueries(drafts map[string]*tree, recent []string) []folderQuery {
@@ -54,9 +58,93 @@ func (a *app) folderQueries(drafts map[string]*tree, recent []string, options ma
 				j.recent = append(j.recent, rel)
 			}
 		}
+		if f.ssh != nil && f.failure == "Offline" {
+			a.snapshotOffline(&j)
+		}
 		jobs = append(jobs, j)
 	}
 	return jobs
+}
+
+// Only use files already retained by the editor. Never send a search to
+// a disconnected host or populate its cache by walking the project.
+func (a *app) snapshotOffline(j *folderQuery) {
+	j.offline = true
+	j.cached = map[string]string{}
+	if j.drafts == nil {
+		j.drafts = map[string]*tree{}
+	}
+	for _, t := range a.Tabs {
+		if t.diff != nil || t.Untitled || t.page != nil {
+			continue
+		}
+		name := t.Name
+		if a.workspace != nil {
+			owner, rel := a.folderFor(name)
+			if owner == nil || owner.key != j.key {
+				continue
+			}
+			name = rel
+		}
+		if t.doc != nil {
+			j.cached[name] = ""
+			if !t.doc.binary() {
+				j.drafts[name] = t.doc.root
+			}
+		} else if t.offline != "" {
+			j.cached[name] = ""
+			if !t.Binary && !t.dirty() && t.Size <= 8<<20 {
+				j.cached[name] = t.offline
+			}
+		}
+	}
+}
+
+func (j folderQuery) searchOffline(ctx context.Context, query string, quick, symbols bool, out chan<- result) {
+	select {
+	case out <- result{problem: "Offline · open files only"}:
+	case <-ctx.Done():
+		close(out)
+		return
+	}
+	for _, name := range sortedPaths(j.cached) {
+		if ctx.Err() != nil {
+			close(out)
+			return
+		}
+		if quick && !symbols {
+			if subsequence(strings.ToLower(name), strings.ToLower(query)) {
+				select {
+				case out <- result{path: name, pos: -1}:
+				case <-ctx.Done():
+					close(out)
+					return
+				}
+			}
+			continue
+		}
+		path := j.cached[name]
+		if path == "" || !j.options.scoped(name) {
+			continue
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		b, err := io.ReadAll(io.LimitReader(f, (8<<20)+1))
+		f.Close()
+		if err == nil && len(b) <= 8<<20 && !binarySample(b, false) {
+			j.drafts[name] = (*tree)(nil).replace(0, 0, string(b[bomSize(b):]))
+		}
+	}
+	switch {
+	case symbols:
+		j.symbols(ctx, query, out)
+	case quick:
+		close(out)
+	default:
+		searchSources(ctx, j.root, query, j.drafts, out, j.remote, true, j.options)
+	}
 }
 
 func searchWorkspace(ctx context.Context, jobs []folderQuery, query string, quick, symbols bool, out chan<- result) {
@@ -81,6 +169,8 @@ func searchWorkspace(ctx context.Context, jobs []folderQuery, query string, quic
 			defer func() { <-pool }()
 			rows := make(chan result, 32)
 			switch {
+			case job.offline:
+				go job.searchOffline(ctx, query, quick, symbols, rows)
 			case symbols:
 				go job.symbols(ctx, query, rows)
 			case quick:
@@ -90,7 +180,9 @@ func searchWorkspace(ctx context.Context, jobs []folderQuery, query string, quic
 			}
 			for row := range rows {
 				if row.problem != "" {
-					row.problem = job.key + " · " + row.problem
+					if job.key != "" {
+						row.problem = job.key + " · " + row.problem
+					}
 				} else {
 					if !filepath.IsLocal(row.path) {
 						continue
@@ -140,7 +232,7 @@ func (j folderQuery) symbols(ctx context.Context, query string, out chan<- resul
 		}
 	}
 	s.projectOutlines(ctx, emit)
-	if j.remote == nil || ctx.Err() != nil {
+	if j.offline || j.remote == nil || ctx.Err() != nil {
 		return
 	}
 	// Filter on the host so the desktop only receives candidate lines.
@@ -188,6 +280,8 @@ func (a *app) workspaceSymbols() {
 	jobs := []folderQuery{{remote: a.remote, drafts: drafts}}
 	if a.workspace != nil {
 		jobs = a.folderQueries(drafts, nil, matchOptions{}, true, false)
+	} else if a.searchOffline() {
+		a.snapshotOffline(&jobs[0])
 	}
 	var replies chan lspbridge.Reply
 	if c := a.lsp; c != nil && c.prefix == a.languagePrefix() && c.server == a.activeRemoteServer() && a.lspAvailable() {
@@ -246,4 +340,8 @@ func collectWorkspaceSymbols(ctx context.Context, jobs []folderQuery, query stri
 			}
 		}
 	}
+}
+
+func (a *app) searchOffline() bool {
+	return a.remote != nil && a.remote.watch != nil && a.remote.watch.delay > 0
 }

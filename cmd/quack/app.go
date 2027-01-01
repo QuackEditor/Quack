@@ -992,6 +992,12 @@ func (a *app) runSearch() {
 			go searchWorkspace(ctx, a.workspaceQueries(nil, recent), quickPattern(a.search.text), true, false, a.output)
 			return
 		}
+		if a.searchOffline() {
+			j := folderQuery{remote: a.remote}
+			a.snapshotOffline(&j)
+			go j.searchOffline(ctx, quickPattern(a.search.text), true, false, a.output)
+			return
+		}
 		go quickFileSearch(ctx, a.root, quickPattern(a.search.text), a.output, a.remote, recent)
 		return
 	}
@@ -1009,6 +1015,12 @@ func (a *app) runSearch() {
 	}
 	if a.workspace != nil {
 		go searchWorkspace(ctx, a.workspaceQueries(drafts, nil), a.search.text, false, false, a.output)
+		return
+	}
+	if a.searchOffline() {
+		j := folderQuery{remote: a.remote, drafts: drafts, options: a.options}
+		a.snapshotOffline(&j)
+		go j.searchOffline(ctx, a.search.text, false, false, a.output)
 		return
 	}
 	go searchProject(ctx, a.root, a.search.text, drafts, a.output, a.remote, a.options)

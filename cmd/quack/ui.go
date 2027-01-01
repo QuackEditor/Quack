@@ -492,13 +492,16 @@ func (a *app) drawSidebarPane(p sidebarPane) {
 	a.full()
 }
 
-func (a *app) drawRowHighlight(y, height int, selected, over bool) {
+func (a *app) drawRowHighlight(y, height int, selected, over bool) ink {
 	if selected {
 		a.fill(0, y, a.Width, height, a.active)
 		a.fill(0, y, 2, height, a.blue)
+		return a.active
 	} else if over {
 		a.fill(0, y, a.Width, height, a.hover)
+		return a.hover
 	}
+	return a.pane
 }
 
 func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
@@ -517,7 +520,7 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 		selected = !e.staged && e.name != "" && e.name == a.activeName()
 	}
 	entryH := p.stride
-	a.drawRowHighlight(y, entryH, selected, over)
+	bg := a.drawRowHighlight(y, entryH, selected, over)
 	mid := y + entryH/2
 	baseline := mid + a.fileBaseline
 	x := 12 + depth*16
@@ -566,8 +569,10 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 	if showBadge {
 		room -= badgeSpace
 	}
+	branchEnd := 0
 	if a.workspace != nil && e.depth == 0 && e.dir && a.workspace.byKey[e.name] != nil {
 		f := a.workspace.byKey[e.name]
+		f.branchBadge = box{}
 		status := f.failure
 		if status == "" && f.pending != nil && f.listing == nil {
 			status = "Connecting…"
@@ -579,11 +584,16 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 			room -= w + 18
 		}
 		name = f.shortName()
+		right := left + room - 9
+		if status == "" {
+			name = a.drawFolderBranch(f, left, mid, right-left, entryH, bg, over)
+			branchEnd = f.branchBadge.x + f.branchBadge.w
+		}
 		if f.ssh != nil {
 			host := " · " + strings.TrimPrefix(f.ssh.authority(), "ssh://")
-			right := left + room - 9
 			label := a.fitLabel(&a.files, name, room-9, ellipsisEnd)
 			left = a.label(&a.files, left, baseline, label, color)
+			left = max(left, branchEnd)
 			host = a.fitName(&a.small, host, right-left)
 			a.label(&a.small, left, baseline, host, a.dim)
 			a.clip = clip
@@ -600,7 +610,7 @@ func (a *app) drawTreeRow(p sidebarPane, idx, depth, y int, over bool) {
 		accent := a.diagnosticColor(severity)
 		a.drawSquiggle(left, left, end, y+entryH-1, accent)
 		if showBadge {
-			a.badge(end+13, mid, 7, problemIcon(severity), accent)
+			a.badge(max(end, branchEnd)+13, mid, 7, problemIcon(severity), accent)
 		}
 	}
 	a.clip = clip

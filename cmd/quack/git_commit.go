@@ -27,6 +27,9 @@ type commitLayout struct {
 // The message fills the sidebar. Its lines stop short of the buttons in
 // the bottom right corner of the frame.
 func (a *app) commitLayout() commitLayout {
+	if a.changesRepo() != nil {
+		return commitLayout{}
+	}
 	bottom := a.contentBottom() - a.searchFooterHeight()
 	// Leave room for both headers and at least one file in each tree.
 	search := a.searchRow()

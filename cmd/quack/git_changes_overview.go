@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 )
 
@@ -120,12 +121,16 @@ func (f *overviewFile) readUntracked(root string, total int) string {
 // Both sections share one replaceable preview. Keeping it frees the slot
 // for the other section, without displacing a file or commit preview.
 func (a *app) openChangesTab(e entry) {
+	key, label := "", e.gitSection()
+	if r := a.changesRepo(); r != nil {
+		key, label = r.key, r.label()+" · "+label
+	}
 	slot := -1
 	for i, t := range a.Tabs {
 		if t.diff == nil || t.diff.changes == nil {
 			continue
 		}
-		if t.diff.changes.staged == e.staged {
+		if t.diff.repoKey == key && t.diff.changes.staged == e.staged {
 			a.switchTab(i)
 			return
 		}
@@ -133,7 +138,7 @@ func (a *app) openChangesTab(e entry) {
 			slot = i
 		}
 	}
-	d := &keptDiff{changes: &e, label: e.gitSection()}
+	d := &keptDiff{changes: &e, label: label, repoKey: key}
 	t := &tab{Name: overviewTitle(d.label), Untitled: true, Preview: true, diff: d}
 	if slot < 0 {
 		slot = len(a.Tabs)
@@ -148,7 +153,15 @@ func (a *app) openChangesTab(e entry) {
 
 func (a *app) openChangesOverview(d *keptDiff) {
 	e := *d.changes
-	g := a.git.gitStatus
+	repo := folderRepo{root: a.root, status: a.git.gitStatus}
+	if d.repoKey != "" {
+		r := a.git.panel.byKey[d.repoKey]
+		if r == nil || !a.repoAvailable(*r) {
+			return
+		}
+		repo = *r
+	}
+	g := repo.status
 	title, count := "Staging area → Working tree", g.workCount
 	if e.staged {
 		title, count = "HEAD → Staged", len(g.staged)
@@ -163,8 +176,8 @@ func (a *app) openChangesOverview(d *keptDiff) {
 			}
 		}
 	}
-	o := loadOverview(a.root, title, count, func(ctx context.Context, root string) ([]overviewFile, error) {
-		files, err := g.changesOverview(ctx, root, e.staged)
+	o := loadOverview(repo.root, title, count, func(ctx context.Context, _ string) ([]overviewFile, error) {
+		files, err := repo.changesOverview(ctx, e.staged)
 		if len(folded) > 0 {
 			for i := range files {
 				files[i].folded = folded[files[i].name]
@@ -184,6 +197,13 @@ func (a *app) openChangesOverview(d *keptDiff) {
 
 // Take the same route as the sidebar, even when the file is folded away.
 func (a *app) openChangeFromOverview(name string, line int) {
+	if d := a.review.owner; d != nil && d.repoKey != "" && a.gitView == nil {
+		r := a.git.panel.byKey[d.repoKey]
+		if r == nil || !a.repoAvailable(*r) {
+			return
+		}
+		a.ensureFolderChanges(*r)
+	}
 	if a.gitView == nil {
 		a.toggleGitView()
 		if a.gitView == nil {
@@ -191,6 +211,9 @@ func (a *app) openChangeFromOverview(name string, line int) {
 		}
 	}
 	a.selectGit(entry{name: name, staged: a.review.item.staged})
+	if r := a.changesRepo(); r != nil {
+		name = filepath.Join(r.key, name)
+	}
 	if a.treeSelect < 0 {
 		return
 	}
@@ -210,7 +233,7 @@ func (a *app) openChangeFromOverview(name string, line int) {
 // Commit overviews and merge conflicts are read-only here.
 func (a *app) overviewStageButton(f *overviewFile, line, y, height int) (box, treeAction) {
 	r := a.review
-	if r == nil || r.page == nil || f.kind == gitConflict {
+	if a.workspace != nil || r == nil || r.page == nil || f.kind == gitConflict {
 		return box{}, treeAction{}
 	}
 	item := entry{name: f.name, staged: r.item.staged}

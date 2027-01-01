@@ -1201,6 +1201,12 @@ func (a *app) mouse(e event) {
 				m.item = a.entries[i]
 
 				if a.gitView != nil {
+					if r := a.changesRepo(); r != nil {
+						if !m.item.dir {
+							a.openFolderChange(*r, m.item, true)
+						}
+						return
+					}
 					if m.item.name == "" || m.item.staged && m.item.dir {
 						return
 					}

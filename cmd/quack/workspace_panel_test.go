@@ -73,10 +73,21 @@ func TestWorkspaceRepoPanel(t *testing.T) {
 	a.drawStatus()
 	b = a.status.git
 	clickAt(a, b.x+10, b.y+12)
-	if a.picker == nil || !strings.HasPrefix(a.picker.title.label, "Backend") || a.picker.menu[0].label != "a" {
-		t.Fatal("changes targeted the wrong repository")
+	if a.picker != nil || a.changesRepo() == nil || a.changesRepo().root != right || len(a.entries) != 3 || a.entries[1].name != "a" || a.gitView.split != 2 {
+		t.Fatal("changes targeted the wrong repository", a.entries)
 	}
-	a.finishCommands(false)
+	o := waitStageOverview(t, a)
+	if !a.showingKept() || a.review.item.staged || len(o.files) != 1 || o.files[0].name != "a" || !strings.Contains(a.current().title(), "Backend") {
+		t.Fatal("missing unstaged tab", o)
+	}
+	a.drawStatus()
+	b = a.status.git
+	clickAt(a, b.x+10, b.y+12)
+	if a.gitView != nil {
+		t.Fatal("changes did not toggle closed")
+	}
+	a.switchTab(0)
+	a.drawStatus()
 	b = a.status.branches
 	clickAt(a, b.x+10, b.y+12)
 	waitWorkspaceMerge(t, a)
@@ -233,4 +244,72 @@ func TestWorkspaceTreeGitColors(t *testing.T) {
 	a.setRestricted(true)
 	waitRepoPanel(t, a)
 	check(0, "src/data.txt", false, gitClean, a.fg)
+}
+
+func TestWorkspaceChangesFollowFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	left, _ := syncFixture(t)
+	right, git := syncFixture(t)
+	must(t, os.WriteFile(filepath.Join(left, "left-only"), []byte("new\n"), 0600))
+	must(t, os.WriteFile(filepath.Join(right, "a"), []byte("staged\n"), 0600))
+	git("add", "a")
+	must(t, os.WriteFile(filepath.Join(right, "a"), []byte("staged\nworking\n"), 0600))
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: left}, {Path: right}}}))
+	a.w, a.h = 1240, 700
+	prepareStatusPainter(a)
+	a.icons[iconFolder] = box{w: 20, h: 20}
+	a.strong = a.small
+	a.focused = true
+	a.rebuild()
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	clickChanges := func() {
+		a.drawStatus()
+		b := a.status.git
+		clickAt(a, b.x+10, b.y+12)
+	}
+	name := filepath.Join(a.workspace.folders[1].key, "a")
+	a.open(name)
+	a.LeftSidebarHidden = true
+	clickChanges()
+	o := waitStageOverview(t, a)
+	if a.LeftSidebarHidden || a.gitView == nil || a.gitView.split != 2 || len(a.entries) != 4 || !a.entries[3].staged || len(o.files) != 1 || o.files[0].name != "a" || o.added != 1 || o.removed != 0 {
+		t.Fatal("wrong unstaged changes", a.entries, o)
+	}
+	a.keepPreview()
+	kept := a.current()
+	a.openChangeFromOverview("a", 2)
+	if a.activeName() != name {
+		t.Fatal("opened wrong folder", a.activeName())
+	}
+	a.open(filepath.Join(a.workspace.folders[0].key, "a"))
+	waitRepoPanel(t, a)
+	clickChanges()
+	o = waitStageOverview(t, a)
+	if len(o.files) != 1 || o.files[0].name != "left-only" || a.current() == kept {
+		t.Fatal("reused other folder's overview", o)
+	}
+	for i, tab := range a.Tabs {
+		if tab == kept {
+			a.switchTab(i)
+			break
+		}
+	}
+	o = waitStageOverview(t, a)
+	if a.selectedRepo().root != right || len(o.files) != 1 || o.files[0].name != "a" {
+		t.Fatal("lost original repository", o)
+	}
+	a.openReview(entry{dir: true, staged: true})
+	o = waitStageOverview(t, a)
+	if !a.review.item.staged || o.removed != 1 {
+		t.Fatal("wrong staged overview", o)
+	}
+	git("reset", "-q", "HEAD", "--", "a")
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	o = waitStageOverview(t, a)
+	if len(o.files) != 0 || len(a.entries) != 3 || a.gitView.split != 2 {
+		t.Fatal("stale staged overview after refresh", a.entries, o)
+	}
 }

@@ -53,6 +53,9 @@ func (r *stageRequest) action(label string) treeAction {
 }
 
 func (a *app) stageEditorMenu(m *treeMenu) {
+	if a.changesRepo() != nil {
+		return
+	}
 	if a.gitView != nil && a.revision != nil && (a.review != nil || a.revision.working) {
 		p := a.revision
 		if !a.liveComparison(p) {

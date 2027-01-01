@@ -878,7 +878,12 @@ func (a *app) statusMouse(e event, wasY int) bool {
 				a.pickStatusBranch()
 			case statusGit:
 				if r := a.selectedRepo(); r != nil {
-					a.showRepoChanges(*r)
+					a.git.panel.followFile(a)
+					if old := a.changesRepo(); old != nil && old.key == r.key {
+						a.closeGitView()
+					} else {
+						a.showRepoChanges(*r)
+					}
 					break
 				}
 				a.toggleGitView()

@@ -254,7 +254,9 @@ func (a *app) sidebar() {
 	}
 	if staged.pos != nil {
 		a.drawSidebarPane(staged)
-		a.drawCommit()
+		if a.changesRepo() == nil {
+			a.drawCommit()
+		}
 	}
 	a.drawConflicts()
 	a.drawGraphPanel()
@@ -305,9 +307,9 @@ func (a *app) drawHandles() {
 func (a *app) drawGitHeader(p sidebarPane, hover bool) {
 	e := a.entries[p.first-1]
 	title := e.gitSection()
-	count, color, icon := a.git.workCount, a.gitChanged, iconPencil
+	count, color, icon := a.changesStatus().workCount, a.gitChanged, iconPencil
 	if e.staged {
-		count, color, icon = len(a.git.staged), a.gitNew, iconCheck
+		count, color, icon = len(a.changesStatus().staged), a.gitNew, iconCheck
 	}
 	heading := a.beginPanelHeader(box{0, p.header, a.Width, p.inset})
 	fold := a.gitFoldButton(p)
@@ -350,9 +352,9 @@ func (a *app) treeKind(e entry) gitKind {
 			return gitClean
 		}
 		if e.staged {
-			return a.git.staged[e.name].kind
+			return a.changesStatus().staged[e.name].kind
 		}
-		return a.git.paths[e.name].work
+		return a.changesStatus().paths[e.name].work
 	}
 	g, name := a.displayGit(e.name)
 	kind := g.mark(name).kind

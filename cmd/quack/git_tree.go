@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -9,6 +10,8 @@ import (
 // The normal tree's scroll position and expanded folders stay in the
 // session. Filtered rows, scrolling and collapsed folders are temporary.
 type gitView struct {
+	repo           *folderRepo
+	rows           []entry
 	normal         []entry
 	selected       int
 	stale          bool
@@ -20,10 +23,14 @@ type gitView struct {
 // The two trees have independent expansion and selection, even when the
 // same directory or file occurs in both. Empty names are section headers.
 func (g *gitTracker) treeRows() []entry {
-	if g.rows != nil {
-		return g.rows
+	if g.rows == nil {
+		g.rows = g.gitStatus.buildRows()
 	}
-	g.rows = make([]entry, 0, len(g.folders)+g.count+2)
+	return g.rows
+}
+
+func (g *gitStatus) buildRows() []entry {
+	rows := make([]entry, 0, len(g.folders)+g.count+2)
 	for _, staged := range []bool{false, true} {
 		children := make(map[string][]entry)
 		add := func(name string) {
@@ -61,16 +68,16 @@ func (g *gitTracker) treeRows() []entry {
 			}
 			for _, e := range list {
 				e.depth = depth
-				g.rows = append(g.rows, e)
+				rows = append(rows, e)
 				if e.dir {
 					visit(e.name, depth+1)
 				}
 			}
 		}
-		g.rows = append(g.rows, entry{dir: true, staged: staged})
+		rows = append(rows, entry{dir: true, staged: staged})
 		visit("", 1)
 	}
-	return g.rows
+	return rows
 }
 
 func (a *app) expanded(e entry) bool {
@@ -80,8 +87,18 @@ func (a *app) expanded(e entry) bool {
 	return a.Expanded[e.name]
 }
 
+func (a *app) changeRows() []entry {
+	if r := a.changesRepo(); r != nil {
+		if a.gitView.rows == nil {
+			a.gitView.rows = r.status.buildRows()
+		}
+		return a.gitView.rows
+	}
+	return a.git.treeRows()
+}
+
 func (a *app) listGit(selected entry) {
-	rows := a.git.treeRows()
+	rows := a.changeRows()
 	a.entries = rows
 	if collapsed := a.gitView.collapsed; len(collapsed) != 0 {
 		a.entries = make([]entry, 0, len(rows))
@@ -105,9 +122,13 @@ func (a *app) gitEntry(name string) entry {
 	if name == "" {
 		return entry{}
 	}
-	if a.git.paths[name].work <= gitIgnored {
-		if _, ok := a.git.staged[a.git.prefix+name]; ok {
-			return entry{name: a.git.prefix + name, staged: true}
+	g := a.changesStatus()
+	if r := a.changesRepo(); r != nil {
+		name, _ = strings.CutPrefix(name, r.key+string(filepath.Separator))
+	}
+	if g.paths[name].work <= gitIgnored {
+		if _, ok := g.staged[g.prefix+name]; ok {
+			return entry{name: g.prefix + name, staged: true}
 		}
 	}
 	return entry{name: name}
@@ -183,7 +204,7 @@ func (a *app) closeGitView() {
 func (a *app) browseChanges(reverse, arrows bool) {
 	rows, start := a.entries, a.treeSelect
 	if !arrows {
-		rows = a.git.treeRows()
+		rows = a.changeRows()
 		active := a.gitEntry(a.activeName())
 		if a.review != nil {
 			active = a.review.item

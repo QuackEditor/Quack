@@ -1,0 +1,171 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
+)
+
+func TestRemotePlatforms(t *testing.T) {
+	for _, os := range []string{"Darwin", "Linux", "Windows", "FreeBSD", "OpenBSD", "NetBSD"} {
+		for _, arch := range []string{"arm64", "amd64"} {
+			p, e := parseHelperPlatform(os + " " + arch + "\n")
+			must(t, e)
+			if p.os != strings.ToLower(os) || p.arch != arch {
+				t.Fatal(p)
+			}
+			check, install, run := p.scripts(helperHash([]byte("binary")))
+			if check == "" || install == "" || run == "" {
+				t.Fatal(p)
+			}
+		}
+	}
+	for _, raw := range []string{"Linux unknown", "Linux x86_64; rm", "foo amd64"} {
+		if _, e := parseHelperPlatform(raw); e == nil {
+			t.Fatal("unexpected target", raw)
+		}
+	}
+}
+func TestRemoteSetup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux SSH shim")
+	}
+	path := os.Getenv("QUACK_TEST_SERVER")
+	if path == "" {
+		t.Skip("set QUACK_TEST_SERVER to the matching quack-server build")
+	}
+	_, raw := sshFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	r, e := parseSSH(raw)
+	must(t, e)
+	p, e := r.platform(t.Context())
+	must(t, e)
+	data, e := os.ReadFile(path)
+	must(t, e)
+	s, e := r.installRemote(t.Context(), p, data)
+	must(t, e)
+	reply, e := s.request(t.Context(), remotehost.Request{Op: "resolve", Command: "go"})
+	must(t, e)
+	expected, e := exec.LookPath("go")
+	must(t, e)
+	if reply.Tool.Path != expected {
+		t.Fatal(reply.Tool)
+	}
+	installed := filepath.Join(os.Getenv("HOME"), ".quack-servers", helperHash(data))
+	info, e := os.Stat(installed)
+	must(t, e)
+	_, e = r.installRemote(t.Context(), p, data)
+	must(t, e)
+	next, e := os.Stat(installed)
+	must(t, e)
+	if !os.SameFile(info, next) {
+		t.Fatal("replaced a matching helper")
+	}
+	must(t, os.WriteFile(installed, []byte("altered"), 0700))
+	if _, e = s.request(t.Context(), remotehost.Request{Op: "hello"}); e == nil {
+		t.Fatal("unchecked binary")
+	}
+}
+func TestRemoteNativeFiles(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux SSH shim")
+	}
+	path := os.Getenv("QUACK_TEST_SERVER")
+	if path == "" {
+		t.Skip("set QUACK_TEST_SERVER to the matching quack-server build")
+	}
+	dir, raw := sshFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	r, e := parseSSH(raw)
+	must(t, e)
+	defer r.close()
+	p, e := r.platform(t.Context())
+	must(t, e)
+	data, e := os.ReadFile(path)
+	must(t, e)
+	s, e := r.installRemote(t.Context(), p, data)
+	must(t, e)
+	r.nativeFiles.Store(s)
+	name := "新 folder/α.go"
+	text := "package sample\n"
+	src := (*tree)(nil).replace(0, 0, text)
+	_, e = r.call(sshRequest{Op: "newContent", Name: name, Size: src.len(), Parents: true}, nil, src)
+	must(t, e)
+	rows, e := r.list(map[string]bool{"新 folder": true})
+	must(t, e)
+	if len(rows) != 2 || rows[1].name != name {
+		t.Fatal(rows)
+	}
+	d, e := r.load(name, false)
+	must(t, e)
+	defer d.close()
+	d.typeText("// test\n", false)
+	must(t, d.save())
+	got, e := os.ReadFile(filepath.Join(dir, name))
+	must(t, e)
+	if string(got) != "// test\n"+text {
+		t.Fatal(string(got))
+	}
+	found := 0
+	must(t, r.search(t.Context(), "sample", func(row sshReply) bool { found++; return row.Name == name }))
+	if found != 1 {
+		t.Fatal(found)
+	}
+	if _, e = r.call(sshRequest{Op: "newFile", Name: "../outside"}, nil, nil); e == nil {
+		t.Fatal("accepted parent path")
+	}
+}
+func TestRemoteWorkspaceGit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux SSH shim")
+	}
+	path := os.Getenv("QUACK_TEST_SERVER")
+	if path == "" {
+		t.Skip("set QUACK_TEST_SERVER to the matching quack-server build")
+	}
+	sshFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	dir, run := syncFixture(t)
+	r, e := parseSSH("ssh://test.invalid" + dir)
+	must(t, e)
+	defer r.close()
+	p, e := r.platform(t.Context())
+	must(t, e)
+	data, e := os.ReadFile(path)
+	must(t, e)
+	server, e := r.installRemote(t.Context(), p, data)
+	must(t, e)
+	must(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example\n"), 0600))
+	metadata, e := server.request(t.Context(), remotehost.Request{Op: "metadata"})
+	must(t, e)
+	if string(metadata.Metadata["go.mod"]) != "module example\n" {
+		t.Fatal("missing remote task manifest")
+	}
+	run("add", "go.mod")
+	repo := folderRepo{key: "repo", root: r.url, server: server}
+	must(t, repo.readRemote(t.Context()))
+	if len(repo.status.staged) != 1 {
+		t.Fatal("remote status", repo.status)
+	}
+	op := repositoryAction{op: "Commit", repo: repo, message: "remote commit"}
+	must(t, op.run(t.Context()))
+	if op.run(t.Context()) == nil {
+		t.Fatal("replayed a stale commit")
+	}
+	must(t, repo.readRemote(t.Context()))
+	if repo.snapshot.Push.Remote != "origin" {
+		t.Fatal(repo.snapshot)
+	}
+	op = repositoryAction{op: "Push", repo: repo}
+	must(t, op.run(t.Context()))
+	msg, e := gitRun(t.Context(), dir, "", "log", "-1", "--format=%s", "@{upstream}")
+	must(t, e)
+	if msg != "remote commit" {
+		t.Fatal(msg)
+	}
+}

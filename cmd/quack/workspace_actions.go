@@ -251,6 +251,7 @@ func (a *app) connectFolder(f *workspaceFolder) {
 		f.ssh.multiplex()
 	}
 	a.WorkspaceSSH[f.Path] = true
+	a.initRemote(f.ssh, false)
 	if a.updateAnnouncement != nil {
 		a.updateAnnouncement()
 	}
@@ -272,7 +273,7 @@ func (a *app) removeWorkspaceFolder(f *workspaceFolder) {
 			return
 		}
 	}
-	if a.repoJob != nil || a.copying != nil || a.moving != nil || a.saving != nil || a.trash != nil {
+	if a.setups[f.ssh] != nil || a.repoJob != nil || a.copying != nil || a.moving != nil || a.saving != nil || a.trash != nil {
 		a.message("Wait for file operations to finish")
 		return
 	}
@@ -293,6 +294,9 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 	} else {
 		items = append(items, choice(iconNewFile, "New File", func() { a.beginNaming("newFile", item) }), choice(iconNewFolder, "New Folder", func() { a.beginNaming("newFolder", item) }),
 			choice(iconSearch, "Search in Folder", func() { a.setSearchFolder(f.key) }))
+	}
+	if f.ssh != nil && a.WorkspaceSSH[f.Path] {
+		items = append(items, choice(iconTerminal, "Set Up Remote Tools…", func() { a.initRemote(f.ssh, true) }))
 	}
 	items = append(items, choice(iconNewFolder, "Add Folder to Workspace…", a.askAddFolder),
 		choice(iconRename, "Rename Workspace Folder…", func() {

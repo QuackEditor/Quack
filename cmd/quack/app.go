@@ -24,6 +24,7 @@ type entry struct {
 }
 
 type app struct {
+	setups         map[*sshProject]*setupWork
 	repoJob        chan []repositoryAction
 	repoCancel     context.CancelFunc
 	shared         *sharedSession
@@ -1239,6 +1240,9 @@ func (a *app) finishMove() {
 }
 
 func (a *app) tick() {
+	if len(a.setups) > 0 {
+		a.pollSetups()
+	}
 	if a.repoJob != nil {
 		a.pollRepoJob()
 	}

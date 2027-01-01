@@ -92,6 +92,10 @@ func (a *app) reviewServer() {
 		}
 		a.askedServers[r.scope] = true
 	}
+	if s := a.activeRemoteServer(); s != nil {
+		a.reviewRemoteTool(s, r)
+		return
+	}
 	a.reviewTool(a.tool(r.ext, r.name, r.scope), func(ok bool) {
 		if ok {
 			a.stopLSP()

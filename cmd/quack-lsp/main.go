@@ -381,6 +381,13 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "-quack-server" {
+		if err := remoteSession(os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	root, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

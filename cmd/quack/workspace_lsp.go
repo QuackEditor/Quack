@@ -10,7 +10,7 @@ import (
 
 func (a *app) languageRoot() string {
 	if a.workspace != nil {
-		if f, _ := a.folderFor(a.activeName()); f != nil && f.ssh == nil && !f.restricted {
+		if f, _ := a.folderFor(a.activeName()); f != nil && (f.ssh == nil || f.ssh.server != nil) && !f.restricted {
 			return f.Path
 		}
 		return ""

@@ -141,7 +141,7 @@ func gitDepth(name string) int {
 }
 
 func (a *app) toggleGitView() {
-	if a.workspace != nil {
+	if a.workspace != nil || a.remote != nil && a.remote.server != nil {
 		a.workspaceChanges()
 		return
 	}

@@ -249,6 +249,8 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	s, win := a.session, a.win
 	defer a.watchRedraw()()
 	defer s.close()
+	defer a.stopSetups()
+	a.autoRemote()
 	defer a.git.stop()
 	defer a.blame.stop()
 	defer a.avatars.stop()
@@ -585,7 +587,7 @@ func openProjectContext(ctx context.Context, arg string, allowFile bool) project
 		s.remote = remote
 		remote.multiplex()
 		s.restoreOffline()
-		if s.current().cached() {
+		if remote.windowsPath() || s.current().cached() {
 			remote.initial = []entry{}
 			return projectResult{session: s}
 		}

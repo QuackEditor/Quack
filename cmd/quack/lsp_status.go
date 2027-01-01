@@ -134,8 +134,8 @@ func (a *app) serverLayout() serverPopup {
 		}
 	} else if a.prefs.EnableLSP {
 		switch {
-		case a.remote != nil:
-			reason = "Language servers require a local project."
+		case a.remoteFor(a.activeName()) != nil && a.activeRemoteServer() == nil:
+			reason = "Choose Set Up Remote Tools in the command palette."
 		case a.doc() == nil || a.doc().readOnly:
 			reason = "Language servers are off for read-only files."
 		case a.doc().root.len() > lspbridge.MaxDocument:

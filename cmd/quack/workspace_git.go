@@ -7,11 +7,16 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
 
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 type folderRepo struct {
+	server    *remoteServer
+	revision  string
 	key, root string
 	snapshot  syncSnapshot
 	status    gitStatus
@@ -30,9 +35,21 @@ func (a *app) workspaceChanges() {
 		return
 	}
 	var folders []folderRepo
-	for _, f := range a.workspace.folders {
-		if f.ssh == nil {
-			folders = append(folders, folderRepo{key: f.key, root: f.Path})
+	if a.restricted() {
+		a.message(restrictedNotice)
+		return
+	}
+	if a.workspace == nil {
+		if a.remote != nil && a.remote.server != nil {
+			folders = append(folders, folderRepo{root: a.root, server: a.remote.server})
+		}
+	} else {
+		for _, f := range a.workspace.folders {
+			if f.ssh == nil && !f.restricted {
+				folders = append(folders, folderRepo{key: f.key, root: f.Path})
+			} else if f.ssh != nil && f.ssh.server != nil {
+				folders = append(folders, folderRepo{key: f.key, root: f.Path, server: f.ssh.server})
+			}
 		}
 	}
 	a.asyncScan(func(ctx context.Context) func() {
@@ -41,6 +58,15 @@ func (a *app) workspaceChanges() {
 		for _, f := range folders {
 			if ctx.Err() != nil {
 				break
+			}
+			if f.server != nil {
+				limit, cancel := context.WithTimeout(ctx, 10*time.Second)
+				err := f.readRemote(limit)
+				cancel()
+				if err == nil {
+					repos = append(repos, f)
+				}
+				continue
 			}
 			s, e := syncRead(ctx, f.root, syncSnapshot{})
 			if e != nil || seen[s.Root] {
@@ -59,7 +85,7 @@ func (a *app) workspaceChanges() {
 }
 func (a *app) showWorkspaceChanges(repos []folderRepo) {
 	if len(repos) == 0 {
-		a.message("No available local Git repositories")
+		a.message("No available Git repositories")
 		return
 	}
 	var items []menuAction
@@ -93,7 +119,7 @@ func (a *app) showWorkspaceChanges(repos []folderRepo) {
 		}).more())
 	}
 	for _, repo := range repos {
-		label := repo.key + " · " + repo.status.branch
+		label := repo.label() + " · " + repo.status.branch
 		var rows []menuAction
 		for _, name := range sortedPaths(repo.status.paths) {
 			m := repo.status.paths[name]
@@ -137,7 +163,7 @@ func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) 
 			selected = append(selected, v)
 		}
 		s := v.repo.snapshot
-		label := v.repo.key + " · " + s.Branch
+		label := v.repo.label() + " · " + s.Branch
 		note := s.Pull.name()
 		switch op {
 		case "Push":
@@ -170,6 +196,15 @@ func (a *app) reviewRepositories(actions []repositoryAction, skip map[int]bool) 
 
 func (v *repositoryAction) run(ctx context.Context) error {
 	repo := v.repo
+	if repo.server != nil {
+		q := remotehost.GitRequest{Operation: v.op, Message: v.message, Expected: repo.revision}
+		if v.stage != nil {
+			q.Name = filepath.ToSlash(v.stage.name)
+		}
+		result, err := repo.server.request(ctx, remotehost.Request{Op: "git", Git: q})
+		v.uncertain = result.Git.Uncertain || err != nil && result.Error == ""
+		return err
+	}
 	s := repo.snapshot
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -299,14 +334,18 @@ func (a *app) runRepositories(actions []repositoryAction) {
 		return
 	}
 	for i, v := range actions {
-		f := a.workspace.byKey[v.repo.key]
-		if f == nil || f.Path != v.repo.root || !a.canRunIn(f) {
+		valid := a.workspace == nil && a.remote != nil && a.remote.server == v.repo.server
+		if a.workspace != nil {
+			f := a.workspace.byKey[v.repo.key]
+			valid = f != nil && f.Path == v.repo.root && a.canRunIn(f)
+		}
+		if !valid {
 			actions[i].err = errors.New("Folder unavailable or restricted")
 			continue
 		}
 		if v.op == "Pull" {
 			for _, t := range a.Tabs {
-				if t.dirty() && withinEntry(t.Name, f.key) {
+				if t.dirty() && (v.repo.key == "" || withinEntry(t.Name, v.repo.key)) {
 					actions[i].err = errors.New("Save local drafts before pulling")
 					break
 				}
@@ -325,12 +364,16 @@ func (a *app) pollRepoJob() {
 	case list := <-a.repoJob:
 		a.repoJob = nil
 		a.repoCancel = nil
-		a.checkDisk()
-		a.rebuild()
+		if a.remote != nil {
+			a.refreshRemote()
+		} else {
+			a.checkDisk()
+			a.rebuild()
+		}
 		var rows []menuAction
 		var retry []repositoryAction
 		for _, v := range list {
-			label := v.repo.key + " · " + v.op
+			label := v.repo.label() + " · " + v.op
 			if v.err == nil {
 				rows = append(rows, choice(iconCheck, label, nil).noted("Done"))
 				continue
@@ -347,4 +390,29 @@ func (a *app) pollRepoJob() {
 		a.syncMenu(choice(iconBranch, "Workspace Git Results", nil), rows...)
 	default:
 	}
+}
+
+func (f folderRepo) label() string {
+	if f.key == "" && f.server != nil {
+		return f.server.project.title
+	}
+	return f.key
+}
+func (f *folderRepo) readRemote(ctx context.Context) error {
+	reply, err := f.server.request(ctx, remotehost.Request{Op: "git"})
+	if err != nil {
+		return err
+	}
+	g := reply.Git
+	f.revision = g.Revision
+	f.status = parseGitStatus(string(g.Status), "")
+	if f.status.branch == "" {
+		return errors.New("No remote Git status")
+	}
+	target := syncTarget{Remote: g.Remote, Branch: g.Branch}
+	f.snapshot = syncSnapshot{Root: f.root, Branch: f.status.branch, Head: f.status.head, Pull: target, Push: target}
+	if g.Remote != "" {
+		f.snapshot.Remotes = []string{g.Remote}
+	}
+	return nil
 }

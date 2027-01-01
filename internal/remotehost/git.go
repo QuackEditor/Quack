@@ -1,0 +1,168 @@
+package remotehost
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/gitguard"
+)
+
+// Only expose the operations the workspace review can submit. The project
+// cannot supply Git flags, environment, commands or credentials.
+type GitRequest struct {
+	Operation, Expected, Name, Message string
+}
+type GitReply struct {
+	Status                   []byte
+	Revision, Remote, Branch string
+	Uncertain                bool
+}
+
+func Git(root string, q GitRequest) (GitReply, error) {
+	var reply GitReply
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	run := func(input string, args ...string) (string, error) {
+		c := exec.CommandContext(ctx, "git", args...)
+		c.Dir = root
+		c.WaitDelay = time.Second
+		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		c.Stdin = strings.NewReader(input)
+		out, err := c.Output()
+		return string(out), err
+	}
+	config, err := run("", "--no-pager", "-c", "safe.bareRepository=explicit", "config", "--no-includes", "--show-scope", "--null", "--list")
+	if err != nil {
+		return reply, err
+	}
+	hooks, err := gitguard.Hooks([]byte(config))
+	if err != nil {
+		return reply, err
+	}
+	git := func(input string, args ...string) (string, error) {
+		flags := []string{"--no-optional-locks", "-c", "safe.bareRepository=explicit", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + hooks, "-c", "submodule.recurse=false", "-c", "diff.ignoreSubmodules=dirty", "-c", "protocol.ext.allow=never"}
+		return run(input, append(flags, args...)...)
+	}
+	prefix, err := git("", "rev-parse", "--show-prefix")
+	if err != nil || strings.TrimSpace(prefix) != "" {
+		return reply, errors.New("Open the top-level Git folder")
+	}
+	dir, err := git("", "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return reply, err
+	}
+	dir = strings.TrimSuffix(dir, "\n")
+	if q.Operation != "" {
+		for _, operation := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"} {
+			if _, err := os.Stat(filepath.Join(dir, operation)); !os.IsNotExist(err) {
+				return reply, errors.New("Finish pending Git work first")
+			}
+		}
+		lock := filepath.Join(dir, "quack-workspace.lock")
+		f, e := os.OpenFile(lock, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if e != nil {
+			return reply, errors.New("Another Git operation is running")
+		}
+		f.Close()
+		defer os.Remove(lock)
+	}
+	status, err := git("", "status", "--porcelain=v2", "-z", "--branch", "--no-ahead-behind", "--renames", "--ignore-submodules=dirty", "--untracked-files=all")
+	if err != nil {
+		return reply, err
+	}
+	reply.Status = []byte(status)
+	upstream, _ := git("", "for-each-ref", "--points-at=HEAD", "--format=%(HEAD)%00%(upstream:remotename)%00%(upstream:remoteref)", "refs/heads")
+	for line := range strings.SplitSeq(upstream, "\n") {
+		f := strings.Split(line, "\x00")
+		if len(f) == 3 && f[0] == "*" && strings.HasPrefix(f[2], "refs/heads/") {
+			reply.Remote, reply.Branch = f[1], strings.TrimPrefix(f[2], "refs/heads/")
+			break
+		}
+	}
+	reply.Revision = fmt.Sprintf("%x", sha256.Sum256([]byte(status+"\x00"+config+"\x00"+upstream)))
+	if q.Operation == "" {
+		return reply, nil
+	}
+	reply.Status = nil
+	if q.Expected != reply.Revision {
+		return reply, errors.New("Repository changed · review again")
+	}
+	switch q.Operation {
+	case "Stage", "Unstage":
+		name, e := nativeName(q.Name)
+		if e != nil {
+			return reply, e
+		}
+		if q.Operation == "Stage" {
+			_, err = git("", "--literal-pathspecs", "add", "--", name)
+		} else {
+			_, err = git("", "--literal-pathspecs", "restore", "--staged", "--", name)
+		}
+	case "Commit":
+		if strings.TrimSpace(q.Message) == "" {
+			return reply, errors.New("Enter a commit message")
+		}
+		_, err = git(q.Message, "commit", "-F", "-")
+	case "Push", "Pull", "Fetch":
+		r := reply.Remote
+		if r == "" || strings.HasPrefix(r, "-") || r == "." {
+			return reply, errors.New("Configure an upstream remote first")
+		}
+		args := []string{"remote", "get-url", "--all", "--", r}
+		if q.Operation == "Push" {
+			args = []string{"remote", "get-url", "--push", "--all", "--", r}
+		}
+		address, e := git("", args...)
+		dest := strings.TrimSpace(address)
+		if e != nil || dest == "" || strings.HasPrefix(dest, "-") || strings.ContainsAny(dest, "\n\r") || strings.Contains(dest, "::") {
+			return reply, errors.New("Review the remote URL")
+		}
+		if scheme, _, ok := strings.Cut(dest, "://"); ok && scheme != "ssh" && scheme != "https" && scheme != "git" && scheme != "file" {
+			return reply, errors.New("Unsupported remote URL")
+		}
+		ref := "refs/heads/" + reply.Branch
+		if _, e = git("", "check-ref-format", ref); e != nil {
+			return reply, errors.New("Invalid upstream branch")
+		}
+		if q.Operation == "Push" {
+			head, e := git("", "rev-parse", "--verify", "HEAD")
+			if e != nil {
+				return reply, e
+			}
+			head = strings.TrimSpace(head)
+			_, err = git("", "push", "--no-follow-tags", "--recurse-submodules=no", "--", r, head+":"+ref)
+			if err != nil {
+				actual, e := git("", "ls-remote", "--refs", "--", dest, ref)
+				if e != nil {
+					reply.Uncertain = true
+				} else if strings.HasPrefix(actual, head+"\t") {
+					err = nil
+				}
+			}
+		} else {
+			if q.Operation == "Pull" {
+				dirty, e := git("", "status", "--porcelain", "--ignored", "--untracked-files=normal")
+				if e != nil || dirty != "" {
+					return reply, errors.New("Review working and ignored files before pulling")
+				}
+			}
+			_, err = git("", "fetch", "--no-recurse-submodules", "--", r, ref)
+			if q.Operation == "Pull" && err == nil {
+				_, err = git("", "merge", "--ff-only", "--no-edit", "--no-overwrite-ignore", "FETCH_HEAD")
+			}
+		}
+	default:
+		return reply, os.ErrInvalid
+	}
+	if err != nil {
+		return reply, fmt.Errorf("%s failed on the remote host · %w", q.Operation, err)
+	}
+	return reply, nil
+}

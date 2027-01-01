@@ -95,6 +95,7 @@ func (a *app) terminalPane(id int, dir string, local bool) *termPane {
 func newTermPane(id int, dir string, local bool, remote *sshProject) *termPane {
 	q := tb.Request{Op: "open", Dir: dir}
 	if remote != nil && !local {
+		q.WindowsSSH = remote.windowsPath()
 		// Keep remote shells off the window's ControlMaster so restart and Esc do not drop them.
 		var args []string
 		if len(remote.shared) > 0 {

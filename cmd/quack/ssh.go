@@ -23,6 +23,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/QuackEditor/Quack/internal/remotehost"
 )
 
 // SSH owns authentication, host keys and ~/.ssh/config. Nothing from the URL,
@@ -32,13 +34,15 @@ import (
 var sshHelper string
 
 type sshProject struct {
-	url        string
-	title      string
-	root       string
-	args       []string
-	shared     []string
-	controlDir string
-	initial    []entry
+	nativeFiles atomic.Pointer[remoteServer]
+	server      *remoteServer
+	url         string
+	title       string
+	root        string
+	args        []string
+	shared      []string
+	controlDir  string
+	initial     []entry
 
 	sshChannel              // file list, checks and opening files
 	saves      sshChannel   // uploads, so a large save never blocks the window
@@ -150,6 +154,12 @@ func (r *sshProject) multiplex() {
 
 func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	script := fmt.Sprintf("python3 -I -S -c 'import sys; exec(sys.stdin.buffer.read(%d))'", len(sshHelper))
+	native := r.nativeFiles.Load()
+	if native != nil {
+		script = native.command
+	} else if r.windowsPath() {
+		return nil, errors.New("Set up remote tools to connect to Windows")
+	}
 	args := append([]string(nil), r.shared...)
 	if own && len(args) > 0 {
 		args = []string{"-S", "none"}
@@ -171,7 +181,12 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	if err = c.cmd.Start(); err != nil {
 		return nil, err
 	}
-	if _, err := io.WriteString(c.in, sshHelper); err != nil {
+	if native != nil {
+		err = json.NewEncoder(c.in).Encode(remotehost.Request{Op: "files", Protocol: remotehost.Protocol})
+	} else {
+		_, err = io.WriteString(c.in, sshHelper)
+	}
+	if err != nil {
 		c.close()
 		return nil, c.failure(err)
 	}

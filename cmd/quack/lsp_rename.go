@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-
 	"sort"
 	"strings"
 	"time"
@@ -34,14 +33,17 @@ func (a *app) reviewWorkspaceEdits(s lspSnapshot, edits map[string][]lspbridge.T
 			a.message(operation + " stopped · file outside project or missing")
 			return
 		}
-		info, err := os.Stat(a.absolutePath(name))
+		info, err := a.stat(name)
 		if err != nil || info.Size() > lspbridge.MaxDocument {
 			a.message(operation + " unavailable in " + name)
 			return
 		}
 		// The server read this file itself, perhaps before another program
 		// changed it. Ignore times in the future, which say nothing.
-		changed := changeTime(a.absolutePath(name), info)
+		changed := info.ModTime()
+		if a.remoteFor(name) == nil {
+			changed = changeTime(a.absolutePath(name), info)
+		}
 		if _, draft := s.roots[name]; !draft && !changed.Before(s.asked) && !changed.After(time.Now()) {
 			a.message(operation + " stopped · " + name + " changed meanwhile")
 			return
@@ -157,12 +159,15 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 	changes := make([][]change, len(files))
 	paths := map[string]bool{}
 	for i, f := range files {
-		path, err := a.resolveProjectPath(f.name)
+		path, err := a.absolutePath(f.name), error(nil)
+		if a.remoteFor(f.name) == nil {
+			path, err = a.resolveProjectPath(f.name)
+		}
 		if err != nil || paths[path] {
 			return fmt.Errorf("invalid file %s", f.name)
 		}
 		paths[path] = true
-		info, err := os.Stat(path)
+		info, err := a.stat(f.name)
 		if err != nil || !info.Mode().IsRegular() || !sameFile(f.disk, info) {
 			return fmt.Errorf("%s changed", f.name)
 		}

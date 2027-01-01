@@ -609,6 +609,7 @@ func (t *tab) loadSource(root string, remote *sshProject, name string) error {
 }
 
 type session struct {
+	HostTools          map[string]toolGrant `json:",omitempty"`
 	updateAnnouncement func()
 	shareStart         chan struct{}
 	offlineWarning     atomic.Bool

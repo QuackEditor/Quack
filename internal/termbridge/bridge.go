@@ -8,6 +8,7 @@ const Overscan = 6
 const MaxText = 4 << 20
 
 type Request struct {
+	WindowsSSH              bool
 	Task                    []string
 	Background              bool // Open without sending screen rows.
 	EndX, EndY              int

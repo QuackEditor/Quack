@@ -94,7 +94,7 @@ func (a *app) tool(x *installedExtension, name, scope string) toolRequest {
 		r.root = a.languageRoot()
 	}
 	r.lookup = a.lookup(r.extensionID(), r.group(), name)
-	g, ok := a.ToolGrants[a.toolGrantKey(r)]
+	g, ok := a.projectGrant(r)
 	r.node = g.Node
 	if !a.restricted() && ok && g == r.grant(g.Location) && (x == nil || a.extensionAllowed(x)) && a.remote == nil {
 		r.approved = g.Location
@@ -123,7 +123,7 @@ func (r toolRequest) authorized() (string, error) {
 
 // Called on every frame. The helper verifies the actual path before use.
 func (a *app) hasServerGrant(r toolRequest) bool {
-	g, ok := a.ToolGrants[a.toolGrantKey(r)]
+	g, ok := a.projectGrant(r)
 	r.node = g.Node
 	return !a.restricted() && ok && g == r.grant(g.Location)
 }

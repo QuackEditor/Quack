@@ -20,6 +20,7 @@ import (
 // Only enabled LSP interactions allocate a client. The UI can cancel it
 // without waiting for a pipe, a language server or a previous request.
 type lspClient struct {
+	server      *remoteServer
 	prefix      string
 	ctx         context.Context
 	stop        context.CancelFunc
@@ -54,6 +55,9 @@ func (a *app) stopLSP() {
 }
 
 func (c *lspClient) start(dir string) error {
+	if c.server != nil {
+		return c.server.startLSP(c)
+	}
 	path, err := helperPath("quack-lsp")
 	if err != nil {
 		return err
@@ -194,7 +198,7 @@ func (a *app) needsServerApproval() bool {
 }
 
 func (a *app) lspSupported() bool {
-	if a.restricted() || !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() || a.workspace != nil && a.languageRoot() == "" {
+	if a.restricted() || !a.prefs.EnableLSP || a.remote != nil && a.remote.server == nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() || a.workspace != nil && a.languageRoot() == "" {
 		return false
 	}
 	lang, _ := a.language(a.activeName())
@@ -208,7 +212,7 @@ func (a *app) languageClient() *lspClient {
 	if a.lsp == nil || a.lsp.ctx.Err() != nil {
 		a.dismissHover()
 		ctx, stop := context.WithCancel(context.Background())
-		a.lsp = &lspClient{prefix: a.languagePrefix(), ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1), colors: make(chan *lspbridge.TokenReport, 1)}
+		a.lsp = &lspClient{server: a.activeRemoteServer(), prefix: a.languagePrefix(), ctx: ctx, stop: stop, reports: make(chan *lspbridge.DiagnosticReport, 1), colors: make(chan *lspbridge.TokenReport, 1)}
 	}
 	return a.lsp
 }
@@ -234,6 +238,15 @@ func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapsho
 	} else {
 		req := a.tool(nil, builtinTools[group], group)
 		s.query.Lookup, s.query.Approved, s.query.Node = req.lookup, req.approved, req.node
+	}
+	if a.activeRemoteServer() != nil {
+		req := a.serverRequest()
+		g, ok := a.projectGrant(req)
+		req.node = g.Node
+		if !ok || g != req.grant(g.Location) {
+			return s, errors.New("Review the remote tool first")
+		}
+		s.query.Approved, s.query.Node, s.query.Lookup = g.Location, g.Node, toolpath.Lookup{}
 	}
 	s.query.WholeProject = a.prefs.WholeProjectDiagnostics
 	editing := action == lspbridge.Rename || action == lspbridge.CodeAction

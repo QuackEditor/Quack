@@ -232,11 +232,14 @@ func (a *app) createSelection(name string, tr *selectionTransfer) error {
 	}
 	_, rest := d.root.split(c.lo())
 	data, _ := rest.split(c.hi() - c.lo())
-	var err error
-	if a.remote != nil {
-		_, err = a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len()}, nil, data)
+	root, rel, r, err := a.fileTarget(name)
+	if err != nil {
+		return err
+	}
+	if r != nil {
+		_, err = r.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(rel), Size: data.len()}, nil, data)
 	} else {
-		_, err = createFile(filepath.Join(a.root, name), data)
+		_, err = createFile(filepath.Join(root, rel), data)
 	}
 	if err != nil {
 		return err

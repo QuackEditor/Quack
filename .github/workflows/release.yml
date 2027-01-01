@@ -148,12 +148,23 @@ jobs:
           pattern: package-*
           merge-multiple: true
           digest-mismatch: error
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Build remote helpers
+        run: |
+          for os in linux darwin windows freebsd openbsd netbsd; do
+            for arch in amd64 arm64; do
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "quack-server-$os-$arch" ./cmd/quack-lsp
+            done
+          done
       - name: Verify the complete package set
         run: |
           files=(
             quack-{darwin,windows}-{amd64,arm64}.zip
             quack-{linux,freebsd,netbsd,openbsd}-{amd64,arm64}.tar.gz
             quack-linux-{amd64,arm64}.{deb,rpm}
+            quack-server-{linux,darwin,windows,freebsd,openbsd,netbsd}-{amd64,arm64}
           )
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS

@@ -146,7 +146,11 @@ func (a *app) promptSaveAs(closeAfter bool) {
 	}
 	a.closeHunk()
 	a.saveAs = saveAsRequest{tab: a.current(), close: closeAfter}
-	a.field.set("")
+	initial := ""
+	if a.workspace != nil {
+		initial = a.activeFolder().key + string(filepath.Separator)
+	}
+	a.field.set(initial)
 	a.dialog, a.focus = "saveAs", "dialog"
 	a.paint = true
 }
@@ -200,18 +204,22 @@ func (a *app) newFilePath(text string) (string, error) {
 	if slices.ContainsFunc(a.Tabs, func(t *tab) bool { return t.Name == name && !t.Untitled }) {
 		return "", os.ErrExist
 	}
-	if a.remote != nil {
+	root, rel, r, err := a.fileTarget(name)
+	if err != nil || rel == "." {
+		return "", errors.New("Choose a workspace folder and file name")
+	}
+	if r != nil {
 		if _, err := a.stat(name); err == nil {
 			return "", os.ErrExist
 		}
 		return name, nil // the server checks the folders
 	}
-	for dir := filepath.Dir(name); ; dir = filepath.Dir(dir) {
+	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
 		// Follow no link out of the project before creating anything.
-		if _, err := os.Lstat(filepath.Join(a.root, dir)); err != nil && dir != "." {
+		if _, err := os.Lstat(filepath.Join(root, dir)); err != nil && dir != "." {
 			continue
 		}
-		path, err := a.resolveProjectPath(dir)
+		path, err := resolveProjectPath(root, dir)
 		if err != nil {
 			return "", errors.New("Enter a path inside the project")
 		}
@@ -235,16 +243,20 @@ func (a *app) nameTab(t *tab, name string) error {
 		return errors.New("unresolved edits · save skipped")
 	}
 	data := d.root.fileTree(d.hasBOM())
-	path, disk := name, os.FileInfo(nil)
+	root, rel, r, err := a.fileTarget(name)
+	if err != nil {
+		return err
+	}
+	path, disk := rel, os.FileInfo(nil)
 	write := func() error {
-		if a.remote != nil {
-			v, err := a.remote.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(name), Size: data.len(), Parents: true}, nil, data)
+		if r != nil {
+			v, err := r.call(sshRequest{Op: "newContent", Name: filepath.ToSlash(rel), Size: data.len(), Parents: true}, nil, data)
 			if err != nil {
 				return err
 			}
-			disk = a.remote.file(name, v)
+			disk = r.file(rel, v)
 		} else {
-			path = filepath.Join(a.root, name)
+			path = filepath.Join(root, rel)
 			var err error
 			if disk, err = createFile(path, data); err != nil {
 				return err
@@ -259,8 +271,8 @@ func (a *app) nameTab(t *tab, name string) error {
 	t.Untitled, t.logged = false, nil
 	t.Title, t.titled = "", nil
 	d.path, d.disk = path, disk
-	if a.remote == nil {
-		d.projectRoot = a.root
+	if r == nil {
+		d.projectRoot = root
 	}
 	d.saved, d.savedBOM = d.root, d.bom
 	d.lastType = time.Time{}

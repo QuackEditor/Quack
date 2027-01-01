@@ -23,8 +23,8 @@ func rgPath() string                   { return "rg" }
 // The portal can attach its dialog to our window. Zenity 4 can't, so some
 // window managers open its dialog behind Quack. Without a portal, prefer the
 // desktop's own folder chooser when both helpers are installed.
-func (w *window) pickFolder(ctx context.Context) (string, error) {
-	path, shown, portalErr := portalFolder(ctx, w.portalParent)
+func (w *window) pickProjectPath(ctx context.Context, workspace bool) (string, error) {
+	path, shown, portalErr := portalProject(ctx, w.portalParent, workspace)
 	if shown || portalErr == nil {
 		return path, portalErr
 	}
@@ -40,6 +40,12 @@ func (w *window) pickFolder(ctx context.Context) (string, error) {
 		args := []string{"--file-selection", "--directory", "--title=Open folder"}
 		if name == "kdialog" {
 			args = []string{"--title", "Open folder", "--getexistingdirectory", "."}
+		}
+		if workspace {
+			args = []string{"--file-selection", "--title=Open Workspace", "--file-filter=Quack workspaces | *" + workspaceExt}
+			if name == "kdialog" {
+				args = []string{"--title", "Open Workspace", "--getopenfilename", ".", "*" + workspaceExt}
+			}
 		}
 		out, err := exec.CommandContext(ctx, exe, args...).Output()
 		// Both helpers report cancellation with status 1, even when GTK
@@ -61,8 +67,20 @@ func (w *window) pickFolder(ctx context.Context) (string, error) {
 // time to choose a folder.
 var portalTimeout = 10 * time.Second
 
+func workspaceFilters() dbus.Variant {
+	type pattern struct {
+		Kind uint32
+		Glob string
+	}
+	type filter struct {
+		Name     string
+		Patterns []pattern
+	}
+	return dbus.MakeVariant([]filter{{"Quack workspaces", []pattern{{0, "*" + workspaceExt}}}})
+}
+
 // shown tells a failure to open the dialog from one after it opened.
-func portalFolder(ctx context.Context, parent string) (path string, shown bool, err error) {
+func portalProject(ctx context.Context, parent string, workspace bool) (path string, shown bool, err error) {
 	const desktop = "org.freedesktop.portal.Desktop"
 	const request = "org.freedesktop.portal.Request"
 	conn, err := dbus.ConnectSessionBus()
@@ -81,11 +99,16 @@ func portalFolder(ctx context.Context, parent string) (path string, shown bool, 
 	}
 	chooser := conn.Object(desktop, "/org/freedesktop/portal/desktop")
 	options := map[string]dbus.Variant{"directory": dbus.MakeVariant(true)}
+	title := "Open folder"
+	if workspace {
+		title = "Open Workspace"
+		options = map[string]dbus.Variant{"filters": workspaceFilters()}
+	}
 	var handle dbus.ObjectPath
 	accept, cancel := context.WithTimeout(ctx, portalTimeout)
 	defer cancel()
 	err = chooser.CallWithContext(accept, "org.freedesktop.portal.FileChooser.OpenFile", 0,
-		parent, "Open folder", options).Store(&handle)
+		parent, title, options).Store(&handle)
 	if err != nil {
 		return "", false, fmt.Errorf("Could not open the desktop folder picker · %w", err)
 	}

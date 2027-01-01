@@ -140,7 +140,10 @@ func TestWelcomeWithoutRecentProjects(t *testing.T) {
 		if l.list != (box{}) || l.divider != (box{}) || l.limit != 0 {
 			t.Fatal("empty history reserved space for Recent", l)
 		}
-		for id, b := range map[int]box{welcomeFolder: l.button, welcomeRemote: l.remote} {
+		if l.button.h >= 42 || l.button.y+l.button.h >= l.workspace.y || l.workspace.y+l.workspace.h >= l.remote.y || l.remote.y+l.remote.h > a.h-30 {
+			t.Fatal("startup buttons overlap", size, l)
+		}
+		for id, b := range map[int]box{welcomeFolder: l.button, welcomeWorkspace: l.workspace, welcomeRemote: l.remote} {
 			if b.x+b.w/2 != a.w/2 || l.hit(a.w/2, b.y+b.h/2, 0) != id {
 				t.Fatal("centered button and click target disagree", size, b)
 			}
@@ -293,7 +296,7 @@ func TestWelcomeControls(t *testing.T) {
 		e.kind, e.y = evUp, e.y+dy
 		return a.welcomeEvent(e)
 	}
-	if click(l.button, 0) != welcomeFolder || click(l.remote, 0) != welcomeRemote ||
+	if click(l.button, 0) != welcomeFolder || click(l.workspace, 0) != welcomeWorkspace || click(l.remote, 0) != welcomeRemote ||
 		click(l.list, 0) != firstRecent || click(l.list, recentHeight) != 0 {
 		t.Fatal("unexpected project on mouse release")
 	}
@@ -330,8 +333,12 @@ func TestWelcomeRemoteDialog(t *testing.T) {
 	key := func(k string) int { return a.welcomeEvent(event{kind: evKey, key: k}) }
 	key("Tab")
 	key("Tab")
+	if key("Return") != welcomeWorkspace {
+		t.Fatal("missing Open Workspace")
+	}
+	key("Tab")
 	if id := key("Return"); id != welcomeRemote {
-		t.Fatal("Open remote is not below Open folder")
+		t.Fatal("Open remote is not below Open Workspace")
 	}
 	a.chooseProject(ctx, welcomeRemote)
 	if a.form() != &a.field || !a.disabledPart(connectRemote) {

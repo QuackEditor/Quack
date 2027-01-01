@@ -1,9 +1,10 @@
 package main
 
 /*
+#include <stdbool.h>
 #cgo LDFLAGS: -framework Foundation
 #include <stdlib.h>
-char *pickFolder(void);
+char *pickProjectPath(bool workspace);
 int trashPath(const char *path);
 */
 import "C"
@@ -37,8 +38,8 @@ func rgPath() string {
 }
 
 // AppKit runs its modal event loop on Quack's locked main thread.
-func (w *window) pickFolder(context.Context) (string, error) {
-	p := C.pickFolder()
+func (w *window) pickProjectPath(_ context.Context, workspace bool) (string, error) {
+	p := C.pickProjectPath(C.bool(workspace))
 	if p == nil {
 		return "", nil
 	}

@@ -432,3 +432,22 @@ func TestRestoreDialogFilename(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmationEditorWidth(t *testing.T) {
+	a := scrollApp()
+	a.w, a.Width = 1600, 320
+	for _, mode := range []string{"trash", "close", "closeGroup", "restoreRevision", "switch", "keepBranch", "stage", "download"} {
+		a.dialog = mode
+		panel := a.dialogLayout().panel
+		if panel.x != a.Width+16 || panel.x+panel.w != a.w-16 {
+			t.Fatal(mode, panel)
+		}
+	}
+	for _, base := range []string{"quack", "file_history_test.go"} {
+		request := trashRequest{name: filepath.Join("cmd", "nested", base)}
+		prefix, name, suffix := request.title()
+		if got := prefix + name + suffix; got != "Move “"+base+"” to Trash?" {
+			t.Fatal(got)
+		}
+	}
+}

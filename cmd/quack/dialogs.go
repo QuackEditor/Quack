@@ -165,17 +165,15 @@ func (a *app) dialogLayout() dialogLayout {
 		return l
 	}
 	if a.confirming() {
-		w, h := min(440, a.w-32), 160
-		if a.dialog == "restoreRevision" && a.revision != nil && (a.systemFonts.sans != nil || a.dialogTitle.glyphs != nil) {
-			a.ensureDialogTitle()
-			prefix, name, suffix := a.restoreTitle()
-			needed := confirmationTitleInset + a.width(&a.dialogTitle, prefix+suffix) + a.width(&a.dialogTitle, name)
-			w = min(a.w-32, max(w, needed))
-		}
+		// Span the editor across all groups. On narrow layouts borrow just
+		// enough space from the sidebar to keep the buttons usable.
+		const margin = 16
+		minWidth := 440
 		if a.dialog == "keepBranch" {
-			w = min(514, a.w-24)
+			minWidth = 514
 		}
-		x, y := (a.w-w)/2, (a.h-h)/2
+		w, h := min(a.w-2*margin, max(minWidth, a.w-a.Width-2*margin)), 160
+		x, y := a.w-margin-w, (a.h-h)/2
 		l.panel = box{x, y, w, h}
 		if a.dialog == "keepBranch" {
 			l.parts[closeDiscard] = box{x + 15, y + 102, 134, 36}
@@ -633,6 +631,10 @@ func (a *app) drawModal(l dialogLayout) {
 
 const confirmationTitleInset = 84 // 61 before the title and 23 after it
 
+func (t *trashRequest) title() (string, string, string) {
+	return "Move “", filepath.Base(t.name), "” to Trash?"
+}
+
 func (a *app) restoreTitle() (string, string, string) {
 	c := a.revision.commit
 	version := c.id[:7]
@@ -688,8 +690,7 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	}
 	if a.dialog == "trash" {
 		id, accent = iconTrash, a.red
-		prefix, suffix = "Move “", "” to Trash?"
-		name = a.trash.name
+		prefix, name, suffix = a.trash.title()
 		hint = "You can restore this file from the system Trash."
 		if a.trash.info.IsDir() {
 			hint = "The folder and all its contents will move to Trash."

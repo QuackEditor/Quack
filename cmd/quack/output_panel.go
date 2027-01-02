@@ -9,8 +9,9 @@ import (
 // All tabs share the split handle, scroll mechanics and bottom inset.
 type panelTools struct {
 	tabPad                                               int
-	problems, output, terminal, pick, copy, clear, close box
-	problemsTitle                                        string
+	terminal, output, problems, pick, copy, clear, close box
+	problemsTitle, files                                 string
+	summaryWidth                                         int
 }
 
 func (a *app) panelTools() panelTools {
@@ -35,18 +36,30 @@ func (a *app) panelTools() panelTools {
 		space = max(0, space-problemsBar-4)
 	}
 	t.problemsTitle = "Problems"
-	if n, w := a.problemCounts(); n+w > 0 {
-		t.problemsTitle += " " + strconv.Itoa(n+w)
-	}
-	// Share the spare room evenly across all four sides. In a narrow
-	// header, shorten the longer label first, then show just the icons.
 	const minPad, maxPad = 4, 15
 	tw := toolIconSpace + a.width(&a.small, "Terminal") + 2*maxPad
+	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
+	ow := toolIconSpace + a.width(&a.small, "Output")
+	if n, w := a.problemCounts(); n+w > 0 {
+		// Prefer the severity breakdown, then a single total when space is tight.
+		room := space - tw - pw - ow - 4*minPad
+		counts := a.problemCountsWidth(n, w)
+		if room >= counts {
+			// The trailing gap in drawProblemCounts balances the leading gap.
+			t.summaryWidth = counts
+			files := "in " + plural(len(a.problems.shown), "file")
+			if full := problemCountGap + counts + a.width(&a.small, files); full <= room {
+				t.files, t.summaryWidth = files, full
+			}
+			pw += t.summaryWidth
+		} else {
+			t.problemsTitle += " " + strconv.Itoa(n+w)
+			pw = toolIconSpace + a.width(&a.small, t.problemsTitle)
+		}
+	}
 	if space < tw*3 {
 		tw = min(24, space/3)
 	}
-	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
-	ow := toolIconSpace + a.width(&a.small, "Output")
 	if spare := space - pw - ow - 4*minPad; spare >= 16 {
 		tw = min(tw, spare)
 	}
@@ -62,11 +75,11 @@ func (a *app) panelTools() panelTools {
 		pw = min(14+2*maxPad, space/2)
 		ow = pw
 	}
-	t.problems = box{b.x, b.y, pw, b.h}
-	t.output = box{b.x + pw, b.y, ow, b.h}
-	t.terminal = box{t.output.x + t.output.w, b.y, tw, b.h}
+	t.terminal = box{b.x, b.y, tw, b.h}
+	t.output = box{b.x + tw, b.y, ow, b.h}
+	t.problems = box{t.output.x + ow, b.y, pw, b.h}
 	if a.logs.visible && a.logs.current != nil {
-		w := min(max(0, right-t.terminal.x-t.terminal.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+		w := min(max(0, right-t.problems.x-t.problems.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		if w > 0 {
 			t.pick = box{right - w, b.y, w, b.h}
 		}
@@ -80,18 +93,20 @@ func (t panelTools) hit(x, y int) bool {
 func (a *app) drawPanelTools() panelTools {
 	t := a.panelTools()
 	a.clip = a.problemsHeader()
-	n, w := a.problemCounts()
-	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible && !a.termVisible())
-	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
 	a.toolTab(t.terminal, iconTerminal, "Terminal", a.termVisible())
-	if !a.termVisible() && !a.logs.visible && n+w > 0 {
-		x, mid := t.terminal.x+t.terminal.w+14, t.output.y+t.output.h/2
-		files := "in " + plural(len(a.problems.shown), "file")
-		if x+a.problemCountsWidth(n, w)+a.width(&a.small, files)+8 <= t.copy.x {
-			x = a.drawProblemCounts(x, mid, n, w)
-			a.note(x, mid+4, files, a.dim)
+	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
+	active := !a.logs.visible && !a.termVisible()
+	label := a.toolTabLabel(t.problems, iconAlertTriangle, t.problemsTitle, active, t.summaryWidth)
+	if t.summaryWidth > 0 {
+		n, w := a.problemCounts()
+		mid := label.y + label.h/2
+		x := a.drawProblemCounts(label.x+label.w+problemCountGap, mid, n, w)
+		if t.files != "" {
+			a.note(x, mid+4, t.files, a.dim)
 		}
+		label.w += t.summaryWidth
 	}
+	a.underline(label, active && label.w > 0)
 	if t.pick.w > 0 {
 		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
 	}

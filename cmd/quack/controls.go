@@ -124,11 +124,17 @@ const (
 
 // Hover fills the hit target, but the active line follows the visible label.
 func (a *app) toolTab(b box, id symbol, label string, on bool) {
+	content := a.toolTabLabel(b, id, label, on, 0)
+	a.underline(content, on && content.w > 0)
+}
+
+// Reserve trailing content inside the same hover and click target.
+func (a *app) toolTabLabel(b box, id symbol, label string, on bool, trailing int) box {
 	// The sidebar divider and its resize corner take presses ahead of tabs.
 	over := a.overTool(b) && !a.onSplit(a.mx)
 	a.toolFace(b, over, false)
-	content := a.toolLabel(b, id, label, false, a.toolInk(over, on))
-	a.underline(content, on && content.w > 0)
+	b.w -= trailing
+	return a.toolLabel(b, id, label, false, a.toolInk(over, on))
 }
 
 func (p *painter) toolLabel(b box, id symbol, label string, menu bool, c ink) box {

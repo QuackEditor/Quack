@@ -487,11 +487,13 @@ func (a *app) problemsClose() box {
 	return panelClose(a.problemsHeader())
 }
 
+const problemCountGap = 14
+
 func (a *app) problemCountsWidth(errors, warnings int) int {
 	w := 0
 	for _, n := range []int{errors, warnings} {
 		if n > 0 {
-			w += 33 + a.width(&a.small, strconv.Itoa(n))
+			w += 19 + problemCountGap + a.width(&a.small, strconv.Itoa(n))
 		}
 	}
 	return w
@@ -796,7 +798,7 @@ func (a *app) drawProblemCounts(x, mid, errors, warnings int) int {
 		if n.count > 0 {
 			color := a.diagnosticColor(n.severity)
 			a.badge(x+7, mid, 7, problemIcon(n.severity), color)
-			x = a.note(x+19, mid+4, strconv.Itoa(n.count), color) + 14
+			x = a.note(x+19, mid+4, strconv.Itoa(n.count), color) + problemCountGap
 		}
 	}
 	return x

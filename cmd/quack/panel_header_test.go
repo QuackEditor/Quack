@@ -55,7 +55,7 @@ func TestPanelHeaderSplitHover(t *testing.T) {
 	a := problemsApp(t)
 	a.logs.current = &outputChannel{label: "Go Tests"}
 	a.showOutputPanel(true)
-	tab := a.panelTools().problems
+	tab := a.panelTools().terminal
 	hovered := func() bool {
 		a.list = a.list[:0]
 		a.drawPanelTools()
@@ -65,12 +65,12 @@ func TestPanelHeaderSplitHover(t *testing.T) {
 		x := tab.x + splitGrab
 		a.mouse(event{kind: evMouse, x: x + 1, y: y})
 		if !hovered() {
-			t.Fatal("missing Problems hover beside the handle", y)
+			t.Fatal("missing Terminal hover beside the handle", y)
 		}
 		for _, kind := range []int{evMouse, evDown, evUp} {
 			a.mouse(event{kind: kind, button: 1, clicks: 1, x: x, y: y})
 			if hovered() || a.overProblemsButton(x, y) || !a.logs.visible {
-				t.Fatalf("Problems reacted under the handle at y=%d, event=%d", y, kind)
+				t.Fatalf("Terminal reacted under the handle at y=%d, event=%d", y, kind)
 			}
 		}
 	}
@@ -169,7 +169,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		a.w = a.Width + width + 2*problemsBar // Allow room for Copy and Close.
 		tools := a.panelTools()
 		p, o := tools.problems, tools.output
-		if p.x+p.w != o.x || o.x+o.w > tools.close.x || tools.copy.w > 0 && o.x+o.w > tools.copy.x {
+		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != o.x || o.x+o.w != p.x || p.x+p.w > tools.close.x || tools.copy.w > 0 && p.x+p.w > tools.copy.x {
 			t.Fatal("tabs overlap or leave a gap", tools)
 		}
 		if width == 90 {
@@ -178,7 +178,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 			}
 			continue
 		}
-		if tools.terminal.x != o.x+o.w || tools.terminal.w < 16 || tools.terminal.x+tools.terminal.w > tools.copy.x {
+		if tools.terminal.w < 16 {
 			t.Fatal("terminal tab overlaps controls", tools)
 		}
 		if width == 180 {
@@ -187,14 +187,40 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 			}
 			continue
 		}
-		if tools.problemsTitle != "Problems 42" {
+		if width == 600 {
+			if tools.problemsTitle != "Problems" || tools.files != "in 2 files" || tools.summaryWidth == 0 {
+				t.Fatal("missing inline breakdown", tools)
+			}
+		} else if tools.problemsTitle != "Problems 42" {
 			t.Fatal("missing problem count", tools)
 		}
-		left := p.w - toolIconSpace - a.width(&a.small, "Problems 42")
+		left := p.w - toolIconSpace - a.width(&a.small, tools.problemsTitle) - tools.summaryWidth
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
 		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
 		}
+	}
+}
+
+func TestPanelProblemsSummary(t *testing.T) {
+	a := problemsApp(t)
+	a.logs.current = &outputChannel{label: "Go Tests"}
+	a.showOutputPanel(true)
+	tools := a.panelTools()
+	b := tools.problems
+	if tools.problemsTitle != "Problems" || tools.files != "in 2 files" || tools.summaryWidth != problemCountGap+a.problemCountsWidth(1, 41)+a.width(&a.small, tools.files) {
+		t.Fatal("missing severity counts or repeated total", tools)
+	}
+	if tools.pick.w == 0 || b.x+b.w > tools.pick.x {
+		t.Fatal("summary overlaps channel picker", tools)
+	}
+	clickAt(a, b.x+b.w-tools.tabPad-1, b.y+b.h/2)
+	if a.logs.visible || !a.ProblemsPanel || a.drag != "" {
+		t.Fatal("clicking the file count should activate Problems")
+	}
+	a.prefs.EnableLSP = false
+	if empty := a.panelTools(); empty.problemsTitle != "Problems" || empty.summaryWidth != 0 || empty.files != "" {
+		t.Fatal("stale problem summary", empty)
 	}
 }
 

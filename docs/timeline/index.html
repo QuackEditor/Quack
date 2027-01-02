@@ -97,7 +97,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=63118854731c53cc" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -147,7 +147,7 @@
     <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
   
     <strong>Reference</strong>
-    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/storage/">Caches and saved data</a><a href="/docs/cli/">Command line</a>
   
     <strong>Troubleshooting</strong>
     <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
@@ -190,7 +190,7 @@
     <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
   
     <strong>Reference</strong>
-    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/cli/">Command line</a>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/">Settings</a><a href="/docs/storage/">Caches and saved data</a><a href="/docs/cli/">Command line</a>
   
     <strong>Troubleshooting</strong>
     <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
@@ -199,7 +199,7 @@
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
     <a href="#open-timeline">Open Timeline</a><a href="#recover-a-deletion">Recover a deletion</a><a href="#choose-what-to-keep">Choose what to keep</a><a href="#compare-versions">Compare versions</a><a href="#restore-all-or-part-of-a-file">Restore all or part of a file</a>
-    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.74.0/docs/user/timeline.md">View Markdown ↗</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.75.0/docs/user/timeline.md">View Markdown ↗</a>
   </aside>
   
   <article class="guide">
@@ -212,16 +212,18 @@
     <h1 id="recover-a-previous-version">Recover a previous version</h1>
 <p>Compare saved versions or bring back a deleted file.</p>
 <h2 id="open-timeline">Open Timeline</h2>
-<p>Right-click a file in the tree and choose <strong>Timeline</strong>. The sidebar lists local saves and Git commits for that file, newest first. The filter button lets you hide either source or open <strong>Timeline settings</strong>. Git follows renames on the current branch. Local snapshots belong to the project and file path.</p>
-<p>When the newest local save matches the file on disk, it appears as <strong>Current</strong>. Click it to open the editable file with any unsaved changes intact.</p>
+<p>Right-click a file in the tree and choose <strong>Timeline</strong>. The sidebar lists local saves and Git commits for that file, newest first. The filter button lets you hide either source or open <strong>Timeline settings</strong>.</p>
+<p>Every project and workspace on this machine shares the same local history for a file’s full path. For example, a save to <code>src/main.go</code> also appears when you open <code>src</code> as its own project. Rename a file or folder in Quack and its local history follows it. A <strong>Renamed</strong> entry shows the old and new names. Git follows committed renames on the current branch.</p>
+<p>When the newest local save matches the file on disk, it appears as <strong>Current</strong> above the dated history. This row has no timestamp or change counts. Click it to open the editable file with any unsaved changes intact.</p>
 <p>Click an earlier version or use <strong>↑</strong> and <strong>↓</strong> to preview a change. The green and red counts before the time show lines added and removed. A save compares with the previous local snapshot. A commit compares with its Git parent, even if you staged only part of a save.</p>
 <p>Both sides are read-only. Press <strong>Enter</strong> to move focus into the preview.</p>
 <p>Consecutive saves with identical contents share one snapshot. Quack captures <strong>Original version</strong> before the first eligible overwrite. Quack compares it with the most recent preceding Git version of the file, even when commits are hidden.</p>
-<p>If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the comparison starts from an empty file. Right-click a version and choose <strong>Compare with Current</strong> to see it alongside your editable draft, including unsaved edits.</p>
+<p>If the two match exactly, Timeline hides the duplicate original. Without an earlier Git version, or if cleanup removes a save’s predecessor, the preview starts from an empty file and the sidebar omits the line counts. Right-click a version and choose <strong>Compare with Current</strong> to see it alongside your editable draft, including unsaved edits.</p>
 <h2 id="recover-a-deletion">Recover a deletion</h2>
-<p><strong>Recover a deleted file.</strong> Open the command palette and run <strong>Recover Deleted File...</strong>, or right-click empty space in the file tree. Right-click a folder to limit the list to that folder. Search by path, select a file and choose a dated version to restore.</p>
+<p><strong>Recover a deleted file.</strong> Open the command palette and run <strong>Recover Deleted File...</strong>, or right-click empty space in the file tree. In a workspace, choose a project folder. Recovery includes missing files in that folder and its subfolders, even if another project recorded the snapshots. Right-click a subfolder to narrow the list. Search by path, select a file and choose a dated version to restore.</p>
 <p>Quack creates missing folders and opens the recovered file. It leaves existing files untouched.</p>
-<p>Recovery uses local Timeline snapshots. For snapshots from earlier Quack versions, choose <strong>Find older history by path...</strong> and enter the original project-relative path. A file deleted outside Quack can be recovered if Quack recorded its path and contents before deletion.</p>
+<p>Moving a file to Trash in Quack adds <strong>Deleted</strong> to its Timeline. Recovering it adds <strong>Restored</strong>, even when you choose the most recent version. <strong>Restore and Save</strong> also adds <strong>Restored</strong> when it writes a revision. Deleting a file shows every line removed. Recovery shows every line in the selected version added back. Restoring over an existing file shows the changes from the preceding save. When an event points to the <strong>Current</strong> snapshot, its menu offers <strong>Compare with Current</strong> and omits <strong>Restore and Save</strong>. The recovery picker lists only saved versions.</p>
+<p>Recovery uses local Timeline snapshots. A file deleted outside Quack can be recovered if Quack recorded its path and contents before deletion.</p>
 <p>When moving a file or folder to Trash, Quack also snapshots eligible text files, including files you haven’t edited. This extra capture covers up to 1,000 files and 32 MiB per operation. It skips symbolic links, Git metadata and binary files.</p>
 <p>Use the system Trash to recover an entire folder or preserve file permissions. For SSH, enable Timeline for SSH to keep eligible snapshots locally. Reconnect before browsing or restoring deleted files. Capturing a snapshot when moving a remote file to Trash requires <a href="/docs/offline/">remote tools</a>.</p>
 <h2 id="choose-what-to-keep">Choose what to keep</h2>
@@ -257,7 +259,7 @@
   </article>
 </div>
 <footer><a href="/">← Quack</a>
-  <a href="https://github.com/QuackEditor/Quack/blob/v0.74.0/docs/user/timeline.md">View Markdown ↗</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.75.0/docs/user/timeline.md">View Markdown ↗</a>
 </footer>
 
 

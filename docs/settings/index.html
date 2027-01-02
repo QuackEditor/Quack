@@ -97,7 +97,7 @@
   </button>
   <button popovertarget="chapters" aria-label="Browse docs"><span>Browse docs</span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </div>
-<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=a4fbec8d2fb50227" closedby="any">
+<dialog id="doc-search" aria-label="Search docs" data-index="/docs/search.json?v=63118854731c53cc" closedby="any">
   <div class="query">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input autofocus type="text" inputmode="search" role="combobox" aria-label="Search docs"
@@ -147,7 +147,7 @@
     <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
   
     <strong>Reference</strong>
-    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/" aria-current="page">Settings</a><a href="/docs/cli/">Command line</a>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/" aria-current="page">Settings</a><a href="/docs/storage/">Caches and saved data</a><a href="/docs/cli/">Command line</a>
   
     <strong>Troubleshooting</strong>
     <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
@@ -190,7 +190,7 @@
     <a href="/docs/appearance/">Themes and layout</a><a href="/docs/fonts/">Fonts and scaling</a><a href="/docs/keys/">Keyboard modes</a><a href="/docs/bindings/">Custom shortcuts</a><a href="/docs/scroll/">Scrolling</a><a href="/docs/project/">Project settings</a>
   
     <strong>Reference</strong>
-    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/" aria-current="page">Settings</a><a href="/docs/cli/">Command line</a>
+    <a href="/docs/shortcuts/">Keyboard shortcuts</a><a href="/docs/commands/">Commands</a><a href="/docs/settings/" aria-current="page">Settings</a><a href="/docs/storage/">Caches and saved data</a><a href="/docs/cli/">Command line</a>
   
     <strong>Troubleshooting</strong>
     <a href="/docs/recovery/">Draft recovery</a><a href="/docs/save/">Saving files</a><a href="/docs/help/">Common problems</a>
@@ -198,15 +198,15 @@
 </aside>
   <aside class="outline" aria-label="On this page">
     <strong>On this page</strong>
-    <a href="#keyboard-and-tools">Keyboard and tools</a><a href="#reading-and-navigation">Reading and navigation</a>
-    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.74.0/docs/user/settings.md">View Markdown ↗</a>
+    <a href="#where-quack-looks-for-settings">Where Quack looks for settings</a><a href="#keyboard-and-tools">Keyboard and tools</a><a href="#reading-and-navigation">Reading and navigation</a>
+    <a class="source" href="https://github.com/QuackEditor/Quack/blob/v0.75.0/docs/user/settings.md">View Markdown ↗</a>
   </aside>
   
   <article class="guide">
     
     
     <details class="jump"><summary>On this page</summary>
-      <a href="#keyboard-and-tools">Keyboard and tools</a><a href="#reading-and-navigation">Reading and navigation</a>
+      <a href="#where-quack-looks-for-settings">Where Quack looks for settings</a><a href="#keyboard-and-tools">Keyboard and tools</a><a href="#reading-and-navigation">Reading and navigation</a>
     </details>
     
     <h1 id="settings-reference">Settings reference</h1>
@@ -245,9 +245,41 @@
 </tbody>
 </table>
 <p>Use <strong>Shortcuts</strong> to choose a keyboard mode, preset or <a href="/docs/bindings/">shortcut for each command</a>. <strong>Extensions</strong> lets you <a href="/docs/extensions/#use-an-extension">find, install and update extensions</a> and manage project permissions.</p>
+<h2 id="where-quack-looks-for-settings">Where Quack looks for settings</h2>
+<p>The Settings window saves your <strong>global preferences</strong> for all projects. For <strong>local settings</strong>, create a <code>.quack</code> folder in the root of the project you opened and put <code>settings.json</code> inside it.</p>
+<table>
+<thead>
+<tr>
+<th>Platform</th>
+<th>Global file by default</th>
+<th>Local file relative to the project root</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux, FreeBSD, NetBSD and OpenBSD</td>
+<td><code>~/.config/quack/settings.json</code></td>
+<td><code>.quack/settings.json</code></td>
+</tr>
+<tr>
+<td>macOS</td>
+<td><code>~/Library/Application Support/quack/settings.json</code></td>
+<td><code>.quack/settings.json</code></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>%APPDATA%\quack\settings.json</code></td>
+<td><code>.quack\settings.json</code></td>
+</tr>
+</tbody>
+</table>
+<p>On any platform, if <code>XDG_CONFIG_HOME</code> is an absolute path, Quack looks for <code>quack/settings.json</code> under that directory instead of the default location.</p>
+<p>If the global file is missing, Quack uses its built-in defaults and creates <code>quack/settings.json</code> the first time you change a preference.</p>
+<p>Quack looks for the local file only at the project root. For each file you open, it also checks for <code>.editorconfig</code> from the file’s folder up to the project root or the first <code>root = true</code>. The project’s <code>editor</code> rules override EditorConfig, then matching <code>languages</code> rules take precedence. Explicit indentation and wrapping choices for a file win over both.</p>
+<p>See the <a href="/docs/project/#override-the-defaults">project settings example</a> for the local file format. After editing project rules, run <strong>Reload Project Settings</strong>, then <strong>Show Effective File Settings</strong> to see which values apply to the current file and where they came from.</p>
 <h2 id="keyboard-and-tools">Keyboard and tools</h2>
 <p><strong><a href="/docs/keys/">Keyboard mode</a></strong> switches between Regular, Vim and Emacs.</p>
-<p><strong>Clear caches</strong> resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.</p>
+<p><strong>Clear caches</strong> resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars, failed lookups and cached extension indexes and images across projects. See <a href="/docs/storage/">caches and saved data</a> for folder locations on each platform. Your preferences, open tabs, drafts and undo history stay intact.</p>
 <p><strong><a href="/docs/servers/">Language servers (LSP)</a></strong> checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.</p>
 <p><strong><a href="/docs/servers/">Semantic highlighting</a></strong> lets the active language server refine the colors of functions, methods and types. It defaults to on. While LSP is off, the switch is inactive and shows whether your choice is saved for later.</p>
 <h2 id="reading-and-navigation">Reading and navigation</h2>
@@ -261,13 +293,13 @@
     
     <div class="adjacent">
       <a href="/docs/commands/"><small>← Previous</small>Commands</a>
-      <a href="/docs/cli/" rel="next"><small>Next →</small>Command line</a>
+      <a href="/docs/storage/" rel="next"><small>Next →</small>Caches and saved data</a>
     </div>
     
   </article>
 </div>
 <footer><a href="/">← Quack</a>
-  <a href="https://github.com/QuackEditor/Quack/blob/v0.74.0/docs/user/settings.md">View Markdown ↗</a>
+  <a href="https://github.com/QuackEditor/Quack/blob/v0.75.0/docs/user/settings.md">View Markdown ↗</a>
 </footer>
 
 

@@ -2,8 +2,8 @@ package main
 
 import "time"
 
-// The spinner shown in place of Git content that is still being read. Callers
-// wait for their gitProgressDeadline before drawing it.
+// Visible loading indicators share one animation. Git views wait for their
+// gitProgressDeadline and extension panes draw it until the first frame.
 type loadingSpinner struct {
 	shown bool // in the last frame
 	frame int

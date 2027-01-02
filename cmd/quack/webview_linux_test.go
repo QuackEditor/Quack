@@ -1189,6 +1189,46 @@ func TestWebViewFontFiles(t *testing.T) {
 	}
 }
 
+func TestWebViewLoadingSpinner(t *testing.T) {
+	a := scrollApp()
+	a.h = 700
+	prepareStatusPainter(a)
+	overviewGlyphs(a)
+	// Give text a separate atlas row from the spinner and button masks.
+	for r, g := range a.small.glyphs {
+		g.at.x, g.at.y = int(r), 900
+		a.small.glyphs[r] = g
+	}
+	draw := func(slot int) string {
+		t.Helper()
+		a.list, a.loading.shown = nil, false
+		a.drawWeb(slot)
+		var text strings.Builder
+		for _, q := range a.list {
+			if q.v == 900 {
+				text.WriteRune(rune(q.u))
+			}
+		}
+		return text.String()
+	}
+	for slot, area := range []box{{200, 60, 400, 500}, {600, 60, 360, 600}} {
+		a.web.panes[slot] = &webPane{area: area, extension: &extensionWeb{title: "Chat"}}
+		a.list = nil
+		a.drawLoading(area)
+		dots := slices.Clone(a.list)
+		for _, state := range []string{"starting", "ready"} {
+			a.web.state, a.web.detail = state, ""
+			if got := draw(slot); got != "Chat" || !a.loading.shown || !slices.Equal(a.list[max(0, len(a.list)-len(dots)):], dots) {
+				t.Fatalf("slot %d, %s: expected only title and centered spinner, got %q", slot, state, got)
+			}
+		}
+		a.web.state, a.web.detail = "error", "Failed"
+		if got := draw(slot); a.loading.shown || !strings.Contains(got, "FailedRetry") {
+			t.Fatalf("slot %d: missing error or retry action: %q", slot, got)
+		}
+	}
+}
+
 func TestWebViewPendingSidebar(t *testing.T) {
 	a := scrollApp()
 	a.Width = 250
@@ -1209,6 +1249,11 @@ func TestWebViewPendingSidebar(t *testing.T) {
 	check(0)
 	a.togglePanel(rightPanelButton)
 	check(410)
+	prepareStatusPainter(a)
+	a.drawWebSide()
+	if !a.loading.shown {
+		t.Fatal("missing spinner while waiting for the saved sidebar")
+	}
 	a.paint = false
 	a.reopenWebViews()
 	if !a.paint || a.pendingWebSide() {

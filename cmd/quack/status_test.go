@@ -280,6 +280,31 @@ func TestStatusTracksWorkingBuffer(t *testing.T) {
 	}
 }
 
+func TestStatusButtonEdges(t *testing.T) {
+	a := keyApp(t, regularMode, "hello")
+	prepareStatusPainter(a)
+	a.w, a.h = 1000, 401
+	for _, dpi := range []scale{1, 1.25, 1.5, 163.0 / 96, 2} {
+		a.scale = dpi
+		a.full()
+		b := box{21, a.h - statusHeight, 100, statusHeight}
+		for _, y := range []int{b.y + 1, a.h - 1} {
+			a.mx, a.my = b.x+10, y
+			a.list = nil
+			a.drawStatusButton(b, true)
+			top, bottom := a.px(b.y)+1, a.px(a.h)
+			if len(a.list) != 2 || int(a.list[0].y) != top {
+				t.Fatal("hover must meet the top divider", dpi, a.list)
+			}
+			for _, q := range a.list {
+				if int(q.y)+int(q.h) != bottom {
+					t.Fatal("hover and underline must reach the bottom", dpi, q, bottom)
+				}
+			}
+		}
+	}
+}
+
 func TestStatusButtonFill(t *testing.T) {
 	a := keyApp(t, regularMode, "hello")
 	a.w, a.h = 1000, 400
@@ -288,7 +313,8 @@ func TestStatusButtonFill(t *testing.T) {
 	prepareStatusPainter(a)
 	a.mx, a.my = -1, -1
 	a.drawStatus()
-	face := statusFace(a.status.git)
+	b := a.status.git
+	face := box{b.x + 2, b.y + 1, b.w - 4, b.h - 1}
 	filled := func() bool {
 		a.list = nil
 		a.drawStatus()

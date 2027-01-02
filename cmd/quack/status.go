@@ -112,9 +112,6 @@ func (s *statusBar) fileInfo(d *document) {
 	s.info = fileSize(size) + "   ·   " + lines
 }
 
-// The face stops short of the bar's top border.
-func statusFace(b box) box { return box{b.x + 2, b.y + 2, b.w - 4, b.h - 3} }
-
 func (a *app) overStatus(b box) bool {
 	return !a.popupOpen() && b.has(a.mx, a.my) && !a.confirming()
 }
@@ -128,7 +125,9 @@ func (a *app) drawStatusButton(b box, on bool) (label, glyph ink) {
 		if a.palette == &a.statusColors.colors {
 			hover = a.hover
 		}
-		a.fillBox(statusFace(b), hover)
+		// Leave only the one-device-pixel divider above the hover.
+		r := a.drawRect(box{b.x + 2, b.y, b.w - 4, b.h})
+		a.emit(r.x, r.y+1, r.w, r.h-1, -1, 0, hover)
 	}
 	if on {
 		a.statusUnderline(b, a.blue)
@@ -1009,5 +1008,5 @@ func (a *app) drawWrapButton(b box, name string) {
 
 func (a *app) statusUnderline(b box, fg ink) {
 	b.x, b.w = b.x+7, b.w-14
-	a.controlUnderline(b, a.px(1), fg)
+	a.controlUnderline(b, 0, fg)
 }

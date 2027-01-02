@@ -12,7 +12,7 @@ import (
 
 func statusUnderlined(a *app, b box) bool {
 	return slices.ContainsFunc(a.list, func(q quad) bool {
-		return q.color == a.blue && int(q.x) == b.x+7 && int(q.y) == b.y+b.h-3 && int(q.w) == b.w-14 && int(q.h) == 2
+		return q.color == a.blue && int(q.x) == b.x+7 && int(q.y) == b.y+b.h-2 && int(q.w) == b.w-14 && int(q.h) == 2
 	})
 }
 

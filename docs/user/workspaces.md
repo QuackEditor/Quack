@@ -3,7 +3,7 @@
 Keep a website and its API in one window, even if the API lives on a server.
 
 1. Open your first folder. Press `Ctrl+Shift+P` and choose **Add Folder to Workspace**.
-2. Select another folder. For a server, use **Add SSH Folder to Workspace** and enter its [SSH address](remote.md).
+2. Select another folder. For a server, use **Add SSH Folder to Workspace** and enter its [SSH or SFTP address](remote.md).
 3. Quack remembers the workspace automatically. Next time, pick it under **Recent**. If someone sent you a `.quack-workspace` file, choose **Open workspace** on the welcome screen and select it.
 
 ## Organize and search

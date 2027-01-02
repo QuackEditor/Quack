@@ -25,7 +25,7 @@ type recentProject struct {
 // Only parse saved locations here. The welcome screen looks for missing
 // folders in the background, since an unresponsive mount can block.
 func recentLocation(root string) (recentProject, bool) {
-	if strings.HasPrefix(root, "ssh:") {
+	if remoteURL(root) {
 		r, err := parseSSH(root)
 		if err != nil {
 			return recentProject{}, false

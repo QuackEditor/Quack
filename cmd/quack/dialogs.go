@@ -641,6 +641,9 @@ func (a *app) drawModal(l dialogLayout) {
 const confirmationTitleInset = 84 // 61 before the title and 23 after it
 
 func (t *trashRequest) title() (string, string, string) {
+	if t.sftp != nil {
+		return "Move “", filepath.Base(t.name), "” to .quack-trash?"
+	}
 	return "Move “", filepath.Base(t.name), "” to Trash?"
 }
 
@@ -716,7 +719,9 @@ func (a *app) confirmationText() (prefix, name, suffix, hint string, id symbol, 
 		id, accent = iconTrash, a.red
 		prefix, name, suffix = a.trash.title()
 		hint = "You can restore this file from the system Trash."
-		if a.trash.remote != nil {
+		if a.trash.sftp != nil {
+			hint = "Keep a recoverable copy inside the remote project."
+		} else if a.trash.remote != nil {
 			hint = "Move to the system Trash on " + a.trash.remote.project.authority() + "."
 		} else if a.trash.info.IsDir() {
 			hint = "The folder and all its contents will move to Trash."
@@ -761,6 +766,9 @@ func (a *app) drawConfirmation(l dialogLayout) {
 	}
 	if a.dialog == "trash" {
 		label := "Move to Trash"
+		if a.trash.sftp != nil {
+			label = "Move"
+		}
 		if a.trashing() {
 			label = "Moving…"
 		}

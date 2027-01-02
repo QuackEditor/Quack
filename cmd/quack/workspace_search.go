@@ -58,7 +58,7 @@ func (a *app) folderQueries(drafts map[string]*tree, recent []string, options ma
 				j.recent = append(j.recent, rel)
 			}
 		}
-		if f.ssh != nil && f.failure == "Offline" {
+		if f.ssh != nil && (f.failure == "Offline" || f.ssh.sftp.Load()) {
 			a.snapshotOffline(&j)
 		}
 		jobs = append(jobs, j)
@@ -101,8 +101,12 @@ func (a *app) snapshotOffline(j *folderQuery) {
 }
 
 func (j folderQuery) searchOffline(ctx context.Context, query string, quick, symbols bool, out chan<- result) {
+	label := "Offline · open files only"
+	if j.remote != nil && j.remote.sftp.Load() {
+		label = "SFTP · open files only"
+	}
 	select {
-	case out <- result{problem: "Offline · open files only"}:
+	case out <- result{problem: label}:
 	case <-ctx.Done():
 		close(out)
 		return
@@ -343,5 +347,5 @@ func collectWorkspaceSymbols(ctx context.Context, jobs []folderQuery, query stri
 }
 
 func (a *app) searchOffline() bool {
-	return a.remote != nil && a.remote.watch != nil && a.remote.watch.delay > 0
+	return a.remote != nil && (a.remote.sftp.Load() || a.remote.watch != nil && a.remote.watch.delay > 0)
 }

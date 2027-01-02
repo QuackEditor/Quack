@@ -22,7 +22,7 @@ You can [check the download](https://github.com/QuackEditor/Quack/releases/lates
 
 Quack needs OpenGL 3.3 and a [system monospace font](fonts.md). Install Git for change markers, diffs, history and remote sync.
 
-On Linux and BSD, **Open folder** uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. For **Open remote**, set up [OpenSSH key access](remote.md) on your machine. The remote Unix host needs Python 3.8 or newer.
+On Linux and BSD, **Open folder** uses the system picker through the XDG desktop portal and falls back to Zenity or KDialog. For **Open remote**, set up [OpenSSH key access](remote.md) on your machine. The remote Unix host needs SFTP or Python 3.8 or newer.
 
 ## macOS
 

@@ -45,7 +45,7 @@ func run(ready *os.File) (err error) {
 		flag.BoolVar(&desktop, "install-desktop", false, "install the Linux/BSD desktop launcher and icons for this executable")
 	}
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: quack [options] [folder | file | ssh://[user@]host[:port]/folder | quack://extensions/install?url=…]")
+		fmt.Fprintln(os.Stderr, "Usage: quack [options] [folder | file | sftp://[user@]host[:port]/folder | ssh://[user@]host[:port]/folder | quack://extensions/install?url=…]")
 		fmt.Fprintln(os.Stderr, "Run quack to choose a project or quack . to open the current folder.")
 		flag.PrintDefaults()
 	}
@@ -546,7 +546,7 @@ func openProject(arg string) (*session, string, error) {
 func openProjectContext(ctx context.Context, arg string, allowFile bool) projectResult {
 	var remote *sshProject
 	var root string
-	if strings.HasPrefix(arg, "ssh:") {
+	if remoteURL(arg) {
 		r, err := parseSSH(arg)
 		if err != nil {
 			return projectResult{err: err}
@@ -615,7 +615,7 @@ func (s *session) title() string {
 		return s.workspace.title
 	}
 	if s.remote != nil {
-		return s.remote.title
+		return s.remote.displayTitle()
 	}
 	if s.root == "" {
 		return appName

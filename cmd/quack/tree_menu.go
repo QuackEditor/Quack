@@ -47,6 +47,9 @@ func (a *app) showFileMenu(e event, item entry) {
 		m.remoteCopy = true
 		m.remoteTrash = true
 	}
+	if r := a.remoteFor(item.name); r != nil && r.sftp.Load() && !a.restricted() {
+		m.remoteTrash = true
+	}
 	m.remoteRecovery = m.remote && a.prefs.TimelineSSH
 	m.fileHistory = (!m.remote || m.remoteRecovery || m.remoteCopy) && !item.dir
 	kind := "file"

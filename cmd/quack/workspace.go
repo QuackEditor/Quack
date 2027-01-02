@@ -89,7 +89,7 @@ func resolveFolder(base string, loc workspaceLocation) (*workspaceFolder, error)
 	if strings.ContainsAny(loc.Name, "\r\n\x00") || loc.Path == "" {
 		return nil, errors.New("Invalid workspace folder")
 	}
-	if strings.HasPrefix(loc.Path, "ssh:") {
+	if remoteURL(loc.Path) {
 		r, err := parseSSH(loc.Path)
 		if err != nil {
 			return nil, err
@@ -200,7 +200,7 @@ func (f *workspaceFolder) shortName() string { return firstText(f.Name, f.key) }
 func (f *workspaceFolder) label() string {
 	label := f.shortName()
 	if f.ssh != nil {
-		label += strings.TrimPrefix(f.ssh.title, path.Base(f.ssh.root))
+		label += strings.TrimPrefix(f.ssh.displayTitle(), path.Base(f.ssh.root))
 		if f.pending != nil && f.listing == nil {
 			label += " · Connecting…"
 		}

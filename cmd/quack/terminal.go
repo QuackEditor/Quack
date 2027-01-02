@@ -293,6 +293,10 @@ func (a *app) newTerminal(dir string, local, split bool) {
 		}
 	}
 	if remote != nil && !local {
+		if remote.sftp.Load() {
+			a.message("Remote terminals are unavailable over SFTP")
+			return
+		}
 		dir = path.Join(remote.root, filepath.ToSlash(dir))
 	} else {
 		dir = filepath.Join(root, dir)

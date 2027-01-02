@@ -122,7 +122,7 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 					root = f.Path
 				}
 			}
-			if sp.ID <= 0 || ids[sp.ID] || !sp.Local && remote == nil {
+			if sp.ID <= 0 || ids[sp.ID] || !sp.Local && (remote == nil || remote.sftp.Load()) {
 				continue
 			}
 			ids[sp.ID] = true

@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/remotehost"
+	"github.com/pkg/sftp"
 )
 
 // SSH owns authentication, host keys and ~/.ssh/config. Nothing from the URL,
@@ -34,6 +35,7 @@ import (
 var sshHelper string
 
 type sshProject struct {
+	sftp        atomic.Bool
 	nativeFiles atomic.Pointer[remoteServer]
 	server      *remoteServer
 	url         string
@@ -66,13 +68,24 @@ type sshChannel struct {
 	conn *sshConn
 }
 
+func remoteURL(s string) bool {
+	return strings.HasPrefix(s, "ssh:") || strings.HasPrefix(s, "sftp://")
+}
+
+func (r *sshProject) displayTitle() string {
+	if r.sftp.Load() {
+		return strings.Replace(r.title, " · SSH · ", " · SFTP · ", 1)
+	}
+	return r.title
+}
+
 func parseSSH(arg string) (*sshProject, error) {
-	invalid := errors.New("expected ssh://[user@]host[:port]/absolute/folder (use SSH keys, no passwords)")
-	rest, ok := strings.CutPrefix(arg, "ssh:")
-	if !ok {
+	invalid := errors.New("expected ssh:// or sftp://[user@]host[:port]/absolute/folder (use SSH keys, no passwords)")
+	scheme, rest, _ := strings.Cut(arg, ":")
+	if !remoteURL(arg) {
 		return nil, invalid
 	}
-	u, err := url.Parse("ssh://" + strings.TrimPrefix(rest, "//"))
+	u, err := url.Parse(scheme + "://" + strings.TrimPrefix(rest, "//"))
 	if err != nil || u.Hostname() == "" || !path.IsAbs(u.Path) || strings.ContainsAny(rest, "?#") ||
 		!utf8.ValidString(u.Path) || strings.ContainsAny(u.Path, "\x00\r\n") {
 		return nil, invalid
@@ -117,10 +130,13 @@ func parseSSH(arg string) (*sshProject, error) {
 	if u.User != nil {
 		label = u.User.String() + "@" + label
 	}
-	return &sshProject{url: u.String(), title: path.Base(u.Path) + " · SSH · " + label, root: u.Path, args: append(args, "--", host)}, nil
+	r := &sshProject{url: u.String(), title: path.Base(u.Path) + " · SSH · " + label, root: u.Path, args: append(args, "--", host)}
+	r.sftp.Store(scheme == "sftp")
+	return r, nil
 }
 
 type sshConn struct {
+	ftp    *sftp.Client
 	cmd    *exec.Cmd
 	in     io.WriteCloser
 	out    *bufio.Reader
@@ -155,7 +171,10 @@ func (r *sshProject) multiplex() {
 func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	script := fmt.Sprintf("python3 -I -S -c 'import sys; exec(sys.stdin.buffer.read(%d))'", len(sshHelper))
 	native := r.nativeFiles.Load()
-	if native != nil {
+	ftp := r.sftp.Load()
+	if ftp {
+		script = "sftp"
+	} else if native != nil {
 		script = native.command
 	} else if r.windowsPath() {
 		return nil, errors.New("Set up remote tools to connect to Windows")
@@ -163,6 +182,9 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	args := append([]string(nil), r.shared...)
 	if own && len(args) > 0 {
 		args = []string{"-S", "none"}
+	}
+	if ftp {
+		args = append(args, "-s")
 	}
 	args = append(append(args, r.args...), script)
 	c := &sshConn{cmd: backgroundCommand(ctx, "ssh", args...)}
@@ -181,7 +203,9 @@ func (r *sshProject) connect(ctx context.Context, own bool) (*sshConn, error) {
 	if err = c.cmd.Start(); err != nil {
 		return nil, err
 	}
-	if native != nil {
+	if ftp {
+		c.ftp, err = sftp.NewClientPipe(c.out, c.in)
+	} else if native != nil {
 		err = json.NewEncoder(c.in).Encode(remotehost.Request{Op: "files", Protocol: remotehost.Protocol})
 	} else {
 		_, err = io.WriteString(c.in, sshHelper)
@@ -219,6 +243,9 @@ func serverText(s string) string {
 }
 
 func (c *sshConn) failure(err error) error {
+	if c.cmd != nil && c.cmd.ProcessState != nil && c.cmd.ProcessState.ExitCode() == 127 && strings.Contains(string(c.stderr), "python3") {
+		return errNoPython
+	}
 	// A server cut off for sending too much can complain about that too.
 	if msg := serverText(string(c.stderr)); msg != "" && !errors.Is(err, errSSHTooMuch) {
 		return errors.New("SSH: " + msg)
@@ -271,25 +298,27 @@ type sshRequest struct {
 	Before   int      `json:",omitempty"`
 	Window   int      `json:",omitempty"`
 }
+type sshRow struct {
+	Name  string
+	Dir   bool
+	Depth int
+}
 type sshReply struct {
-	Settings map[string][]byte
-	Files    map[string]sshReply
-	Error    string
-	Missing  bool
-	Rev      string
-	OldRev   string
-	Size     int64
-	Mtime    int64
-	Rows     []struct {
-		Name  string
-		Dir   bool
-		Depth int
-	}
+	Settings             map[string][]byte
+	Files                map[string]sshReply
+	Error                string
+	Missing              bool
+	Rev                  string
+	OldRev               string
+	Size                 int64
+	Mtime                int64
+	Rows                 []sshRow
 	Name                 string
 	Offset, Length, Line int
 	Preview              []byte
 	PreviewAt            int
 	Done                 bool
+	Dir                  bool
 	Changed              bool
 }
 
@@ -361,6 +390,20 @@ func (r *sshProject) call(q sshRequest, dst io.Writer, src *tree) (v sshReply, e
 // invalidates the stream. Never replay a write automatically once its contents
 // were sent, since the server may already have committed it.
 func (r *sshProject) exchange(ctx context.Context, ch *sshChannel, q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
+	v, err := r.exchangeOnce(ctx, ch, q, dst, src)
+	// A missing interpreter means no helper ran. Never retry a failed write.
+	if !errors.Is(err, errNoPython) || r.nativeFiles.Load() != nil {
+		return v, err
+	}
+	switch q.Op {
+	case "list", "stats", "stat", "read":
+		r.sftp.Store(true)
+		return r.exchangeOnce(ctx, ch, q, dst, src)
+	}
+	return v, err
+}
+
+func (r *sshProject) exchangeOnce(ctx context.Context, ch *sshChannel, q sshRequest, dst io.Writer, src *tree) (sshReply, error) {
 	ch.mu.Lock()
 	defer ch.mu.Unlock()
 	gaveUp := func() error {
@@ -390,6 +433,17 @@ func (r *sshProject) exchange(ctx context.Context, ch *sshChannel, q sshRequest,
 		c = ch.conn
 		stop := context.AfterFunc(ctx, c.cancel)
 		defer stop()
+		if c.ftp != nil {
+			v, err = c.sftpRequest(q, dst, src)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				ch.conn = nil
+				c.close()
+				if ctx.Err() != nil {
+					return v, gaveUp()
+				}
+			}
+			return v, err
+		}
 		if err = json.NewEncoder(c.in).Encode(q); err == nil {
 			v, err = c.reply()
 		}
@@ -474,6 +528,7 @@ type sshFile struct {
 	name        string
 	rev         string
 	size, mtime int64
+	stale       atomic.Bool // a save detected a conflict invisible to SFTP metadata
 }
 
 func (f *sshFile) Name() string       { return filepath.Base(f.name) }
@@ -484,7 +539,7 @@ func (f *sshFile) ModTime() time.Time { return time.Unix(0, f.mtime) }
 func (f *sshFile) Sys() any           { return nil }
 
 func (r *sshProject) file(name string, v sshReply) *sshFile {
-	return &sshFile{r, name, v.Rev, v.Size, v.Mtime}
+	return &sshFile{project: r, name: name, rev: v.Rev, size: v.Size, mtime: v.Mtime}
 }
 
 // Refresh all open tabs in a single round trip.
@@ -594,6 +649,9 @@ func (r *sshProject) receive(ctx context.Context, name string, limit int64, dst 
 		return none, err
 	}
 	defer func() { cancel(); c.close() }()
+	if c.ftp != nil {
+		return c.sftpRequest(sshRequest{Op: "read", Root: r.root, Name: filepath.ToSlash(name), Limit: limit}, dst, nil)
+	}
 	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "read", Settings: limit > 1<<20, Root: r.root, Name: filepath.ToSlash(name), Limit: limit}); err != nil {
 		return none, c.lost(err)
 	}
@@ -677,6 +735,9 @@ func (f *sshFile) save(d *document) error {
 	}
 	defer done()
 	v, err := f.project.exchange(ctx, &f.project.saves, sshRequest{Op: "save", Name: filepath.ToSlash(d.path), Rev: f.rev, Size: data.len()}, nil, data)
+	if errors.Is(err, errSFTPChanged) {
+		f.stale.Store(true)
+	}
 	if errors.Is(err, errRemoteStopped) {
 		return errSaveStopped
 	}
@@ -718,6 +779,9 @@ func (r *sshProject) search(ctx context.Context, query string, emit func(sshRepl
 		return err
 	}
 	defer func() { cancel(); c.close() }()
+	if c.ftp != nil {
+		return errors.New("SFTP search covers open files only")
+	}
 	if err = json.NewEncoder(c.in).Encode(sshRequest{Op: "search", Root: r.root, Query: query, Options: o, Before: excerptBefore + maxEmojiBytes, Window: excerptWindow}); err != nil {
 		return err
 	}

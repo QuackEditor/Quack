@@ -216,7 +216,7 @@ func (d *document) recover(log []delta, same bool) []delta {
 func sameFile(a, b os.FileInfo) bool {
 	if before, ok := a.(*sshFile); ok {
 		after, ok := b.(*sshFile)
-		return ok && before.project == after.project && before.rev == after.rev
+		return ok && before.project == after.project && !before.stale.Load() && sameSSHRevision(before.rev, after.rev)
 	}
 	return a != nil && b != nil && os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime() == b.ModTime()
 }

@@ -111,7 +111,7 @@ func (a *app) boundTool(r toolRequest) toolRequest {
 }
 
 func (r toolRequest) resolve() (toolpath.Location, error) {
-	if strings.HasPrefix(r.root, "ssh:") {
+	if remoteURL(r.root) {
 		return toolpath.Location{}, errToolDenied
 	}
 	name := r.name
@@ -184,7 +184,7 @@ func (a *app) reviewTool(r toolRequest, done func(bool)) {
 		a.askRemoteTool(r.server, r, done)
 		return
 	}
-	if strings.HasPrefix(r.root, "ssh:") {
+	if remoteURL(r.root) {
 		done(false)
 		return
 	}

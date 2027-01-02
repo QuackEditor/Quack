@@ -21,6 +21,7 @@ require (
 	github.com/evanw/esbuild v0.28.2
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible
 	github.com/godbus/dbus/v5 v5.2.4
+	github.com/pkg/sftp v1.13.13
 	github.com/ricochet1k/termemu v0.0.0-20261129010000-2864727e575a
 	github.com/rivo/uniseg v0.4.7
 	github.com/yuin/goldmark v1.7.8
@@ -34,6 +35,8 @@ require (
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
+	github.com/kr/fs v0.1.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

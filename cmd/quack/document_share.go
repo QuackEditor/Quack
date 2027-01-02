@@ -35,7 +35,7 @@ func (s *session) sharedRoots() []string {
 	return roots
 }
 func sharedWithin(name, root string) bool {
-	if strings.HasPrefix(root, "ssh:") {
+	if remoteURL(root) {
 		return name == root || strings.HasPrefix(name, strings.TrimSuffix(root, "/")+"/")
 	}
 	rel, err := filepath.Rel(root, name)

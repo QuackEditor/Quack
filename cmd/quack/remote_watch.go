@@ -100,6 +100,18 @@ func (w *remoteWatch) run(ctx context.Context, r *sshProject) {
 	case <-ctx.Done():
 	}
 	for delay := watchRetry; ctx.Err() == nil; delay = min(2*delay, watchRetryLimit) {
+		if r.sftp.Load() {
+			// SFTP has no change subscription. Reuse the normal background refresh.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(15 * time.Second):
+				if !w.retrying.Load() {
+					w.report()
+				}
+			}
+			continue
+		}
 		begin := time.Now()
 		q = w.follow(ctx, r, q)
 		if time.Since(begin) > time.Minute {
@@ -119,6 +131,10 @@ func (w *remoteWatch) follow(ctx context.Context, r *sshProject, q sshRequest) s
 	defer cancel()
 	c, err := r.connect(ctx, false)
 	if err != nil {
+		return q
+	}
+	if c.ftp != nil {
+		c.close()
 		return q
 	}
 	lost := make(chan struct{})

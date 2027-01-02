@@ -351,7 +351,7 @@ func (a *app) drawWelcome() {
 
 // Shorten a remote folder from its start so the host stays visible.
 func (a *app) recentPath(item recentProject, width int) string {
-	if host, folder, ok := strings.Cut(strings.TrimPrefix(item.root, "ssh://"), "/"); item.remote && ok {
+	if host, folder, ok := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(item.root, "ssh://"), "sftp://"), "/"); item.remote && ok {
 		host += ":/"
 		if room := width - a.width(&a.small, host); room > 40 {
 			return host + a.fitLabel(&a.small, folder, room, ellipsisStart)
@@ -618,7 +618,7 @@ func openWelcomeFolder(ctx context.Context, root string) projectResult {
 	if root == "" {
 		return projectResult{}
 	}
-	if !filepath.IsAbs(root) && !strings.HasPrefix(root, "ssh:") {
+	if !filepath.IsAbs(root) && !remoteURL(root) {
 		return projectResult{err: errors.New("Choose an absolute folder path")}
 	}
 	result := openProjectContext(ctx, root, false)
@@ -694,7 +694,7 @@ func (a *app) chooseProject(ctx context.Context, id int) {
 		}
 		root = strings.TrimSpace(a.field.text)
 		if _, err := parseSSH(root); err != nil {
-			w.message = "Enter an SSH URL with an absolute folder path and no password."
+			w.message = "Enter an SSH or SFTP URL with an absolute folder path and no password."
 			a.focus, a.paint = "dialog", true
 			return
 		}
@@ -750,7 +750,7 @@ func (a *app) finishWelcomeOpen(result projectResult) *session {
 			a.focus = "dialog"
 			a.blink.restart()
 			// The field already shows the URL. Keep the error itself visible.
-			if e, ok := result.err.(*os.PathError); ok && strings.HasPrefix(e.Path, "ssh:") {
+			if e, ok := result.err.(*os.PathError); ok && remoteURL(e.Path) {
 				result.err = e.Err
 			}
 		} else {

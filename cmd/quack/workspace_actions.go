@@ -55,7 +55,7 @@ func (s *session) workspaceConfig() workspaceFile {
 func (config workspaceFile) export(filename string) error {
 	config.Folders = slices.Clone(config.Folders)
 	for i, loc := range config.Folders {
-		if strings.HasPrefix(loc.Path, "ssh:") {
+		if remoteURL(loc.Path) {
 			continue
 		}
 		if rel, err := filepath.Rel(filepath.Dir(filename), loc.Path); err == nil {
@@ -185,10 +185,10 @@ func (a *app) askAddFolder() {
 }
 
 func (a *app) askAddSSHFolder() {
-	a.askText("SSH folder · ssh://user@host/path", "", func(location string) {
+	a.askText("SSH or SFTP folder · sftp://user@host/path", "", func(location string) {
 		location = strings.TrimSpace(location)
-		if !strings.HasPrefix(location, "ssh:") {
-			a.message("Enter an SSH URL with an absolute folder path")
+		if !remoteURL(location) {
+			a.message("Enter an SSH or SFTP URL with an absolute folder path")
 			return
 		}
 		a.warnError(a.addWorkspaceFolder(location))
@@ -200,7 +200,7 @@ func (a *app) addFolderActions() []menuAction {
 }
 
 func (a *app) addWorkspaceFolder(location string) error {
-	if !filepath.IsAbs(location) && !strings.HasPrefix(location, "ssh:") {
+	if !filepath.IsAbs(location) && !remoteURL(location) {
 		return errors.New("Enter an absolute folder path or SSH URL")
 	}
 	f, err := resolveFolder("", workspaceLocation{Path: location})
@@ -339,12 +339,12 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 	item := entry{name: f.key, dir: true}
 	var items []menuAction
 	if f.ssh != nil && (!a.WorkspaceSSH[f.Path] || f.failure != "") {
-		items = append(items, choice(iconFolder, "Connect via SSH · "+f.ssh.title, func() { a.connectFolder(f) }))
+		items = append(items, choice(iconFolder, "Connect via SSH · "+f.ssh.displayTitle(), func() { a.connectFolder(f) }))
 	} else {
 		items = append(items, choice(iconNewFile, "New File", func() { a.beginNaming("newFile", item) }), choice(iconNewFolder, "New Folder", func() { a.beginNaming("newFolder", item) }),
 			choice(iconSearch, "Search in Folder", func() { a.setSearchFolder(f.key) }))
 	}
-	if f.ssh != nil && a.WorkspaceSSH[f.Path] {
+	if f.ssh != nil && a.WorkspaceSSH[f.Path] && !f.ssh.sftp.Load() {
 		items = append(items, choice(iconTerminal, "Set Up Remote Tools…", func() { a.initRemote(f.ssh, true) }))
 	}
 	if f.ssh == nil || a.WorkspaceSSH[f.Path] && a.prefs.TimelineSSH {

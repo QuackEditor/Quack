@@ -13,6 +13,7 @@ import (
 )
 
 type trashRequest struct {
+	sftp     *sshProject
 	captured []string
 	remote   *remoteServer
 	request  remotehost.Request
@@ -47,7 +48,7 @@ func (a *app) promptTrash(item entry) {
 		a.message("Choose an item inside a workspace folder")
 		return
 	}
-	if r != nil && (r.server == nil || a.restricted()) {
+	if r != nil && (r.server == nil && !r.sftp.Load() || a.restricted()) {
 		a.message("Trash is unavailable on this host")
 		return
 	}
@@ -61,6 +62,19 @@ func (a *app) promptTrash(item entry) {
 	}
 	if j := a.copying; j != nil && (withinEntry(j.source, item.name) || withinEntry(item.name, j.source)) {
 		a.message("Wait for the copy to finish before deleting this item")
+		return
+	}
+	if r != nil && r.sftp.Load() {
+		name := filepath.ToSlash(rel)
+		v, err := r.call(sshRequest{Op: "trashReview", Name: name}, nil, nil)
+		if a.warnError(err) || v.Dir != item.dir {
+			return
+		}
+		a.selectEntry(item.name)
+		a.trash = &trashRequest{name: item.name, sftp: r, request: remotehost.Request{Target: name, Revision: v.Rev}}
+		a.dialog, a.focus, a.closeFocus = "trash", "dialog", closeCancel
+		a.dialogPressed = noPart
+		a.paint = true
 		return
 	}
 	if r != nil {
@@ -102,6 +116,12 @@ func (a *app) promptTrash(item entry) {
 
 func (t *trashRequest) move(s *session, p preferences, writer *timelineWriter) error {
 	t.captured = nil
+	if t.sftp != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, err := t.sftp.exchange(ctx, &t.sftp.saves, sshRequest{Op: "trash", Name: t.request.Target, Rev: t.request.Revision}, nil, nil)
+		return err
+	}
 	if t.remote != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -177,7 +197,11 @@ func (a *app) finishTrash() {
 		}
 		a.git.requested = true
 		a.scheduleSearch()
-		a.notify(iconCheck, "Moved to Trash")
+		if t.sftp != nil {
+			a.notify(iconCheck, "Moved to .quack-trash")
+		} else {
+			a.notify(iconCheck, "Moved to Trash")
+		}
 	default:
 	}
 }

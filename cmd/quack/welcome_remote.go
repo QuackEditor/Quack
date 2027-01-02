@@ -14,7 +14,7 @@ func (a *app) drawRemoteDialog() {
 }
 
 func (a *app) remotePrompt() (string, ink, string) {
-	hint, color := "Use your SSH key or agent and an absolute folder path.", a.dim
+	hint, color := "Use ssh:// or sftp:// with an SSH key or agent.", a.dim
 	label := "Open"
 	if a.welcome.pending != nil {
 		hint, label = "Connecting over SSH…", "Opening…"

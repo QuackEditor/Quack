@@ -35,7 +35,7 @@ type remoteServer struct {
 }
 
 func (r *sshProject) windowsPath() bool {
-	return len(r.root) > 3 && r.root[0] == '/' && r.root[2] == ':' && r.root[3] == '/'
+	return !r.sftp.Load() && len(r.root) > 3 && r.root[0] == '/' && r.root[2] == ':' && r.root[3] == '/'
 }
 func (r *sshProject) authority() string {
 	u, _ := url.Parse(r.url)
@@ -313,6 +313,12 @@ func (a *app) initRemote(r *sshProject, ask bool) {
 	if r == nil || a.restricted() || a.setups[r] != nil {
 		return
 	}
+	if r.sftp.Load() {
+		if ask {
+			a.message("Remote tools are unavailable over SFTP")
+		}
+		return
+	}
 	approval := remoteApproval(r)
 	if approval == "" {
 		return
@@ -453,7 +459,7 @@ func (a *app) askRemoteTool(s *remoteServer, r toolRequest, done func(bool)) {
 }
 func (a *app) projectGrant(r toolRequest) (toolGrant, bool) {
 	g, ok := a.ToolGrants[a.toolGrantKey(r)]
-	if !ok && len(a.HostTools) > 0 && strings.HasPrefix(r.root, "ssh:") {
+	if !ok && len(a.HostTools) > 0 && remoteURL(r.root) {
 		if remote, err := parseSSH(r.root); err == nil {
 			host := remote.authority()
 			g, ok = a.HostTools[sessionID(host)+r.key()]

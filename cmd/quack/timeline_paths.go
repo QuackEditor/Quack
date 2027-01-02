@@ -31,7 +31,7 @@ func (s *session) timelineDir(name string) string {
 // Convert stored absolute names back to folder-relative names only within
 // this root. An SSH URL includes the user, host and port in its identity.
 func timelineRelative(root, full string) string {
-	if strings.HasPrefix(root, "ssh://") {
+	if remoteURL(root) {
 		raw, ok := strings.CutPrefix(full, strings.TrimSuffix(root, "/")+"/")
 		if !ok {
 			return ""
@@ -51,7 +51,7 @@ func timelineRelative(root, full string) string {
 }
 
 func timelineFull(root, name string) string {
-	if strings.HasPrefix(root, "ssh://") {
+	if remoteURL(root) {
 		return (&sshProject{url: root}).fileURL(name)
 	}
 	return filepath.Join(root, name)

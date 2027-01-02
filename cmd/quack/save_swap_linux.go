@@ -51,14 +51,14 @@ func bootID() (string, error) {
 
 func saveRecords() (string, error) {
 	base, err := localfile.StateHome()
-	return filepath.Join(base, stateNames[0], "saves"), err
+	return filepath.Join(base, "quack", "saves"), err
 }
 
 // Records of finished recoveries stay here until their file changes, because
 // a session may still hold a draft based on the original.
 func recoveredSaves() (string, error) {
 	base, err := localfile.StateHome()
-	return filepath.Join(base, stateNames[0], "recovered"), err
+	return filepath.Join(base, "quack", "recovered"), err
 }
 
 func canSwap(stage *os.File) bool {

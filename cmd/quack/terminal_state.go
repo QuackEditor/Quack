@@ -20,16 +20,11 @@ type savedTerminals struct {
 	Visible, Last bool
 	Current       int
 	Sections      []savedTermSection
-	Tabs          []savedTermTab `json:",omitempty"` // Before each split had its own tabs.
 }
 type savedTermSection struct {
 	Start          float64 `json:",omitempty"`
 	Active, Offset int
 	Tabs           []savedTermPane
-}
-type savedTermTab struct {
-	Active int
-	Panes  []savedTermPane
 }
 type savedTermPane struct {
 	FolderKey  string `json:",omitempty"`
@@ -113,24 +108,6 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 	t := &terminalPanel{visible: s.Visible, last: s.Last, restoring: true}
 	ids := make(map[int]bool)
 	sections, current := s.Sections, s.Current
-	if len(sections) == 0 {
-		// Old layouts grouped splits under a shared tab. Keep each
-		// column together and select the previously visible shells.
-		current = 0
-		for i, old := range s.Tabs {
-			for j, pane := range old.Panes {
-				if j == len(sections) {
-					sections = append(sections, savedTermSection{})
-				}
-				col := &sections[j]
-				if i == s.Current {
-					col.Active = len(col.Tabs)
-					current = old.Active
-				}
-				col.Tabs = append(col.Tabs, pane)
-			}
-		}
-	}
 	for _, st := range sections {
 		section := &termSection{offset: st.Offset, start: st.Start}
 		for _, sp := range st.Tabs {
@@ -154,7 +131,7 @@ func (a *app) restoreTerminals(s *savedTerminals) {
 			if !sp.Local && !path.IsAbs(dir) {
 				dir = remote.root
 			}
-			// An older version could save any folder that a program reported.
+			// Check saved directories before starting a local shell.
 			if sp.Local && (!filepath.IsAbs(dir) || !tb.Reachable(dir, root)) {
 				dir = root
 			}

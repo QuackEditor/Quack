@@ -41,9 +41,6 @@ func recentLocation(root string) (recentProject, bool) {
 
 func readRecent(dir string) ([]recentProject, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "recent.json"))
-	if os.IsNotExist(err) && filepath.Base(dir) == "quack" {
-		data, err = os.ReadFile(filepath.Join(filepath.Dir(dir), "qe", "recent.json"))
-	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -92,37 +89,35 @@ func loadRecent() ([]recentProject, error) {
 	if err != nil {
 		return nil, err
 	}
-	projects, err := readRecent(filepath.Join(base, "quack"))
-	hidden, _ := readHidden(filepath.Join(base, "quack"))
+	dir := filepath.Join(base, "quack")
+	projects, err := readRecent(dir)
+	hidden, _ := readHidden(dir)
 	known := make(map[string]int, len(projects))
 	for i, p := range projects {
 		known[sessionID(p.root)] = i
 	}
 	// Also check previous session directories. Only inspect local checkpoints, even
 	// when the actual project is remote, unmounted or open in another window.
-	for _, name := range stateNames {
-		dir := filepath.Join(base, name)
-		entries, _ := os.ReadDir(dir)
-		for _, entry := range entries {
-			if !entry.IsDir() || len(entry.Name()) != sessionIDLength {
-				continue
-			}
-			i, recent := known[entry.Name()]
-			var root string
-			if recent {
-				root = projects[i].root
-			}
-			folder := filepath.Join(dir, entry.Name())
-			draft := readDraftRoot(filepath.Join(folder, "session.json"), root)
-			if draft == "" || sessionDir(base, draft) != folder {
-				continue
-			}
-			if recent && root == draft {
-				projects[i].edited = true
-			} else if item, ok := recentLocation(draft); ok && item.root == draft && !slices.Contains(hidden, draft) {
-				item.edited = true
-				projects = append(projects, item)
-			}
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		if !entry.IsDir() || len(entry.Name()) != sessionIDLength {
+			continue
+		}
+		i, recent := known[entry.Name()]
+		var root string
+		if recent {
+			root = projects[i].root
+		}
+		folder := filepath.Join(dir, entry.Name())
+		draft := readDraftRoot(filepath.Join(folder, "session.json"))
+		if draft == "" || sessionDir(base, draft) != folder {
+			continue
+		}
+		if recent && root == draft {
+			projects[i].edited = true
+		} else if item, ok := recentLocation(draft); ok && item.root == draft && !slices.Contains(hidden, draft) {
+			item.edited = true
+			projects = append(projects, item)
 		}
 	}
 	// Only read labels from private local state. A portable workspace
@@ -138,7 +133,7 @@ func loadRecent() ([]recentProject, error) {
 	return projects, err
 }
 
-func readDraftRoot(path, knownRoot string) string {
+func readDraftRoot(path string) string {
 	f, err := openShared(path)
 	if err != nil {
 		return ""
@@ -154,21 +149,6 @@ func readDraftRoot(path, knownRoot string) string {
 			return root
 		}
 		return ""
-	}
-	// Legacy checkpoints have no root. Use the recent list to identify
-	// them and skip decoding the actual edit payloads.
-	if knownRoot == "" {
-		return ""
-	}
-	var old struct {
-		Tabs []struct{ Edits, Conflicts []struct{} }
-	}
-	if _, err := f.Seek(0, io.SeekStart); err == nil && json.NewDecoder(f).Decode(&old) == nil {
-		for _, tab := range old.Tabs {
-			if len(tab.Edits)+len(tab.Conflicts) != 0 {
-				return knownRoot
-			}
-		}
 	}
 	return ""
 }

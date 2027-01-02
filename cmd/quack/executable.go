@@ -471,32 +471,28 @@ func (a *app) privateToolPath(name string) bool {
 	cfg, _ := settingsPath()
 	state, _ := localfile.StateHome()
 	dir := filepath.Dir(path)
-	for _, appName := range stateNames {
-		parent := filepath.Join(filepath.Dir(filepath.Dir(cfg)), appName)
-		for _, home := range []string{parent, filepath.Join(state, appName)} {
-			private := filepath.Join(home, "extensions")
-			if real, err := filepath.EvalSymlinks(private); err == nil {
-				private = real
-			}
-			if rel, err := filepath.Rel(strings.ToLower(private), strings.ToLower(path)); err == nil && filepath.IsLocal(rel) {
-				return true
-			}
+	parent := filepath.Dir(cfg)
+	for _, home := range []string{parent, filepath.Join(state, "quack")} {
+		private := filepath.Join(home, "extensions")
+		if real, err := filepath.EvalSymlinks(private); err == nil {
+			private = real
 		}
-		if base != "settings.json" && base != "session.json" && base != "extensions.json" {
-			continue
-		}
-		if base == "session.json" {
-			if len(filepath.Base(dir)) != sessionIDLength {
-				continue
-			}
-			parent = filepath.Join(state, appName, filepath.Base(dir))
-		}
-		if real, e := filepath.EvalSymlinks(parent); e == nil {
-			parent = real
-		}
-		if strings.EqualFold(dir, parent) {
+		if rel, err := filepath.Rel(strings.ToLower(private), strings.ToLower(path)); err == nil && filepath.IsLocal(rel) {
 			return true
 		}
 	}
-	return false
+	switch base {
+	case "session.json":
+		if len(filepath.Base(dir)) != sessionIDLength {
+			return false
+		}
+		parent = filepath.Join(state, "quack", filepath.Base(dir))
+	case "settings.json", "extensions.json":
+	default:
+		return false
+	}
+	if real, e := filepath.EvalSymlinks(parent); e == nil {
+		parent = real
+	}
+	return strings.EqualFold(dir, parent)
 }

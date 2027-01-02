@@ -34,9 +34,6 @@ func TestListingMetadata(t *testing.T) {
 	if _, err := ParseManifest([]byte(four)); err == nil {
 		t.Fatal("accepted a fourth screenshot")
 	}
-	if m, err := parseManifest([]byte(four), true); err != nil || len(m.Screenshots) != 3 {
-		t.Fatal("lost existing install", m, err)
-	}
 	for _, bad := range []string{`,"icon":"../other.png"}`, `,"screenshots":["https://example.test/track"]}`, `,"categories":[""]}`, `,"author":"A\nB"}`, `,"author":"A\u202eB"}`, `,"licence":"MIT"}`, `,"license":"` + strings.Repeat("x", 121) + `"}`, `}{}`} {
 		if _, err := ParseManifest([]byte(base + bad)); err == nil {
 			t.Errorf("accepted %s", bad)

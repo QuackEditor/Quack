@@ -157,7 +157,7 @@
   {{if .Screenshots}}
     <h2>Screenshots</h2>
     <div class="gallery">
-    {{range $n, $hash := .Gallery}}
+    {{range $n, $hash := .Screenshots}}
       {{$source := image (or (index $.Detail.Screenshots2x $hash) $hash)}}
       <a class="preview" href="{{$source}}"><img loading="lazy" class="shot" src="{{$source}}" alt="{{$.Detail.Name}} screenshot {{inc $n}}"></a>
     {{end}}

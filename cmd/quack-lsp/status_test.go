@@ -59,7 +59,7 @@ func TestServerLifecycle(t *testing.T) {
 	request := func() {
 		t.Helper()
 		approved, _ := (toolpath.Lookup{}).Resolve(root, "pyright-langserver")
-		if err := enc.Encode(lspbridge.Request{Approved: approved, Action: lspbridge.Diagnostics, Name: "demo.py", WatchServer: true}); err != nil {
+		if err := enc.Encode(lspbridge.Request{Approved: approved, Action: lspbridge.Diagnostics, Name: "demo.py"}); err != nil {
 			t.Fatal(err)
 		}
 	}

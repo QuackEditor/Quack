@@ -60,7 +60,6 @@ type Request struct {
 	Saved              bool              `json:",omitempty"`
 	Folding            bool              `json:",omitempty"`
 	Highlight          bool              `json:",omitempty"`
-	WatchServer        bool              `json:",omitempty"`
 	Project            bool              `json:",omitempty"` // send ProjectReports
 	WholeProject       bool              `json:",omitempty"` // also check files outside the tabs
 	Server             *Server           `json:",omitempty"` // of an extension, for its files
@@ -101,16 +100,15 @@ type FoldReport struct {
 }
 
 type Reply struct {
-	Folds        *FoldReport      `json:",omitempty"`
-	Completions  []CompletionItem `json:",omitempty"`
-	Signature    *SignatureHelp   `json:",omitempty"`
-	Actions      []Action         `json:",omitempty"`
-	Symbols      []Symbol         `json:",omitempty"`
-	HoverBlocks  markup.Document  `json:",omitempty"`
-	HoverContent                  // text and runs from older helpers
-	Error        string
-	Definitions  []Location
-	Edits        map[string][]TextEdit `json:",omitempty"`
+	Folds       *FoldReport      `json:",omitempty"`
+	Completions []CompletionItem `json:",omitempty"`
+	Signature   *SignatureHelp   `json:",omitempty"`
+	Actions     []Action         `json:",omitempty"`
+	Symbols     []Symbol         `json:",omitempty"`
+	HoverBlocks markup.Document  `json:",omitempty"`
+	Error       string
+	Definitions []Location
+	Edits       map[string][]TextEdit `json:",omitempty"`
 	// Reports are asynchronous and do not consume a request's reply.
 	Report    *DiagnosticReport `json:",omitempty"`
 	Project   *ProjectReport    `json:",omitempty"`

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"io"
 
-	"github.com/QuackEditor/Quack/internal/lspbridge"
 	"github.com/QuackEditor/Quack/internal/markup"
 )
 
@@ -167,15 +166,13 @@ type PageTab struct {
 	Refresh string `json:"refresh,omitempty"`
 }
 
-// Page carries parsed blocks. Text and Runs are for literal edit previews and older hosts.
+// Page carries parsed blocks.
 type Page struct {
-	Tab     *PageTab             `json:"tab,omitempty"`
-	Actions []PageAction         `json:"actions,omitempty"`
-	Run     uint64               `json:"run"`
-	Title   string               `json:"title"`
-	Blocks  markup.Document      `json:"blocks,omitempty"`
-	Text    string               `json:"text,omitempty"`
-	Runs    []lspbridge.HoverRun `json:"runs,omitempty"`
+	Tab     *PageTab        `json:"tab,omitempty"`
+	Actions []PageAction    `json:"actions,omitempty"`
+	Run     uint64          `json:"run"`
+	Title   string          `json:"title"`
+	Blocks  markup.Document `json:"blocks,omitempty"`
 }
 
 // Status is a label in the status bar. An empty text removes it.

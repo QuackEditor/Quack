@@ -83,13 +83,6 @@ func TestBOMDraftAndPages(t *testing.T) {
 	if contents(f.doc.root) != "prefix"+body || f.doc.main() != point(6) {
 		t.Fatal("lost draft")
 	}
-	old := tiny(mark + body)
-	legacy := tab{Name: f.Name, Stamp: f.Stamp, Size: f.Size, Edits: diff(old, old.replace(3, 3, "prefix")), Carets: []cursor{point(9)}}
-	must(t, legacy.load(dir))
-	defer legacy.doc.close()
-	if contents(legacy.doc.root) != "prefix"+body || legacy.doc.main() != point(6) {
-		t.Fatal("lost pre-upgrade draft")
-	}
 }
 
 func TestBOMBinary(t *testing.T) {

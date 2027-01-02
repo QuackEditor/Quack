@@ -270,6 +270,7 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 	var folds <-chan lspbridge.FoldReport
 	var cancelFolds context.CancelFunc
 	enc := json.NewEncoder(out)
+	p.events = enc
 	timer := time.NewTimer(idle)
 	defer func() { timer.Stop() }()
 	for {
@@ -349,10 +350,6 @@ func (p *project) serve(in io.Reader, out io.Writer, idle time.Duration) {
 				if q.Action != lspbridge.Diagnostics && enc.Encode(lspbridge.Reply{Colors: &lspbridge.TokenReport{ID: t.id, Retry: true}}) != nil {
 					return
 				}
-			}
-			// Older editors expect exactly one reply per request.
-			if q.WatchServer {
-				p.events = enc
 			}
 			p.reports = p.reports || q.Project
 			if p.active != nil && q.Action == lspbridge.Diagnostics {

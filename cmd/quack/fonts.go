@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	builtInMono    = "builtin:go-mono" // Legacy settings only.
 	dejavuMonoPath = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 	firaCodePath   = "/usr/share/fonts/truetype/firacode/FiraCode-Regular.ttf"
 	dejavuSansPath = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -42,7 +41,6 @@ func nativeFontDirs() []string {
 func matchFont(family string) string {
 	if dirs := nativeFontDirs(); dirs != nil {
 		names := map[string][]string{
-			"Go Mono":                    {"Go-Mono.ttf", "GoMono-Regular.ttf"},
 			"monospace":                  {"JetBrainsMono-Regular.ttf", "FiraCode-Regular.ttf", "consola.ttf", "Menlo.ttc", "Courier New.ttf", "lucon.ttf"},
 			"sans-serif":                 {"segoeui.ttf", "Arial.ttf", "Helvetica.ttc"},
 			"sans-serif:weight=semibold": {"seguisb.ttf", "Arial Bold.ttf", "segoeuib.ttf"},
@@ -57,13 +55,11 @@ func matchFont(family string) string {
 		}
 		return ""
 	}
-	out, err := exec.Command("fc-match", "-f", "%{family[0]}\t%{file}", family).Output()
-	name, path, ok := strings.Cut(string(out), "\t")
-	// Fontconfig also returns substitutes for missing named families.
-	if err != nil || !ok || family == "Go Mono" && !strings.EqualFold(name, family) {
+	out, err := exec.Command("fc-match", "-f", "%{file}", family).Output()
+	if err != nil {
 		return ""
 	}
-	return path
+	return string(out)
 }
 
 func readFont(path string) *opentype.Font {
@@ -240,7 +236,7 @@ func (f boldFace) GlyphAdvance(r rune) (fixed.Int26_6, bool) {
 }
 
 func editorFonts(selected, ui string) (systemFonts, error) {
-	return loadFonts(ui, selected, os.Getenv("QUACK_FONT"), os.Getenv("QE_FONT"), os.Getenv("QC_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
+	return loadFonts(ui, selected, os.Getenv("QUACK_FONT"), jetBrainsPath(), firaCodePath, dejavuMonoPath)
 }
 
 func nativeFallbackPaths() []string {

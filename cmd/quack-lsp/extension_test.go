@@ -90,7 +90,7 @@ func TestExtensionServer(t *testing.T) {
 		t.Helper()
 		revision++
 		lookup := toolpath.Lookup{Env: map[string]string{"JAVA_HOME": runtimeHome}, ServerPaths: []string{filepath.Join(dir, runtimeHome)}}
-		if err := enc.Encode(lspbridge.Request{Approved: approved, Lookup: lookup, Action: lspbridge.Diagnostics, Name: name, Text: "x", Revision: revision, WatchServer: true, Server: s}); err != nil {
+		if err := enc.Encode(lspbridge.Request{Approved: approved, Lookup: lookup, Action: lspbridge.Diagnostics, Name: name, Text: "x", Revision: revision, Server: s}); err != nil {
 			t.Fatal(err)
 		}
 		for answered := false; !answered || len(events) > 0 && problems == ""; {

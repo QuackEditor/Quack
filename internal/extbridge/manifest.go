@@ -149,16 +149,6 @@ var (
 )
 
 func ReadManifest(dir string) (*Manifest, error) {
-	return readManifest(dir, false)
-}
-
-// Existing installs can predate the three-thumbnail gallery. A metadata
-// change must not disable their commands or remove the user's active theme.
-func ReadInstalledManifest(dir string) (*Manifest, error) {
-	return readManifest(dir, true)
-}
-
-func readManifest(dir string, installed bool) (*Manifest, error) {
 	b, err := localfile.Read(nil, filepath.Join(dir, ManifestName), maxManifestBytes)
 	if err == localfile.ErrTooLarge {
 		return nil, errors.New(ManifestName + " is over 512 KiB")
@@ -166,14 +156,10 @@ func readManifest(dir string, installed bool) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseManifest(b, installed)
+	return ParseManifest(b)
 }
 
 func ParseManifest(b []byte) (*Manifest, error) {
-	return parseManifest(b, false)
-}
-
-func parseManifest(b []byte, installed bool) (*Manifest, error) {
 	if len(b) > maxManifestBytes {
 		return nil, errors.New(ManifestName + " is over 512 KiB")
 	}
@@ -199,7 +185,7 @@ func parseManifest(b []byte, installed bool) (*Manifest, error) {
 	if dec.Decode(new(any)) != io.EOF {
 		return nil, errors.New("unexpected data after the manifest")
 	}
-	return m, m.validate(installed)
+	return m, m.validate()
 }
 
 func oneLine(s string, limit int) bool {
@@ -210,7 +196,7 @@ func oneLine(s string, limit int) bool {
 
 func ValidID(s string) bool { return len(s) <= 64 && idPattern.MatchString(s) }
 
-func (m *Manifest) validate(installed bool) error {
+func (m *Manifest) validate() error {
 	switch {
 	case !ValidID(m.ID):
 		return fmt.Errorf("id: %q must look like \"publisher.name\", in lowercase", m.ID)
@@ -257,15 +243,8 @@ func (m *Manifest) validate(installed bool) error {
 	viewIcon := func(name string) bool {
 		return slices.Contains(viewIcons, name) || imagePath(name) && strings.HasSuffix(name, ".png")
 	}
-	limit := MaxScreenshots
-	if installed {
-		limit = 6
-	}
-	if m.Icon != "" && !imagePath(m.Icon) || len(m.Screenshots) > limit || slices.ContainsFunc(m.Screenshots, func(v string) bool { return !imagePath(v) }) {
+	if m.Icon != "" && !imagePath(m.Icon) || len(m.Screenshots) > MaxScreenshots || slices.ContainsFunc(m.Screenshots, func(v string) bool { return !imagePath(v) }) {
 		return errors.New("use repository paths for the icon and up to three screenshots")
-	}
-	if len(m.Screenshots) > MaxScreenshots {
-		m.Screenshots = m.Screenshots[:MaxScreenshots]
 	}
 	for id, v := range m.WebViews {
 		if v.Icon != "" && (m.API < 16 || !viewIcon(v.Icon)) {

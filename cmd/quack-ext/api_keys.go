@@ -36,9 +36,12 @@ func readKeySlot(file string) (string, error) {
 		return "", err
 	}
 	slot := string(b)
-	value := strings.TrimPrefix(slot, "session-")
-	if value == slot {
-		value = strings.TrimPrefix(slot, "os-")
+	value, ok := strings.CutPrefix(slot, "session-")
+	if !ok {
+		value, ok = strings.CutPrefix(slot, "os-")
+		if !ok {
+			return "", nil
+		}
 	}
 	if _, err := hex.DecodeString(value); len(value) != 32 || err != nil {
 		return "", errors.New("invalid API key handle")

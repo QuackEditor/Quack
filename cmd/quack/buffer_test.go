@@ -274,7 +274,8 @@ func TestDPI(t *testing.T) {
 
 func TestWindowsDPI(t *testing.T) {
 	t.Setenv("QUACK_SCALE", "")
-	t.Setenv("QC_SCALE", "")
+	t.Setenv("QC_SCALE", "1.5")
+	t.Setenv("QE_SCALE", "1.25")
 	for _, tt := range []struct {
 		dpi  float64
 		font int
@@ -287,10 +288,6 @@ func TestWindowsDPI(t *testing.T) {
 	if s, follow := desktopScale("cocoa", 2); s != 1 || follow {
 		t.Fatal("Retina scale already comes from the drawable")
 	}
-	t.Setenv("QC_SCALE", "1.5")
-	if s, follow := desktopScale("windows", 2); s != 1.5 || follow {
-		t.Fatal("legacy scale override")
-	}
 	t.Setenv("QUACK_SCALE", "1")
 	if s, follow := desktopScale("windows", 2); s != 1 || follow {
 		t.Fatal("explicit scale should stay fixed across displays")
@@ -299,9 +296,7 @@ func TestWindowsDPI(t *testing.T) {
 
 func TestScaleSetting(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, key := range []string{"QUACK_SCALE", "QE_SCALE", "QC_SCALE"} {
-		t.Setenv(key, "")
-	}
+	t.Setenv("QUACK_SCALE", "")
 	for _, tt := range []struct {
 		percent, auto int
 		up            bool

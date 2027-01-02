@@ -236,23 +236,20 @@ func (j timelineWrite) store() error {
 		err = j.rename()
 	} else {
 		if j.event != timelineDelete {
-			err = j.saveSnapshot(files)
+			err = j.saveSnapshot()
 		}
 		if err == nil && j.event != "" {
 			err = j.recordEvent(j.dir, j.event, j.eventDetail)
 		}
 	}
 	if err == nil && j.budget > 0 {
-		err = trimTimeline(filepath.Dir(files), int64(j.budget)<<20)
+		err = trimTimeline(files, int64(j.budget)<<20)
 	}
 	return err
 }
 
-func (j timelineWrite) saveSnapshot(files string) error {
+func (j timelineWrite) saveSnapshot() error {
 	if j.name != "" {
-		if err := importTimeline(files, j.name); err != nil {
-			return err
-		}
 		if err := writeTimelinePath(j.dir, j.name); err != nil {
 			return err
 		}

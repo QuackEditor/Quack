@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
-	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 const viewExtension = `{"id":"test.ext","name":"Test","version":"1.0.0","api":1,"main":"src/main.ts",
@@ -274,16 +274,20 @@ func TestExtensionViewWithoutHost(t *testing.T) {
 	}
 }
 
+func pageText(text string) markup.Document {
+	return markup.Document{{Kind: "paragraph", Parts: []markup.Span{{Text: text}}}}
+}
+
 func TestExtensionPage(t *testing.T) {
 	a, c := openTestView(t)
+	a.markdownFonts = &markdownFonts{body: a.small, strong: a.strong}
 	answerQuack(t, a, c, extbridge.ListItems, testItems)
 	a.extensions.runs[1].origin = a.extensionOrigin()
-	var b strings.Builder
+	blocks := markup.Document{{Kind: "paragraph", Parts: []markup.Span{{Text: "Title "}, {Text: "link", URL: "https://example.com/"}}}}
 	for i := range 3000 {
-		fmt.Fprintf(&b, "Line %d with a few more words\n", i)
+		blocks = append(blocks, pageText(fmt.Sprintf("Line %d with a few more words", i))...)
 	}
-	text := "Title link\n" + b.String()
-	page := extbridge.Page{Run: 1, Title: "First", Text: text, Runs: []lspbridge.HoverRun{{Start: 0, End: 6, Style: lspbridge.Heading}, {Start: 6, End: 10, URL: "https://example.com/"}}}
+	page := extbridge.Page{Run: 1, Title: "First", Blocks: blocks}
 	d := a.doc()
 	if r := askQuack(t, a, c, "ui.showPage", page); r.Error != nil || a.page() == nil {
 		t.Fatal(r.Error)
@@ -293,7 +297,7 @@ func TestExtensionPage(t *testing.T) {
 	}
 	p := a.page()
 	a.codeView()
-	if p.card.lines == nil || p.card.lines[0].cells[7].link != "https://example.com/" || a.extensionWait() != 1 {
+	if p.card.markdown == nil || len(p.card.markdown.links) == 0 || p.card.markdown.links[0].url != "https://example.com/" || a.extensionWait() != 1 {
 		t.Fatal("not measured")
 	}
 	// It goes on between frames, without holding any of them up.
@@ -304,11 +308,11 @@ func TestExtensionPage(t *testing.T) {
 		a.pollPage()
 		slowest = max(slowest, time.Since(start))
 	}
-	if len(p.card.lines) != 3001 || slowest > 20*time.Millisecond {
-		t.Fatal(len(p.card.lines), slowest)
+	if len(p.card.markdown.blocks) != 3001 || slowest > 20*time.Millisecond {
+		t.Fatal(len(p.card.markdown.blocks), slowest)
 	}
-	for i, line := range p.card.lines[1:] {
-		if got := text[line.start:line.cells[len(line.cells)-1].end]; got != fmt.Sprintf("Line %d with a few more words", i) {
+	for i, block := range p.card.markdown.blocks[1:] {
+		if got := block.pieces[0].text; got != fmt.Sprintf("Line %d with a few more words", i) {
 			t.Fatal(i, got)
 		}
 	}
@@ -393,7 +397,7 @@ func TestExtensionPage(t *testing.T) {
 func TestExtensionPageCheck(t *testing.T) {
 	long := strings.Repeat("🦆", 5000) // a line without spaces
 	for _, text := range []string{"", "a", "\n\n\n", long, "x\n" + long + "\ny", strings.Repeat("a b\n", 1000), strings.Repeat("word ", 3000)} {
-		p, err := newExtensionPage(extbridge.Page{Text: text})
+		p, err := newPreviewPage("", text)
 		must(t, err)
 		var all strings.Builder
 		for _, b := range p.blocks {
@@ -406,31 +410,13 @@ func TestExtensionPageCheck(t *testing.T) {
 			t.Fatal("lost text")
 		}
 	}
-	for _, q := range []extbridge.Page{
-		{Text: "abc", Runs: []lspbridge.HoverRun{{Start: 0, End: 4}}},
-		{Text: "abc", Runs: []lspbridge.HoverRun{{Start: 2, End: 3}, {Start: 0, End: 1}}},
-		{Text: "🦆", Runs: []lspbridge.HoverRun{{Start: 0, End: 1}}},
-		{Text: "\xff"},
-		{Text: "a", Runs: []lspbridge.HoverRun{{Start: -1, End: 1}}},
-		{Text: strings.Repeat("x", 2*extbridge.MaxPage+1)},
-	} {
-		if _, err := newExtensionPage(q); err == nil {
-			t.Fatalf("accepted %v", q.Runs)
+	for _, text := range []string{"\xff", strings.Repeat("x", 2*extbridge.MaxPage+1)} {
+		if _, err := newPreviewPage("", text); err == nil {
+			t.Fatal("accepted invalid preview")
 		}
-	}
-	p, err := newExtensionPage(extbridge.Page{Text: strings.Repeat("a b\n", 1000), Runs: []lspbridge.HoverRun{{Start: 100, End: 3900, URL: "u"}}})
-	must(t, err)
-	covered := 0
-	for _, b := range p.blocks {
-		for _, r := range b.runs {
-			if r.Start < 0 || r.End > len(b.text) {
-				t.Fatal(r)
-			}
-			covered += r.End - r.Start
+		if _, err := newExtensionPage(extbridge.Page{Blocks: pageText(text)}); err == nil {
+			t.Fatal("accepted invalid page")
 		}
-	}
-	if covered != 3800 {
-		t.Fatal(covered)
 	}
 }
 

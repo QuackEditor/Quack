@@ -25,9 +25,6 @@ func readConfig(name string, v any) error {
 	}
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		b, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qe", name))
-	}
-	if os.IsNotExist(err) {
 		return nil
 	}
 	if err != nil {

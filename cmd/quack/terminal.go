@@ -562,10 +562,7 @@ func (a *app) sizeTerminal(p *termPane, b box, shown bool) {
 	// Reconnect at the live grid, including background tabs. A compositor
 	// can send several intermediate sizes even for an ordinary window.
 	// Shrinking to any of them irreversibly clips termemu's active rows.
-	if a.term.resumeThrough != 0 && p.id <= a.term.resumeThrough {
-		if p.cols == 0 { // Older sessions have no grid. Wait for placement.
-			return
-		}
+	if a.term.resumeThrough != 0 && p.id <= a.term.resumeThrough && p.cols > 0 {
 		w, h = p.cols, p.rows
 	}
 	if !p.running || p.cols != w || p.rows != h {

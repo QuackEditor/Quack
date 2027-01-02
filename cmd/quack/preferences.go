@@ -27,20 +27,6 @@ const (
 
 var wrapModes = [...]wrapMode{wrapOff, wrapOn, wrapAuto}
 
-// Migrate the old boolean default (false) to Auto. An explicit "Off"
-// from the three-way setting stays off.
-func (m *wrapMode) UnmarshalJSON(data []byte) error {
-	switch string(data) {
-	case "true":
-		*m = wrapOn
-	case "false":
-		*m = wrapAuto
-	default:
-		return json.Unmarshal(data, (*string)(m))
-	}
-	return nil
-}
-
 type preferences struct {
 	TimelineVersions, TimelineSize, TimelineBudget int
 	TimelineSSH                                    bool
@@ -159,29 +145,8 @@ func loadPreferences() (preferences, error) {
 	if err != nil {
 		return p, err
 	}
-	// Older releases used ScrollFactor for smoothing and a separate toggle.
-	// Keep those choices when no replacement values are present.
-	cfg := struct {
-		*preferences
-		SmoothScroll *bool
-		ScrollSpeed  *float64
-		ScrollFactor *float64
-		SmoothFactor *float64
-		// Older releases sized the interface with FontSize.
-		InterfaceSize *float64
-	}{preferences: &p}
-	if err = json.Unmarshal(data, &cfg); err != nil {
+	if err = json.Unmarshal(data, &p); err != nil {
 		return defaults(), err
-	}
-	if cfg.ScrollSpeed != nil {
-		p.ScrollSpeed = *cfg.ScrollSpeed
-	} else if cfg.SmoothScroll != nil && !*cfg.SmoothScroll {
-		p.ScrollSpeed = 0
-	}
-	if cfg.SmoothFactor != nil {
-		p.SmoothFactor = *cfg.SmoothFactor
-	} else if cfg.ScrollFactor != nil {
-		p.SmoothFactor = *cfg.ScrollFactor
 	}
 	for _, id := range []setting{speedSlider, smoothSlider, powerSlider, slantSlider, curveSlider} {
 		c := p.sliderControl(id)
@@ -189,9 +154,6 @@ func loadPreferences() (preferences, error) {
 			continue
 		}
 		*c.value = c.clamp(*c.value)
-	}
-	if p.FontFile == builtInMono {
-		p.FontFile = matchFont("Go Mono")
 	}
 	if p.KeyboardMode != vimMode && p.KeyboardMode != emacsMode {
 		p.KeyboardMode = regularMode
@@ -213,10 +175,7 @@ func loadPreferences() (preferences, error) {
 		p.Theme = themeFor(p.Theme).name
 	}
 	p.FontSize = fontSize(p.FontSize)
-	p.InterfaceSize = p.FontSize
-	if cfg.InterfaceSize != nil {
-		p.InterfaceSize = fontSize(*cfg.InterfaceSize)
-	}
+	p.InterfaceSize = fontSize(p.InterfaceSize)
 	if p.Scale != 0 {
 		p.Scale = clamp(p.Scale, minScale, maxScale)
 	}
@@ -295,12 +254,8 @@ func (a *app) savePreferences(old preferences) error {
 	return err
 }
 
-// The project keeps its zoom until the shared default changes. Older
-// sessions used a fixed default of 16.
+// The project keeps its zoom until the shared default changes.
 func (s *session) setFontBase(size float64) {
-	if s.FontBase == 0 {
-		s.FontBase = 16
-	}
 	if s.FontBase != size || s.Font == 0 {
 		s.Font = size
 	}
@@ -447,7 +402,7 @@ func installedFonts(selected string, code bool) []fontChoice {
 			}
 		}
 	}
-	if selected != "" && selected != builtInMono {
+	if selected != "" {
 		found := false
 		for _, f := range list {
 			if f.path == selected {

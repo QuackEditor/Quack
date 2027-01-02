@@ -408,7 +408,7 @@ func TestRemoteTrashRecovery(t *testing.T) {
 	}
 	a.prefs.TimelineSSH = true
 	must(t, tr.move(a.session, a.prefs, writer))
-	files, _, err := deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
+	files, err := deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
 	must(t, err)
 	if len(files) != 1 || files[0].name != "folder/code ü.go" {
 		t.Fatalf("wrong captures: %+v", files)
@@ -429,7 +429,7 @@ func TestRemoteTrashRecovery(t *testing.T) {
 	if len(rows) != 3 || rows[0].subject != "Restored" || rows[1].subject != "Deleted" {
 		t.Fatal("wrong events after recovery and failed overwrite", rows)
 	}
-	files, _, err = deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
+	files, err = deletedHistory(t.Context(), r.url, history, "", a.prefs, r)
 	must(t, err)
 	if len(files) != 0 {
 		t.Fatal("found file already restored")

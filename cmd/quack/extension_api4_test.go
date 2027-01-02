@@ -158,18 +158,22 @@ func TestExtensionPickManyAndCopy(t *testing.T) {
 }
 
 func TestExtensionPrivateSettingsEdits(t *testing.T) {
-	for _, name := range []string{
-		"settings.json",
-		"config/quack/settings.json",
-		"config/quack/extensions.json",
-		"config/quack/extensions/test.ext/src/main.ts",
-		"config/qc/extensions/other/quack.json",
-		"state/quack/extensions/test.ext/storage.json",
-		"state/qe/extensions/other/accounts.json",
-		"state/quack/" + sessionID("fixture") + "/session.json",
-		"config/qe/settings.json",
-		"alias.txt",
+	for _, tc := range []struct {
+		name    string
+		private bool
+	}{
+		{"settings.json", false},
+		{"config/quack/settings.json", true},
+		{"config/quack/extensions.json", true},
+		{"config/quack/extensions/test.ext/src/main.ts", true},
+		{"config/qc/extensions/other/quack.json", false},
+		{"state/quack/extensions/test.ext/storage.json", true},
+		{"state/qe/extensions/other/accounts.json", false},
+		{"state/quack/" + sessionID("fixture") + "/session.json", true},
+		{"config/qe/settings.json", false},
+		{"alias.txt", true},
 	} {
+		name := tc.name
 		t.Run(name, func(t *testing.T) {
 			a := manifestApp(t, api4Manifest)
 			t.Setenv("XDG_CONFIG_HOME", filepath.Join(a.root, "config"))
@@ -206,7 +210,7 @@ func TestExtensionPrivateSettingsEdits(t *testing.T) {
 					request = selectionRequest{Run: 1, Title: "Edit", Edits: edits, Revision: a.extensionRevision(d)}
 				}
 				m := askQuack(t, a, c, method, request)
-				if name == "settings.json" {
+				if !tc.private {
 					if method == "documents.previewEdits" && a.page() != nil {
 						a.pageAction(a.page(), 0)
 					}
@@ -293,7 +297,7 @@ func TestExtensionActionPage(t *testing.T) {
 	a := manifestApp(t, api4Manifest)
 	c := connectExtension(a)
 	show := func(actions ...extbridge.PageAction) *extbridge.Error {
-		return askQuack(t, a, c, "ui.actionPage", extbridge.Page{Run: 1, Title: "Results", Text: "Example", Actions: actions}).Error
+		return askQuack(t, a, c, "ui.actionPage", extbridge.Page{Run: 1, Title: "Results", Blocks: pageText("Example"), Actions: actions}).Error
 	}
 	for _, v := range []extbridge.PageAction{{Path: "../a.txt"}, {Command: "other"}, {Path: "b.txt", Command: "go"}, {Path: "a.txt", Position: &extbridge.Position{Line: -1}}} {
 		v.Label = "Open"
@@ -428,7 +432,7 @@ func TestExtensionPageTab(t *testing.T) {
 	a.extensions.next = 1
 	source, d := a.current(), a.doc()
 	target := &extbridge.PageTab{Path: "a.txt", Refresh: "go"}
-	q := extbridge.Page{Run: 1, Title: "a.txt", Text: "First", Tab: target, Actions: []extbridge.PageAction{{Label: "Open source", Path: "a.txt"}}}
+	q := extbridge.Page{Run: 1, Title: "a.txt", Blocks: pageText("First"), Tab: target, Actions: []extbridge.PageAction{{Label: "Open source", Path: "a.txt"}}}
 	show := func() {
 		t.Helper()
 		if e := askQuack(t, a, c, "ui.actionPage", q).Error; e != nil {
@@ -483,9 +487,9 @@ func TestExtensionPageTab(t *testing.T) {
 		t.Fatal(r)
 	}
 	q.Run = call.ID
-	q.Text = "Updated"
+	q.Blocks = pageText("Updated")
 	show()
-	if a.current() != tab || len(a.Tabs) != 2 || a.page().card.text != q.Text || a.page().wantRow != 13 {
+	if a.current() != tab || len(a.Tabs) != 2 || a.page().card.text != "Updated" || a.page().wantRow != 13 {
 		t.Fatal("refresh replaced tab or lost scroll")
 	}
 	a.key(event{kind: evKey, key: "W", ctrl: true})
@@ -526,7 +530,7 @@ func TestExtensionPageTabLateRefresh(t *testing.T) {
 	a.allowExtension(owner)
 	c := connectExtension(a)
 	a.extensions.next = 1
-	q := extbridge.Page{Run: 1, Text: "First", Tab: &extbridge.PageTab{Path: "a.txt", Refresh: "go"}}
+	q := extbridge.Page{Run: 1, Blocks: pageText("First"), Tab: &extbridge.PageTab{Path: "a.txt", Refresh: "go"}}
 	if e := askQuack(t, a, c, "ui.actionPage", q).Error; e != nil {
 		t.Fatal(e)
 	}
@@ -538,7 +542,7 @@ func TestExtensionPageTabLateRefresh(t *testing.T) {
 	}
 	a.switchTab(0)
 	a.switchTab(1)
-	q.Text = "Stale"
+	q.Blocks = pageText("Stale")
 	if e := askQuack(t, a, c, "ui.actionPage", q).Error; e == nil || e.Code != extbridge.Cancelled || a.page().card.text != "First" {
 		t.Fatal("late refresh replaced the newer page", e)
 	}

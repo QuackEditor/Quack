@@ -81,8 +81,7 @@ func (a *app) serverState(s *lspbridge.ServerStatus) (string, ink) {
 	} else if !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		return "Unavailable", a.dim
 	} else if c := a.lsp; c != nil && c.diagnostics.doc == a.doc() && c.diagnostics.pending == nil && c.diagnostics.due.IsZero() {
-		// A skipped sync (for example, a set of oversized drafts) or an
-		// older helper without status notifications should not spin forever.
+		// A skipped sync (for example, oversized drafts) has no server status.
 		return "Unavailable", a.dim
 	}
 	return "Starting…", a.gold

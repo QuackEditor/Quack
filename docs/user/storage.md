@@ -31,7 +31,7 @@ If you rely on the extension catalog offline, wait until you can reconnect befor
 
 The state folder can contain private code and unsaved edits. **Clear caches** leaves your drafts, open tabs, undo history and [Timeline](timeline.md) intact.
 
-- Each project has a folder named with a hash of its location. Its `session.json` records open tabs and their positions. Older projects may still use a folder under `qe` or `qc` alongside `quack`.
+- Each project has a folder named with a hash of its location. Its `session.json` records open tabs and their positions.
 - `timeline/files` holds saved versions of files.
 - `recent.json` and `recent-commands.json` record recent projects and commands.
 - `extensions` holds saved data for each extension. The folder with the same name in the cache contains only compiled code.

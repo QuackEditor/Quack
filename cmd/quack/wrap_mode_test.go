@@ -33,7 +33,7 @@ func TestWordWrapSettings(t *testing.T) {
 	}
 	path, err := settingsPath()
 	must(t, err)
-	for value, want := range map[string]wrapMode{"true": wrapOn, "false": wrapAuto, `"Off"`: wrapOff, `"unknown"`: wrapAuto} {
+	for value, want := range map[string]wrapMode{`"On"`: wrapOn, `"Auto"`: wrapAuto, `"Off"`: wrapOff, `"unknown"`: wrapAuto} {
 		must(t, os.WriteFile(path, []byte(`{"WordWrap":`+value+`,"FontSize":22}`), 0600))
 		p, err := loadPreferences()
 		must(t, err)

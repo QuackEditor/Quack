@@ -115,9 +115,9 @@ func TestServerIndicator(t *testing.T) {
 	}
 	c.replies = make(chan lspbridge.Reply, 1)
 	c.receive(strings.NewReader(`{"Server":{"Group":"go","Name":"gopls","State":"starting"}}
-{"Hover":"symbol"}
+{"HoverBlocks":[{"Kind":"paragraph","Parts":[{"Text":"symbol"}]}]}
 {"Server":{"Group":"go","Name":"gopls","State":"running","Path":"/go/bin/gopls","PID":734}}`))
-	if r := <-c.replies; r.Hover != "symbol" {
+	if r := <-c.replies; r.HoverBlocks.IndexText() != "symbol" {
 		t.Fatal("server event displaced a reply", r)
 	}
 	a.paint = false

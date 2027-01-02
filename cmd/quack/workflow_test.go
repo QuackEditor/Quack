@@ -451,7 +451,7 @@ func TestWriteUsesSnapshot(t *testing.T) {
 	}
 }
 
-func TestPreviousSession(t *testing.T) {
+func TestIgnoreLegacySession(t *testing.T) {
 	for _, legacy := range []string{"qe", "qc"} {
 		t.Run(legacy, func(t *testing.T) {
 			base := t.TempDir()
@@ -465,15 +465,17 @@ func TestPreviousSession(t *testing.T) {
 			must(t, s.persist())
 			s.close()
 			must(t, os.Rename(filepath.Join(base, "quack"), filepath.Join(base, legacy)))
-			old, err := openSession(root)
+			fresh, err := openSession(root)
 			must(t, err)
-			defer old.close()
-			if old.current() == nil {
-				t.Fatal("missing old tabs")
+			defer fresh.close()
+			if fresh.current() != nil || filepath.Dir(fresh.state) != filepath.Join(base, "quack", sessionID(root)) {
+				t.Fatal("reused a legacy session")
 			}
-			must(t, old.current().load(root))
-			if contents(old.doc().root) != "draft source" {
-				t.Fatal("missing draft")
+			must(t, os.MkdirAll(filepath.Join(base, legacy, "git-sync"), 0700))
+			dir, err := syncHome(root)
+			must(t, err)
+			if dir != filepath.Join(base, "quack", "git-sync", sessionID(root)) {
+				t.Fatal("reused a legacy Git sync directory")
 			}
 			if second, err := openSession(root); err == nil {
 				second.close()

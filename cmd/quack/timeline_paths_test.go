@@ -97,7 +97,7 @@ func TestTimelineAcrossProjects(t *testing.T) {
 	renamed := filepath.Join(child, "renamed.txt")
 	must(t, os.Remove(renamed))
 	for _, window := range []*app{nested, project} {
-		missing, _, err := deletedFiles(t.Context(), window.root, window.timelineFiles(), "", window.prefs)
+		missing, err := deletedFiles(t.Context(), window.root, window.timelineFiles(), "", window.prefs)
 		must(t, err)
 		if len(missing) != 1 || filepath.Join(window.root, missing[0].name) != renamed || len(missing[0].versions) != 3 {
 			t.Fatal("incorrect deleted files", missing)
@@ -116,7 +116,7 @@ func TestTimelineAcrossProjects(t *testing.T) {
 	captureDeleted(project.session, project.prefs, project.timelineWriter(), "pkg-other")
 	must(t, os.RemoveAll(sibling))
 	must(t, os.RemoveAll(filepath.Join(root, "lib")))
-	files, _, err := deletedFiles(t.Context(), root, project.timelineFiles(), "lib", project.prefs)
+	files, err := deletedFiles(t.Context(), root, project.timelineFiles(), "lib", project.prefs)
 	must(t, err)
 	if len(files) != 1 || files[0].name != moved || len(files[0].versions) != 3 {
 		t.Fatalf("folder recovery: %+v", files)
@@ -127,55 +127,57 @@ func TestTimelineAcrossProjects(t *testing.T) {
 	if string(got) != "project original\n" {
 		t.Fatal(string(got))
 	}
-	files, _, err = deletedFiles(t.Context(), root, project.timelineFiles(), "", project.prefs)
+	files, err = deletedFiles(t.Context(), root, project.timelineFiles(), "", project.prefs)
 	must(t, err)
 	if len(files) != 1 || files[0].name != filepath.Join("pkg-other", name) {
 		t.Fatalf("old names or restored files offered: %+v", files)
 	}
 }
 
-func TestTimelineLegacyRoots(t *testing.T) {
+func TestTimelineIgnoresProjectHistory(t *testing.T) {
 	root := t.TempDir()
-	child := filepath.Join(root, "child")
-	must(t, os.Mkdir(child, 0700))
-	a := historyApp(t, child)
-	a.state = filepath.Join(t.TempDir(), "quack", sessionID(child), "session.json")
-	legacy := func(app, root, rel, content string, when int64) {
-		t.Helper()
-		dir := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(a.state))), app, "timeline", sessionID(root), sessionID(rel))
-		must(t, (timelineWrite{dir: dir, versions: 100, after: []byte(content), when: when}).store())
-		must(t, os.WriteFile(filepath.Join(dir, "path"), []byte(rel), 0600))
-	}
-	legacy("qe", root, filepath.Join("child", "note"), "one", 100)
-	legacy("quack", child, "note", "two", 200)
-	legacy("quack", child, "collision", "a", 500)
-	legacy("quack", root, filepath.Join("child", "collision"), "b", 500)
-	must(t, os.WriteFile(filepath.Join(child, "collision"), []byte("b"), 0600))
-	legacy("quack", root, filepath.Join("child", "deleted"), "missing", 300)
-	legacy("quack", child, "forgotten", "older", 400)
-	must(t, os.Remove(filepath.Join(filepath.Dir(a.timelineFiles()), sessionID(child), sessionID("forgotten"), "path")))
-	must(t, os.WriteFile(filepath.Join(child, "note"), []byte("two"), 0600))
-	for range 2 {
-		a.loadHistory("note")
-		waitHistory(t, a)
-		if len(a.history.rows) != 2 || !a.history.rows[0].file.current {
-			t.Fatal(a.history.rows)
-		}
-	}
-	files, older, err := deletedFiles(t.Context(), child, a.timelineFiles(), "", a.prefs)
+	a := historyApp(t, root)
+	a.state = filepath.Join(t.TempDir(), "quack", sessionID(root), "session.json")
+	files := a.timelineFiles()
+	old := filepath.Join(filepath.Dir(files), sessionID(root), sessionID("note"))
+	must(t, (timelineWrite{dir: old, versions: 100, after: []byte("old"), when: 100}).store())
+	must(t, os.WriteFile(filepath.Join(old, "path"), []byte("note"), 0600))
+	missing, err := deletedFiles(t.Context(), root, files, "", a.prefs)
 	must(t, err)
-	if len(files) != 1 || files[0].name != "deleted" || !older {
-		t.Fatal(files)
+	if len(missing) != 0 {
+		t.Fatal(missing)
 	}
-	merged, err := snapshots(a.timelineDir("collision"))
+	rows, err := loadTimeline(t.Context(), root, nil, a.timelineDir("note"), "note")
+	must(t, err)
+	if len(rows) != 0 {
+		t.Fatal(rows)
+	}
+	j := a.timelineJob("note", a.prefs)
+	j.after, j.when = []byte("new"), 200
+	must(t, j.store())
+	versions, err := snapshots(j.dir)
+	must(t, err)
+	if len(versions) != 1 || versions[0].when != 200 {
+		t.Fatal(versions)
+	}
+}
+
+func TestTimelineRenameMatchingTimestamps(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	a.state = filepath.Join(t.TempDir(), "quack", sessionID(a.root), "session.json")
+	for _, name := range []string{"before", "after"} {
+		j := a.timelineJob(name, a.prefs)
+		j.after, j.when = []byte(name), 500
+		must(t, j.store())
+	}
+	j := a.timelineJob("after", a.prefs)
+	j.move = &timelineMove{root: a.root, old: "before", next: "after"}
+	j.when = 600
+	must(t, j.store())
+	merged, err := snapshots(j.dir)
 	must(t, err)
 	if len(merged) != 2 || merged[0].when == merged[1].when {
-		t.Fatal("a version was lost when timestamps matched", merged)
-	}
-	found, err := olderHistory(child, a.timelineFiles(), "forgotten", "", a.prefs)
-	must(t, err)
-	if len(found.versions) != 1 {
-		t.Fatal("older history unreachable", found)
+		t.Fatal("rename lost a snapshot with a matching timestamp", merged)
 	}
 }
 

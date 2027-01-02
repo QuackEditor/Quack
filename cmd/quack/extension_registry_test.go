@@ -91,7 +91,7 @@ func TestRegistryCache(t *testing.T) {
 	}
 }
 
-func TestRegistryOfficialCacheMigration(t *testing.T) {
+func TestRegistryOfficialCache(t *testing.T) {
 	isolatedAvatarCache(t)
 	const previous = "https://quackeditor.github.io/extensions/registry.json"
 	const current = "https://quackeditor.com/extensions/registry.json"
@@ -110,11 +110,16 @@ func TestRegistryOfficialCacheMigration(t *testing.T) {
 		readRegistry(ctx, current, results)
 		select {
 		case got := <-results:
-			if !got.cached || got.url != current || got.index.Extensions[0].Version != e.Version {
+			if i == 0 && !got.cached && got.index == nil {
+				continue
+			}
+			if i == 0 || !got.cached || got.url != current || got.index.Extensions[0].Version != e.Version {
 				t.Fatal("wrong cached listing", got)
 			}
 		default:
-			t.Fatal("missing offline listing")
+			if i != 0 {
+				t.Fatal("missing offline listing")
+			}
 		}
 	}
 }
@@ -561,7 +566,7 @@ func TestRegistryInlineScreenshots(t *testing.T) {
 		d := &a.settings.discovery
 		d.lines = md.Readme(e)
 		a.listingDetails(settingsColumn{w: 700}, false)
-		if !slices.Equal(e.Gallery(), e.Screenshots) {
+		if !slices.Equal(e.Screenshots, []string{first, second}) {
 			t.Fatal("inline images removed from gallery")
 		}
 		var hashes []string
@@ -582,7 +587,7 @@ func TestRegistryThumbnailGallery(t *testing.T) {
 	a := settingsApp(1000)
 	a.showSettings(extensionsSettings)
 	e := listing{Entry: pondListing()}
-	e.Screenshots = []string{"one", "two", "three", "legacy"}
+	e.Screenshots = []string{"one", "two", "three"}
 	s := a.settings
 	for _, tc := range []struct{ width, cols int }{{810, 3}, {420, 2}, {300, 1}} {
 		c := settingsColumn{x: 10, y: 180, w: tc.width}

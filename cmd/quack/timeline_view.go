@@ -24,10 +24,6 @@ func loadTimeline(ctx context.Context, root string, remote *sshProject, dir, nam
 	if err != nil {
 		return nil, err
 	}
-	if err = importTimeline(files, timelineFull(root, name)); err != nil {
-		lock.Close()
-		return nil, err
-	}
 	rows, err := localTimeline(dir, name)
 	lock.Close()
 	for i := range rows {
@@ -74,7 +70,6 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 	var rows []historyCommit
 	var previous snapshot
 	var prior string
-	deleted := false
 	for _, v := range list {
 		if v.event != "" {
 			if previous.path == "" {
@@ -85,7 +80,6 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 			switch v.event {
 			case timelineDelete:
 				f.plus, f.minus = 0, previous.lines
-				deleted = true
 			case timelineRename:
 				label, err := os.ReadFile(v.path)
 				if err != nil || len(label) == 0 {
@@ -94,16 +88,17 @@ func localTimeline(dir, name string) ([]historyCommit, error) {
 				title = "Renamed · " + string(label)
 			case timelineRestore:
 				title = "Restored"
-				// Older recovery markers had no detail. A preceding
-				// deletion still identifies the empty baseline.
 				detail, _ := os.ReadFile(v.path)
-				if string(detail) == "recovery" || len(detail) == 0 && deleted {
+				switch string(detail) {
+				case "recovery":
 					f.before, f.plus = "", previous.lines
-				} else if prior != "" {
-					// Restore and Save rewrote an existing file.
-					f.before, f.plus, f.minus = prior, previous.added, previous.removed
+				case "revision":
+					if prior != "" {
+						f.before, f.plus, f.minus = prior, previous.added, previous.removed
+					}
+				default:
+					continue
 				}
-				deleted = false
 			}
 			id := fmt.Sprintf("%s-%d", v.event[1:], v.when)
 			rows = append(rows, historyCommit{file: f, id: id, subject: title, when: v.when / 1e9})

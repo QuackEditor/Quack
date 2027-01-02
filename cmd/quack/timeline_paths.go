@@ -7,25 +7,16 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-// The session path is only used to locate the state home. Even projects
-// still using a legacy session directory share one Timeline store.
 func (s *session) timelineFiles() string {
 	if s.state == "" {
 		return ""
 	}
 	dir := filepath.Dir(filepath.Dir(s.state))
-	for _, old := range stateNames[1:] {
-		if filepath.Base(dir) == old {
-			dir = filepath.Join(filepath.Dir(dir), stateNames[0])
-			break
-		}
-	}
 	return filepath.Join(dir, "timeline", "files")
 }
 
@@ -66,7 +57,7 @@ func timelineFull(root, name string) string {
 	return filepath.Join(root, name)
 }
 
-// A save, a rename and a legacy import can come from different windows.
+// Saves and renames can come from different windows.
 // Only workers acquire this lock. OS locks are released on process exit.
 func lockTimeline(files string) (*os.File, error) {
 	if err := os.MkdirAll(files, 0700); err != nil {
@@ -106,62 +97,8 @@ func writeTimelinePath(dir, full string) error {
 	}, nil)
 }
 
-// Earlier versions hashed the project root and the relative name separately.
-// Check possible roots of this exact file without walking the filesystem.
-func timelineParents(full string, visit func(string) error) error {
-	if strings.HasPrefix(full, "ssh://") {
-		u, err := url.Parse(full)
-		if err != nil {
-			return err
-		}
-		for path.IsAbs(u.Path) && u.Path != "/" {
-			u.Path, u.RawPath = path.Dir(u.Path), ""
-			if err := visit(u.String()); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	for parent := filepath.Dir(full); parent != full; parent = filepath.Dir(full) {
-		if err := visit(parent); err != nil {
-			return err
-		}
-		full = parent
-	}
-	return nil
-}
-
-func legacyTimelines(files, root string, visit func(string) error) error {
-	base := filepath.Dir(filepath.Dir(files))
-	for _, app := range stateNames {
-		dir := base
-		if app != stateNames[0] {
-			if filepath.Base(base) != stateNames[0] {
-				continue
-			}
-			dir = filepath.Join(filepath.Dir(base), app)
-		}
-		if err := visit(filepath.Join(dir, "timeline", sessionID(root))); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func importTimeline(files, full string) error {
-	return timelineParents(full, func(root string) error {
-		rel := timelineRelative(root, full)
-		if rel == "" {
-			return nil
-		}
-		return legacyTimelines(files, root, func(dir string) error {
-			return mergeTimeline(filepath.Join(dir, sessionID(rel)), files, full)
-		})
-	})
-}
-
 // Preserve the timestamps used by saved selections. Never overwrite a
-// snapshot when two older project histories converge at the same path.
+// snapshot when a rename combines two file histories.
 func mergeTimeline(src, files, full string) error {
 	entries, err := timelineEntries(src, true)
 	if err != nil || len(entries) == 0 {
@@ -200,70 +137,35 @@ func mergeTimeline(src, files, full string) error {
 	return nil
 }
 
-// Visit only metadata, never file contents or the project tree. Resolve
-// old root hashes from the open folder, its ancestors and recent projects.
-func visitTimelines(ctx context.Context, files, root, folder string, visit func(full, rel string) error) (bool, error) {
-	legacy := false
-	scope := timelineFull(root, folder)
-	roots := map[string]bool{scope: true}
-	if err := timelineParents(scope, func(parent string) error { roots[parent] = true; return nil }); err != nil {
-		return false, err
-	}
-	recent, _ := readRecent(filepath.Dir(filepath.Dir(files)))
-	for _, p := range recent {
-		if timelineRelative(scope, p.root) != "" {
-			roots[p.root] = true
-		}
-	}
-	scan := func(dir, oldRoot string) error {
-		entries, err := os.ReadDir(dir)
-		if os.IsNotExist(err) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		for _, e := range entries {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if !e.IsDir() || len(e.Name()) != sessionIDLength {
-				continue
-			}
-			src := filepath.Join(dir, e.Name())
-			data, err := os.ReadFile(filepath.Join(src, "path"))
-			if os.IsNotExist(err) && (oldRoot == root || oldRoot == "") {
-				legacy = true
-			}
-			if err != nil || sessionID(string(data)) != e.Name() {
-				continue
-			}
-			full := string(data)
-			if oldRoot != "" {
-				if !recoveryPath(full) {
-					continue
-				}
-				full = timelineFull(oldRoot, full)
-			}
-			rel := timelineRelative(root, full)
-			if rel == "" || folder != "" && !withinEntry(rel, folder) {
-				continue
-			}
-			if oldRoot != "" {
-				if err := mergeTimeline(src, files, full); err != nil {
-					return err
-				}
-			} else if err := visit(full, rel); err != nil {
-				return err
-			}
-		}
+// Visit only metadata, never file contents or the project tree.
+func visitTimelines(ctx context.Context, files, root, folder string, visit func(full, rel string) error) error {
+	entries, err := os.ReadDir(files)
+	if os.IsNotExist(err) {
 		return nil
 	}
-	for old := range roots {
-		if err := legacyTimelines(files, old, func(dir string) error { return scan(dir, old) }); err != nil {
-			return false, err
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !e.IsDir() || len(e.Name()) != sessionIDLength {
+			continue
+		}
+		src := filepath.Join(files, e.Name())
+		data, err := os.ReadFile(filepath.Join(src, "path"))
+		if err != nil || sessionID(string(data)) != e.Name() {
+			continue
+		}
+		full := string(data)
+		rel := timelineRelative(root, full)
+		if rel == "" || folder != "" && !withinEntry(rel, folder) {
+			continue
+		}
+		if err := visit(full, rel); err != nil {
+			return err
 		}
 	}
-	err := scan(files, "")
-	return legacy, err
+	return nil
 }

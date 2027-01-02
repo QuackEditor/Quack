@@ -16,8 +16,6 @@ Project state lives under `$XDG_STATE_HOME/quack` (by default `~/.local/state/qu
 
 It can contain private code. Quack checkpoints edits periodically and writes the session again on normal exit.
 
-Quack reuses earlier project folders so your drafts and session locks stay available after an upgrade.
-
 ## Renames and recovery
 
 [NetBSD](https://man.netbsd.org/NetBSD-11.1/rename.2) and [OpenBSD](https://man.openbsd.org/OpenBSD-8.0/rename.2) can replace an existing destination during an ordinary rename. Checking first would still let another process claim the name in between.

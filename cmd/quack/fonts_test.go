@@ -15,6 +15,7 @@ func TestSystemFontOrder(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("QUACK_FONT", firaCodePath)
 	t.Setenv("QC_FONT", dejavuMonoPath)
+	t.Setenv("QE_FONT", dejavuMonoPath)
 	for _, pair := range [][2]string{{dejavuMonoPath, dejavuMonoPath}, {"", firaCodePath}} {
 		f, err := editorFonts(pair[0], "")
 		must(t, err)
@@ -29,45 +30,11 @@ func TestSystemFontOrder(t *testing.T) {
 	if f.sans == nil || f.sans == f.mono || f.strong == f.sans {
 		t.Fatal("DejaVu Sans needs no font lookup")
 	}
-	if f.path != dejavuMonoPath {
-		t.Fatal("legacy QC_FONT ignored", f.path)
+	if f.path != jetBrainsPath() && f.path != firaCodePath {
+		t.Fatal("expected the default monospace font", f.path)
 	}
 	if _, err := loadFonts("", bad, dejavuSansPath); err == nil || !strings.Contains(err.Error(), "QUACK_FONT") {
 		t.Fatal("missing mono guidance", err)
-	}
-	for _, f := range installedFonts("", true) {
-		if f.path == builtInMono {
-			t.Fatal("uninstalled font in picker")
-		}
-	}
-}
-
-func TestLegacyFont(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	p := defaults()
-	p.FontFile = builtInMono
-	must(t, p.save())
-	for _, family := range []string{"", "DejaVu Sans Mono", "Go Mono"} {
-		want := ""
-		if family != "" {
-			script := "#!/bin/sh\nprintf '%s\\t%s' '" + family + "' '" + dejavuMonoPath + "'\n"
-			must(t, os.WriteFile(filepath.Join(dir, "fc-match"), []byte(script), 0700))
-			f, err := loadFonts("", "")
-			must(t, err)
-			if f.path != dejavuMonoPath {
-				t.Fatal("monospace fallback", f.path)
-			}
-		}
-		if family == "Go Mono" {
-			want = dejavuMonoPath
-		}
-		got, err := loadPreferences()
-		must(t, err)
-		if got.FontFile != want {
-			t.Fatal("legacy font", family, got.FontFile)
-		}
 	}
 }
 

@@ -46,9 +46,8 @@ const extensionCommands commandID = 1 << 20
 const extensionsFile = "extensions.json"
 
 type extensionConfig struct {
-	Registries []string                   `json:",omitempty"` // preserve previous settings, inactive
-	Folders    []string                   // outside the extensions folder
-	Installed  map[string]extensionSource `json:",omitempty"` // from Git, by ID
+	Folders   []string                   // outside the extensions folder
+	Installed map[string]extensionSource `json:",omitempty"` // from Git, by ID
 }
 
 type installedExtension struct {
@@ -1232,7 +1231,7 @@ func scanExtensions() (s extensionScan) {
 		names[c.name] = true
 	}
 	for i, dir := range dirs {
-		m, err := extbridge.ReadInstalledManifest(dir)
+		m, err := extbridge.ReadManifest(dir)
 		if err != nil {
 			if i >= own || extbridge.ValidID(filepath.Base(dir)) || !errors.Is(err, os.ErrNotExist) {
 				s.incomplete = true
@@ -1496,9 +1495,8 @@ func saveExtensionConfig(change func(*extensionConfig) error) error {
 	if err := readConfig(extensionsFile, &config); err != nil {
 		return err
 	}
-	registries := slices.Clone(config.Registries)
 	folders, installed := slices.Clone(config.Folders), maps.Clone(config.Installed)
-	if err := change(&config); err != nil || slices.Equal(registries, config.Registries) && slices.Equal(folders, config.Folders) && maps.Equal(installed, config.Installed) {
+	if err := change(&config); err != nil || slices.Equal(folders, config.Folders) && maps.Equal(installed, config.Installed) {
 		return err
 	}
 	path, err := configFile(extensionsFile)

@@ -378,6 +378,10 @@ func (a *app) drawButtonHint() {
 		a.drawCommitHint(h)
 		return
 	}
+	// Motion events can cross several rows before this frame. Transfer
+	// the open tooltip to the commit under the final pointer position.
+	pending := a.pendingCommitHint
+	a.pendingCommitHint = nil
 	const hintHeight = 30
 	label, shortcut := "", ""
 	commit := -1
@@ -543,6 +547,9 @@ func (a *app) drawButtonHint() {
 		if i := a.historyAt(a.mx, a.my); i >= 0 {
 			commit = i
 			label = a.commits().rows[i].id
+			if pending == a.commits() {
+				a.buttonHint, a.buttonHintAt = label, time.Time{}
+			}
 		}
 	}
 	// Arm one repaint on entry. Moving within a button keeps its deadline.

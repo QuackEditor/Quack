@@ -755,6 +755,56 @@ func TestHoverCopyShortcut(t *testing.T) {
 	}
 }
 
+func TestHistoryHintFollowsCommits(t *testing.T) {
+	for _, view := range []string{"graph", "timeline"} {
+		t.Run(view, func(t *testing.T) {
+			a := historyHintApp(historyCommit{id: strings.Repeat("a", 40)}, 1)
+			h := a.history
+			for _, id := range []string{"b", "c", "d"} {
+				h.rows = append(h.rows, historyCommit{id: strings.Repeat(id, 40)})
+			}
+			if view == "timeline" {
+				h.file = "main.go"
+				for i := range h.rows {
+					h.rows[i].file = &fileVersion{path: h.file}
+				}
+				h.layoutTimeline(time.Now())
+			}
+			s := a.commitPane().scrollList
+			move := func(i int) {
+				row := i
+				if h.file != "" {
+					row = h.entryRows[i]
+				}
+				a.mouse(event{kind: evMouse, x: 100, y: s.origin() + row*s.stride + 10})
+			}
+			for _, i := range []int{0, 1, 0, 3, 0} {
+				// Several motion events can arrive before the next paint.
+				if i == 3 {
+					move(1)
+					move(2)
+				}
+				move(i)
+				a.drawButtonHint()
+				if a.commitHint == nil || a.commitHint.commitID != h.rows[i].id {
+					t.Fatalf("expected commit %d on the first frame", i)
+				}
+			}
+			// A diagonal move may be heading into the card. If it stops
+			// on another commit, switch as soon as the grace period ends.
+			a.mouse(event{kind: evMouse, x: 140, y: a.my + s.stride})
+			if a.commitHint == nil {
+				t.Fatal("lost the card during diagonal movement")
+			}
+			a.tickCommitHint(time.Now().Add(time.Second))
+			a.drawButtonHint()
+			if a.commitHint == nil || a.commitHint.index != 1 {
+				t.Fatal("expected the second commit after the grace period")
+			}
+		})
+	}
+}
+
 func TestHistoryHintWheelAtTop(t *testing.T) {
 	a := historyHintApp(historyCommit{id: strings.Repeat("a", 40), subject: "First"}, 1)
 	a.history.rows = append(a.history.rows, make([]historyCommit, 60)...)

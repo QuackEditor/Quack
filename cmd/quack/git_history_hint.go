@@ -231,6 +231,7 @@ func (a *app) drawCommitHint(h *commitHint) {
 }
 
 func (a *app) dismissCommitHint() {
+	a.pendingCommitHint = nil
 	if h := a.commitHint; h != nil {
 		a.releaseHoverCard(&h.hoverCard)
 		a.commitHint = nil
@@ -238,10 +239,19 @@ func (a *app) dismissCommitHint() {
 	}
 }
 
+// Carry the elapsed hover delay into the next commit's paint.
+func (a *app) switchCommitHint(i int) {
+	h := a.commitHint
+	a.dismissCommitHint()
+	if i >= 0 && a.commits() == h.history {
+		a.pendingCommitHint = h.history
+	}
+}
+
 func (a *app) tickCommitHint(now time.Time) {
 	h := a.commitHint
 	if !h.leave.IsZero() && !now.Before(h.leave) {
-		a.dismissCommitHint()
+		a.switchCommitHint(a.historyAt(a.mx, a.my))
 		if a.prefs.EnableLSP && a.editorRegion(a.mx, a.my) == editorText {
 			a.scheduleHover(a.mx, a.my)
 		}
@@ -282,7 +292,7 @@ func (a *app) commitHintMouse(e event) bool {
 		// movement in the log still switches directly to another commit.
 		beside := e.x < h.panel.x && e.y >= h.panel.y && e.y < h.panel.y+h.panel.h
 		toward := beside && e.x > a.mx
-		if i < 0 || toward || !h.leave.IsZero() {
+		if i < 0 || toward {
 			if beside && e.x >= a.Width-scrollW {
 				h.leave = time.Time{}
 			} else if toward || h.leave.IsZero() {
@@ -290,6 +300,8 @@ func (a *app) commitHintMouse(e event) bool {
 			}
 			return false
 		}
+		a.switchCommitHint(i)
+		return false
 	}
 	a.dismissCommitHint()
 	return false

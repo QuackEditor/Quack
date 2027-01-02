@@ -100,6 +100,7 @@ type app struct {
 	linkedSymbol               cursor
 	saveHover                  barButton
 	commitHint                 *commitHint
+	pendingCommitHint          *gitHistory
 	buttonHint                 string
 	buttonHintAt               time.Time
 	dialogPressed, closeFocus  dialogPart

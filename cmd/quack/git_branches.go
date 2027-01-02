@@ -363,20 +363,34 @@ func (a *app) remoteMenu(s syncSnapshot, remote string, change func(...string)) 
 // Everything the Git controls have no button for, grouped by what it
 // changes.
 func (a *app) branchMenu(s syncSnapshot) []menuAction {
-	list := section("Combine",
-		choice(iconMerge, "Merge Branch", func() { a.pickMerge(s) }).more(),
-		choice(iconRebase, "Rebase onto Branch", func() { a.pickRebase(s) }).more(),
-		choice(iconPencil, "Interactive Rebase", func() { a.rebaseRecent(s) }))
-	last := section("Last commit",
-		choice(iconCommit, "Amend Last Commit", a.startAmend),
-		choice(iconUndo, "Undo Last Commit", func() { a.undoCommit(s) }))
-	if s.Head != "" {
-		last[0] = last[0].notedRef(a.refAction(s, iconCommit, "%s", nil, s.Head))
+	var list []menuAction
+	if a.workspace != nil {
+		r, ok := a.syncRepo(s)
+		if !ok {
+			return nil
+		}
+		list = section("Combine", a.mergeRepoAction(r))
+		list = append(list, section("Workspace",
+			a.workspaceBranchMenu(r),
+			choice(iconGitDiff, "Show Changes", func() { a.showRepoChanges(r) }),
+			choice(iconBranch, "Refresh Graph", a.refreshRepoGraph),
+			choice(iconGitDiff, "All Git Changes", a.workspaceChanges))...)
+	} else {
+		list = section("Combine",
+			choice(iconMerge, "Merge Branch", func() { a.pickMerge(s) }).more(),
+			choice(iconRebase, "Rebase onto Branch", func() { a.pickRebase(s) }).more(),
+			choice(iconPencil, "Interactive Rebase", func() { a.rebaseRecent(s) }))
+		last := section("Last commit",
+			choice(iconCommit, "Amend Last Commit", a.startAmend),
+			choice(iconUndo, "Undo Last Commit", func() { a.undoCommit(s) }))
+		if s.Head != "" {
+			last[0] = last[0].notedRef(a.refAction(s, iconCommit, "%s", nil, s.Head))
+		}
+		list = append(list, last...)
+		list = append(list, section("Stash",
+			choice(iconStash, "Stash Changes", func() { a.stashChanges(s) }).more(),
+			choice(iconClock, "Stashes", func() { a.pickStash(s) }).more())...)
 	}
-	list = append(list, last...)
-	list = append(list, section("Stash",
-		choice(iconStash, "Stash Changes", func() { a.stashChanges(s) }).more(),
-		choice(iconClock, "Stashes", func() { a.pickStash(s) }).more())...)
 	var local []menuAction
 	if s.Head != "" {
 		local = append(local, a.branchHere(s, s.Head).more())

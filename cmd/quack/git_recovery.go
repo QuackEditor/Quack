@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/localfile"
+	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
 // No relative names from a Git subprocess or a recovered record may escape
@@ -461,7 +462,7 @@ func withRepo(ctx context.Context, s syncSnapshot, project string, work func() e
 // again under the repository lock before running any mutation.
 func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(context.Context) error, finish func(error)) bool {
 	u := &a.syncUI
-	if u.busy != nil || u.peer != nil || a.gitJob != nil || a.saving != nil || a.moving != nil || a.copying != nil || a.trashing() {
+	if u.busy != nil || a.repoJob != nil || u.peer != nil || a.gitJob != nil || a.saving != nil || a.moving != nil || a.copying != nil || a.trashing() {
 		a.message("Wait for the current operation to finish")
 		return false
 	}
@@ -469,15 +470,28 @@ func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(con
 	if files {
 		project = a.root
 	}
+	folder := ""
+	if a.workspace != nil {
+		r, ok := a.syncRepo(s)
+		if !ok {
+			return false
+		}
+		folder = r.root
+	}
 	u.writing = files
 	return a.syncTask(label, func(ctx context.Context) (func(), error) {
 		ctx = context.WithValue(ctx, gitJobKey{}, true)
 		err := withRepo(ctx, s, project, func() error {
+			if folder != "" {
+				if path, e := toolpath.Canonical(folder); e != nil || path != folder {
+					return errors.New("Folder changed")
+				}
+			}
 			now, e := syncRead(ctx, s.Root, s)
 			if e != nil {
 				return e
 			}
-			if now.Head != s.Head || now.Branch != s.Branch || now.Operation != s.Operation || now.Root != s.Root || now.Common != s.Common {
+			if folder != "" && now.URLs != s.URLs || now.Head != s.Head || now.Branch != s.Branch || now.Operation != s.Operation || now.Root != s.Root || now.Common != s.Common {
 				return errCheckoutMoved
 			}
 			return work(ctx)

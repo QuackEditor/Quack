@@ -210,6 +210,12 @@ func (a *app) syncVisible() bool {
 // was never pushed still gets the controls. Keep sync progress and recovery controls visible.
 func (a *app) compactGitActions() bool {
 	s := a.syncUI.snap
+	if r := a.selectedRepo(); r != nil {
+		if !r.localControls() {
+			return false
+		}
+		s = r.snapshot
+	}
 	return len(s.Remotes) == 0 && s.Push.Remote == "" && s.Pull.Remote == "" &&
 		!a.syncUI.recovery && !a.git.conflicts && s.Operation == ""
 }
@@ -227,7 +233,11 @@ const syncRow = toolHeight + 9 // a button with the space above and below it
 // when local work needs attention. A project without a remote has just a menu.
 func (a *app) syncHeight() int {
 	if a.repoControlsVisible() {
-		if a.GitControls {
+		if a.GitControls && !a.compactGitActions() {
+			r := a.selectedRepo()
+			if r.localControls() && (r.snapshot.Push.Remote != "" || r.snapshot.Pull.Remote != "") {
+				return syncRow + 23
+			}
 			return syncRow
 		}
 		return 0
@@ -290,7 +300,7 @@ func (a *app) syncCanCancel() bool {
 }
 
 func (a *app) pressSyncGear() {
-	if a.repoControlsVisible() {
+	if a.repoControlsVisible() && !a.syncCanCancel() && !a.compactGitActions() {
 		a.GitControls = !a.GitControls
 		a.paint = true
 		a.checkpointSoon()
@@ -304,6 +314,9 @@ func (a *app) pressSyncGear() {
 		a.GitControls = !a.GitControls
 	case u.busy == nil:
 		s := u.snap
+		if r := a.selectedRepo(); r != nil {
+			s = r.snapshot
+		}
 		a.moreGitActions(s, choice(iconDownload, "Fetch", func() { a.fetchMenu(s) }).more())
 	}
 	a.paint = true
@@ -323,16 +336,22 @@ const syncSpinnerWidth = 19
 
 // Say what the header has room for, or nothing at all.
 func (a *app) syncStatus(space int) (label string, tint ink, fetched bool) {
-	if !a.syncReady() || space < 24 {
+	if (!a.syncReady() && !a.repoControlsVisible()) || space < 24 {
 		return "", a.dim, false
 	}
 	u := &a.syncUI
 	s := u.snap
+	if r := a.selectedRepo(); r != nil {
+		if !r.localControls() {
+			return "", a.dim, false
+		}
+		s = r.snapshot
+	}
 	if label := u.visibleLabel(); u.busy != nil && label != "" {
 		return a.fitName(&a.small, label, space-syncSpinnerWidth), a.fg, false
 	}
 	var labels []string
-	switch stamp := u.fetched[s.Pull.Remote]; {
+	switch stamp := a.fetchTimes(s)[s.Pull.Remote]; {
 	case s.RebaseStep != "":
 		labels = []string{"Rebase " + s.RebaseStep}
 	case s.Branch == "":
@@ -376,7 +395,7 @@ func (a *app) drawSyncStatus(x, y int, label string, tint ink, fetched bool) int
 
 func (a *app) syncTask(label string, work func(context.Context) (func(), error)) bool {
 	u := &a.syncUI
-	if u.busy != nil || a.gitJob != nil || a.saving != nil {
+	if u.busy != nil || a.repoJob != nil || a.gitJob != nil || a.saving != nil {
 		a.message("Wait for the current operation to finish")
 		return false
 	}
@@ -400,6 +419,24 @@ func (a *app) syncTask(label string, work func(context.Context) (func(), error))
 		}
 	}()
 	return true
+}
+func readFetchTimes(s syncSnapshot) map[string]time.Time {
+	fetched := map[string]time.Time{}
+	if home, e := localfile.StateHome(); e == nil {
+		dir := filepath.Join(syncDir(home), sessionID(s.Common))
+		for _, remote := range s.Remotes {
+			if st, e := os.Stat(filepath.Join(dir, "fetch-"+sessionID(remote))); e == nil {
+				fetched[remote] = st.ModTime()
+			}
+		}
+	}
+	return fetched
+}
+func (a *app) fetchTimes(s syncSnapshot) map[string]time.Time {
+	if r := a.selectedRepo(); r != nil && r.snapshot.Root == s.Root {
+		return r.fetched
+	}
+	return a.syncUI.fetched
 }
 func (a *app) pollSync(now time.Time) {
 	a.pollPeer()
@@ -454,16 +491,11 @@ func (a *app) pollSync(now time.Time) {
 			conflicts, listed = readConflictFiles(ctx, next)
 		}
 		hasRecovery := false
-		fetched := map[string]time.Time{}
+		fetched := readFetchTimes(next)
 		if home, e := localfile.StateHome(); e == nil {
 			base := syncDir(home)
 			_, e = os.Stat(filepath.Join(base, sessionID(next.Root), "recovery.json"))
 			hasRecovery = e == nil
-			for _, remote := range next.Remotes {
-				if st, e := os.Stat(filepath.Join(base, sessionID(next.Common), "fetch-"+sessionID(remote))); e == nil {
-					fetched[remote] = st.ModTime()
-				}
-			}
 		}
 		return func() {
 			// Check the values shown in the sync bar before replacing them.
@@ -546,8 +578,11 @@ func (a *app) syncBar(x, y int, click bool) bool {
 		a.bottomLine(0, top+h, a.Width, a.border)
 	}
 	if r := a.selectedRepo(); r != nil {
-		a.repoControls(*r, top, button)
-		return true
+		if !r.localControls() {
+			a.repoControls(*r, top, button)
+			return true
+		}
+		s = r.snapshot
 	}
 	if a.resumable() {
 		button(box{5, top + h - toolHeight - 5, a.Width - 11, toolHeight + 1}, iconClock, "Resume local work…", false, func() { a.recoverMenu(s) })
@@ -654,6 +689,9 @@ func (a *app) previewCommits(s syncSnapshot, left, from, right, to string) {
 			from.branch, to.branch = shortRef(left), shortRef(right)
 			title := a.refAction(s, iconCompare, "%s → %s", nil, left, right)
 			items := []menuAction{choice(iconGitDiff, "All changed files", func() {
+				if a.workspaceSyncPatch(s, "RangePatch", from.id+".."+to.id) {
+					return
+				}
 				a.syncHistory(s)
 				a.compareHistory(historyRange{base: from, target: to}, "")
 			})}

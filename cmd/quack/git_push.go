@@ -168,6 +168,9 @@ func (a *app) showPush(p pushReview) {
 	}
 	label := send.label
 	compare := a.refAction(s, iconCompare, "Compare tips · %s → %s", func() {
+		if a.workspaceSyncPatch(s, "RangePatch", t.ID+".."+id) {
+			return
+		}
 		a.syncHistory(s)
 		a.compareHistory(historyRange{base: historyTarget{id: t.ID, branch: t.name()}, target: historyTarget{id: id, branch: name}, tips: true}, "")
 	}, t.ref(), local)
@@ -207,6 +210,9 @@ func (a *app) showPush(p pushReview) {
 	}
 	if !p.delete {
 		actions = append(actions, choice(iconGitDiff, "Changed files", func() {
+			if a.workspaceSyncPatch(s, "RangePatch", p.ref.From+".."+p.ref.ID) {
+				return
+			}
 			a.syncHistory(s)
 			a.replaceInspection("", 0, p.ref)
 		}).noted(strconv.Itoa(len(p.files.paths))))

@@ -1,4 +1,4 @@
-package main
+package lsphover
 
 import (
 	"encoding/json"
@@ -14,7 +14,7 @@ func testHover(t *testing.T, language, kind, value string) lspbridge.HoverConten
 	if err != nil {
 		t.Fatal(err)
 	}
-	blocks, err := hover(raw, language)
+	blocks, err := Decode(raw, language)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestHoverMarkdown(t *testing.T) {
 	if body.Runs[0].Style&lspbridge.Heading == 0 || body.Runs[1].Style != lspbridge.Quote|lspbridge.Emphasis || body.Runs[len(body.Runs)-1].Language != "go" {
 		t.Fatal(body.Runs)
 	}
-	blocks, err := hover([]byte(`{"contents":[{"language":"rust","value":"fn x() -> *const i32"},"**docs**"]}`), "rust")
+	blocks, err := Decode([]byte(`{"contents":[{"language":"rust","value":"fn x() -> *const i32"},"**docs**"]}`), "rust")
 	body = lspbridge.CompactHover(blocks)
 	if err != nil || body.Hover != "fn x() -> *const i32\ndocs" || len(body.Runs) != 2 || body.Runs[0].Language != "rust" || body.Runs[1].Style != lspbridge.Strong {
 		t.Fatal(body, err)
@@ -128,7 +128,7 @@ func TestHoverTableDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := hover(raw, "typescript")
+	doc, err := Decode(raw, "typescript")
 	if err != nil {
 		t.Fatal(err)
 	}

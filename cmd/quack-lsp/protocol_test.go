@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/lsphover"
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
@@ -110,7 +111,7 @@ func TestLocationsAndHover(t *testing.T) {
 		`{"contents":"info"}`: "info",
 		`null`:                "",
 	} {
-		got, err := hover([]byte(input), "go")
+		got, err := lsphover.Decode([]byte(input), "go")
 		if err != nil || lspbridge.CompactHover(got).Hover != want {
 			t.Fatal(got, err)
 		}

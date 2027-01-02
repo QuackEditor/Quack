@@ -1,4 +1,5 @@
-package main
+// Package lsphover converts language server hover results into Quack documents.
+package lsphover
 
 import (
 	"encoding/json"
@@ -9,9 +10,9 @@ import (
 	"github.com/QuackEditor/Quack/internal/markup"
 )
 
-// LSP accepts MarkupContent, a legacy MarkedString, or an array of
+// Decode accepts MarkupContent, a legacy MarkedString, or an array of
 // MarkedStrings. Plain text and language-tagged snippets are literal.
-func hover(result json.RawMessage, language string) (markup.Document, error) {
+func Decode(result json.RawMessage, language string) (markup.Document, error) {
 	var h struct{ Contents any }
 	if err := json.Unmarshal(result, &h); err != nil {
 		return nil, err

@@ -37,7 +37,7 @@ endif
 
 shared_go := $(wildcard internal/remotehost/*.go internal/gitguard/*.go internal/toolpath/*.go internal/localfile/*.go internal/lspbridge/*.go internal/markup/*.go internal/extbridge/*.go internal/webframe/*.go internal/registry/*.go)
 
-quack-lsp: $(shared_go) $(wildcard cmd/quack-lsp/*.go cmd/quack-lsp/*.js internal/markdown/*.go) go.mod Makefile
+quack-lsp: $(shared_go) $(wildcard internal/lsphover/*.go cmd/quack-lsp/*.go cmd/quack-lsp/*.js internal/markdown/*.go) go.mod Makefile
 	go build -trimpath -ldflags="-s -w" -o quack-lsp ./cmd/quack-lsp
 
 quack-ext: $(shared_go) $(wildcard cmd/quack-ext/*.go cmd/quack-ext/*.js internal/httpbridge/*.go internal/httpbridge/https/*.go internal/markdown/*.go extensions/sdk/*) $(shell find extensions/sdk/template -type f) go.mod go.sum Makefile

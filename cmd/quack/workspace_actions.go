@@ -427,3 +427,32 @@ func (a *app) setWorkspaceName(name string) {
 	c.Name = name
 	a.messageError(a.updateWorkspace(c))
 }
+
+func (a *app) promptOpenWorkspace() {
+	a.workspaceLocationPrompt("Open .quack-workspace file", func(name string) error {
+		if !filepath.IsAbs(name) || !strings.HasSuffix(name, workspaceExt) {
+			return fmt.Errorf("Enter an absolute .quack-workspace path")
+		}
+		if _, err := readWorkspace(name); err != nil {
+			return err
+		}
+		a.nextWorkspace, a.closeProject = name, true
+		return nil
+	})
+}
+
+func (a *app) promptExportWorkspace() {
+	a.workspaceLocationPrompt("Save Workspace As", func(name string) error {
+		if !filepath.IsAbs(name) {
+			return fmt.Errorf("Enter an absolute path")
+		}
+		if !strings.HasSuffix(name, workspaceExt) {
+			name += workspaceExt
+		}
+		if err := a.workspaceConfig().export(name); err != nil {
+			return err
+		}
+		a.message("Workspace saved · " + name)
+		return nil
+	})
+}

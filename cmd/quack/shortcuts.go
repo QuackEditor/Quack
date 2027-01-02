@@ -17,19 +17,6 @@ const shortcutsFile = "shortcuts.json"
 // Skip whatever text an Alt shortcut or the second stroke also types.
 const anyText = "any text"
 
-var gitCommands = []command{
-	{name: "Git: Checkout Branch", id: checkoutBranch},
-	{name: "Git: Toggle Branch Panel", id: toggleGraph},
-	{name: "Git: Search History", id: searchCommits},
-	{name: "Git: Merge Branch", id: mergeOther},
-	{name: "Git: Rebase onto Branch", id: rebaseOnto},
-	{name: "Git: Interactive Rebase", id: rebaseEdit},
-	{name: "Git: Amend Last Commit", id: amendCommit},
-	{name: "Git: Undo Last Commit", id: undoLastCommit},
-	{name: "Git: Stash Changes", id: stashWork},
-	{name: "Git: Stashes", id: listStashes},
-}
-
 // Every command that can have a shortcut. Names identify them in
 // shortcuts.json. The keys here are the ones the editor itself handles.
 var shortcutCommands = func() []command {
@@ -43,7 +30,7 @@ var shortcutCommands = func() []command {
 		list = append(list, command{"Switch to Tab " + string(n), string(n), ctrl, tabNumber})
 	}
 	list = append(list,
-		command{"Refresh Files", "R", ctrl, existingKey},
+		refreshCommand,
 		command{"Review Unresolved Edits", "R", ctrl | shift, existingKey},
 		command{"Zoom In", "=", ctrl, existingKey},
 		command{"Zoom Out", "-", ctrl, existingKey},
@@ -51,21 +38,13 @@ var shortcutCommands = func() []command {
 		command{"Quit", "Q", ctrl, existingKey},
 	)
 	list = append(list, gitCommands...)
+	list = append(list, resolveCommand)
+	list = append(list, mergeCommands[:3]...)
 	list = append(list,
-		command{name: "Git: Resolve Conflicts", id: resolveConflicts},
-		command{"Merge: Use Current Version", "1", alt, mergeUseCurrent},
-		command{"Merge: Use Incoming Version", "2", alt, mergeUseIncoming},
-		command{"Merge: Use Both Versions", "3", alt, mergeUseBoth},
 		command{name: "Toggle LSP", id: toggleLSP},
 		command{name: "Toggle Semantic Highlighting", id: toggleSemantic},
 	)
-	list = append(list, refactorCommands[:]...)
-	for _, action := range symbolActions {
-		c := action.command
-		c.name = "LSP: " + c.name
-		list = append(list, c)
-	}
-	return list
+	return appendLSPCommands(list)
 }()
 
 // Second keys that the editor also handles.
@@ -194,15 +173,7 @@ func (e event) stroke() string {
 	if e.key == "Keypad Enter" {
 		c.key = "Return"
 	}
-	if e.ctrl {
-		c.mod |= ctrl
-	}
-	if e.alt {
-		c.mod |= alt
-	}
-	if e.shift {
-		c.mod |= shift
-	}
+	c.mod = e.modifiers()
 	return c.shortcut()
 }
 
@@ -391,11 +362,12 @@ func (a *app) shortcutApplies(c command) bool {
 	if !code && !a.searchFocused() && a.focus != extensionFocus && !a.sidebarFocused() {
 		return false
 	}
+	if c.id.isLSP() {
+		return code && (a.prefs.EnableLSP && a.lspAvailable() || c.id == lspSymbols && a.workspace != nil)
+	}
 	switch c.id {
 	case mergeUseCurrent, mergeUseIncoming, mergeUseBoth:
 		return code && a.syncUI.editor != nil
-	case lspDefinition, lspTypeDefinition, lspImplementation, lspReferences, lspRename, lspSignature, lspActions, lspSymbols, lspRefactor, lspExtract, lspInline, lspRewrite, lspOrganizeImports, lspFixAll:
-		return code && (a.prefs.EnableLSP && a.lspAvailable() || c.id == lspSymbols && a.workspace != nil)
 	case acceptCompletion:
 		if a.syncUI.editor != nil {
 			return false // the same key resolves the merge

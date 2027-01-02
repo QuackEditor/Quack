@@ -707,3 +707,40 @@ func TestPaletteExtensionShortcut(t *testing.T) {
 		t.Fatal("stale extension command is editable")
 	}
 }
+
+func TestCommandCatalog(t *testing.T) {
+	// Adding an ID inside a dispatch range must also give it a catalog entry.
+	lsp := map[commandID]bool{}
+	for _, c := range appendLSPCommands(nil) {
+		if lsp[c.id] || shortcutCommands[commandNamed(t, c.name)] != c {
+			t.Errorf("inconsistent LSP command %v", c)
+		}
+		lsp[c.id] = true
+	}
+	for id := existingKey; id <= changePrograms; id++ {
+		if id.isLSP() != lsp[id] {
+			t.Errorf("LSP dispatch and catalog disagree for %d", id)
+		}
+	}
+	for mod := modifiers(0); mod <= ctrl|shift|alt; mod++ {
+		if got := (command{mod: mod}).event().modifiers(); got != mod {
+			t.Errorf("modifiers %d became %d", mod, got)
+		}
+	}
+}
+
+func TestMergeCommandCatalog(t *testing.T) {
+	a := shortcutApp(t, keyboardModes[0], "one\n")
+	a.syncUI.editor = mergeFixture("L\n", "R\n", "<<<<<<< HEAD\nL\n=======\nR\n>>>>>>> topic\n")
+	a.openCommands()
+	want := []commandID{mergeUseCurrent, mergeUseIncoming, mergeUseBoth, mergeUndo, mergeNext, mergePrevious, mergeSave, mergeResolve}
+	for i, id := range want {
+		c := a.picker.all[i]
+		if c.id != id {
+			t.Errorf("merge action %d: got %v, want %d", i, c, id)
+		}
+		if slices.Contains(shortcutCommands, c) != (i < 3) {
+			t.Errorf("unexpected shortcut eligibility for %v", c)
+		}
+	}
+}

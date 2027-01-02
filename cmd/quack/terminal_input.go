@@ -73,11 +73,11 @@ func (a *app) termLive(p *termPane) {
 }
 
 func terminalShortcut(m *keymap, i int) (commandID, bool) {
-	if m.commands[i].id >= runTask && m.commands[i].id <= cancelTask || i == nativeCommands["Ctrl+Shift+P"] || m.commands[i].id == toggleFullscreen || m.commands[i].id == toggleZen {
+	if m.commands[i].id.isTask() || i == nativeCommands["Ctrl+Shift+P"] || m.commands[i].id == toggleFullscreen || m.commands[i].id == toggleZen {
 		return existingKey, true
 	}
 	id := m.commands[i].id
-	return id, id >= toggleTerminal && id <= closeTerm
+	return id, id.isTerminal()
 }
 
 func terminalChordStart(m *keymap, stroke string) bool {

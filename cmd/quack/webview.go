@@ -206,7 +206,7 @@ func (v *webViews) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &webClient{ctx: ctx, cancel: cancel, in: make(chan webEvent, 32), out: make(chan string, 256)}
 	v.client = c
-	v.state, v.detail = "starting", "Starting WebView…"
+	v.state, v.detail = "starting", ""
 	go func() {
 		if err := c.run(); err != nil {
 			c.post(webEvent{err: err})
@@ -273,7 +273,7 @@ func (a *app) pollWeb() {
 		}
 		switch op {
 		case "ready":
-			v.state, v.detail = "ready", "Loading…"
+			v.state = "ready"
 			if len(v.live) == 0 {
 				// Prepare fonts while waiting for HTML without repainting an empty pane.
 				a.syncWebFonts()
@@ -633,13 +633,15 @@ func (a *app) drawWebSide() {
 	if a.web.panes[webSide] == nil {
 		a.fillBox(b, a.pane)
 		h := a.beginPanelHeader(b)
-		label := "Choose command…"
-		if a.pendingWebSide() {
-			label = "Opening…"
+		pending := a.pendingWebSide()
+		if !pending {
+			a.note(b.x+12, h.mid+4, a.fitName(&a.small, "Choose command…", max(0, b.w-panelHeaderHeight-18)), a.fg)
 		}
-		a.note(b.x+12, h.mid+4, a.fitName(&a.small, label, max(0, b.w-panelHeaderHeight-18)), a.fg)
 		h.finishWithClose()
-		if !a.pendingWebSide() {
+		if pending {
+			a.clip = box{b.x, b.y + webBar, b.w, b.h - webBar}
+			a.drawLoading(a.clip)
+		} else {
 			a.drawSidebarCommands(a.sidebarCommandLayout(b))
 		}
 	} else {
@@ -702,21 +704,20 @@ func (a *app) drawWeb(slot int) {
 	}
 	a.fillBox(b, a.bg)
 	a.clip = b
-	title, button := "WebView", ""
-	if v.state == "error" {
-		title, button = "WebView unavailable", "Retry"
+	if v.state != "error" {
+		a.drawLoading(b)
+		a.full()
+		return
 	}
 	lines := a.wrapLabel(&a.small, v.detail, max(1, b.w-24))
 	y := b.y + b.h/2 - 28 - (len(lines)-1)*18
-	a.toolText(box{b.x + 4, y - 24, b.w - 8, 24}, title, false, a.fg)
+	a.toolText(box{b.x + 4, y - 24, b.w - 8, 24}, "Unable to load", false, a.fg)
 	for _, line := range lines {
 		a.toolText(box{b.x + 4, y, b.w - 8, 24}, line, false, a.dim)
 		y += 18
 	}
-	if button != "" {
-		fg := a.actionFace(action, actionRadius, chosenAction(true), a.overTool(action), false)
-		a.toolText(action, button, false, fg)
-	}
+	fg := a.actionFace(action, actionRadius, chosenAction(true), a.overTool(action), false)
+	a.toolText(action, "Retry", false, fg)
 	a.full()
 }
 

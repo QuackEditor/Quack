@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	historyGraphX      = 43
+	historyGraphX      = 46
 	historyStride      = 11
 	historyTrackHeight = 19
 	minHistoryThumb    = 14
@@ -16,7 +16,8 @@ const (
 // The most room the graph can take. Grow its share of the row a pixel at a time. Rounding the label
 // position to whole lanes would shrink the badge each time a new lane fits.
 func (a *app) historyGraphWidth() int {
-	return clamp((a.Width-a.graphPx(150))*historyStride/26, historyStride, max(1, a.commits().columns)*historyStride)
+	lane := a.graphPx(historyStride)
+	return clamp((a.Width-a.graphPx(150))*lane/a.graphPx(26), lane, max(1, a.commits().columns)*lane)
 }
 
 // Where the commit text starts, measured from the graph. It follows the widest
@@ -33,23 +34,25 @@ func (a *app) historyTextOffset() int {
 	if a.historyLanes(s) {
 		bottom += a.graphPx(historyTrackHeight) // Showing the track can't move the text.
 	}
-	width := historyStride
+	lane := a.graphPx(historyStride)
+	width := lane
 	last := min(len(h.rows)-1, s.index(bottom+s.stride))
 	for i := s.index(top - s.stride); i <= last && width < full; i++ {
 		y := s.origin() + i*s.stride
 		away := max(0, top-y-s.stride, y-bottom)
 		near := max(0, s.stride-away)
-		width = max(width, h.rows[i].lanes()*historyStride*near/s.stride)
+		width = max(width, h.rows[i].lanes()*lane*near/s.stride)
 	}
 	return min(width, full)
 }
 
-func (a *app) historyColumns() int { return a.historyGraphWidth() / historyStride }
+func (a *app) historyColumns() int { return a.historyGraphWidth() / a.graphPx(historyStride) }
 
 func (a *app) historyScroll() scrollList {
 	h := a.commits()
-	return scrollList{pos: &h.col, stride: historyStride, count: h.columns,
-		height: a.historyColumns() * historyStride, motion: &a.horizontal}
+	lane := a.graphPx(historyStride)
+	return scrollList{pos: &h.col, stride: lane, count: h.columns,
+		height: a.historyColumns() * lane, motion: &a.horizontal}
 }
 
 // Show the lane scrollbar once the graph is scrolled sideways or a row in
@@ -206,6 +209,6 @@ func (a *app) drawHistoryTrack(rows, s scrollList) {
 	if a.width(a.graphFont(), label) > a.clip.w-3 {
 		label = shown
 	}
-	a.graphNote(a.Width-8-a.width(a.graphFont(), label), mid+a.graphPx(4), label, a.dim)
+	a.graphNote(a.Width-8-a.width(a.graphFont(), label), mid+a.graphPx(5), label, a.dim)
 	a.full()
 }

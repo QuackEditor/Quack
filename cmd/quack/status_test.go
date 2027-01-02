@@ -44,6 +44,7 @@ func prepareStatusPainter(a *app) {
 	}
 	a.small.glyphs['·'], a.small.glyphs['…'] = a.small.glyphs['.'], a.small.glyphs['.']
 	a.caption.glyphs = a.small.glyphs
+	a.files.glyphs, a.graphStrong.glyphs = a.small.glyphs, a.small.glyphs
 }
 
 func TestStatusIconColors(t *testing.T) {

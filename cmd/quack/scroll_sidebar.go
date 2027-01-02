@@ -72,7 +72,15 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	return sidebarPane{scrollList: s}, sidebarPane{}
 }
 
-func (a *app) commitStride() int { return max(22, a.fieldLine()+1) }
+func (a *app) commitStride() int {
+	// Subjects use the interface face. Keep room for the avatar and
+	// unusually tall fonts even at the tightest line height.
+	row := max(avatarSize+2, a.prefs.linePixels(a.prefs.InterfaceSize))
+	if a.painter != nil {
+		row = max(row, a.fileLine)
+	}
+	return row
+}
 
 func (a *app) commitRows(h *gitHistory, s scrollList) scrollList {
 	s.pos, s.count = &h.row, len(h.rows)

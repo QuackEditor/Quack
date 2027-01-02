@@ -1039,6 +1039,29 @@ func TestHistoryOpensOnPress(t *testing.T) {
 	}
 }
 
+func TestHistoryLineHeight(t *testing.T) {
+	a := scrollApp()
+	a.Width, a.h = 480, 700
+	a.graph = &gitHistory{columns: 1, rows: make([]historyCommit, 5)}
+	a.git.branch = "main"
+	a.prefs.GraphPanel = true
+	a.prefs.FontSize = 24
+	for _, tc := range []struct {
+		size         float64
+		height, want int
+	}{{16, 120, 20}, {16, 150, 25}, {16, 200, 33}, {20, 150, 31}, {17.5, 180, 32}} {
+		a.prefs.InterfaceSize, a.prefs.LineHeight = tc.size, tc.height
+		s := a.graphPane()
+		if s.stride != tc.want {
+			t.Fatalf("interface %g at %d%%: stride %d, want %d", tc.size, tc.height, s.stride, tc.want)
+		}
+		y := s.origin() + 2*tc.want
+		if a.historyAt(100, y-1) != 1 || a.historyAt(100, y) != 2 {
+			t.Fatalf("hit targets do not follow %dpx rows", tc.want)
+		}
+	}
+}
+
 func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{pixelScale: 1.7}
@@ -1054,7 +1077,7 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 		if widths[size] = hash; l.hash+hash >= l.labels[0].x || l.labels[0].text != "main" {
 			t.Fatal("the hash runs into the branch", size, hash, l)
 		}
-		if line, _ := a.lineMetrics(a.graphFont()); a.graphPx(18) > s.stride || line > a.graphPx(18) {
+		if line, _ := a.lineMetrics(a.graphFont()); a.graphPx(20) > s.stride || line > a.graphPx(20) {
 			t.Fatal("clipped text", size, line, s.stride)
 		}
 		if hit := a.historyTarget(0, l.hash+hash-1); !hit.hash || a.historyTarget(0, l.labels[0].x+1).ref != 0 {
@@ -1093,7 +1116,7 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 			t.Fatal("the selected row is hidden", a.history.selected, top, s.stride, s.height)
 		}
 	}
-	if widths[10] != widths[16] || widths[24] <= widths[16] || widths[36] <= widths[24] {
+	if widths[10] >= widths[16] || widths[24] <= widths[16] || widths[36] <= widths[24] {
 		t.Fatal("the text ignored the interface size", widths)
 	}
 }

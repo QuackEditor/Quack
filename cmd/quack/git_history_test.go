@@ -1054,7 +1054,7 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 		if widths[size] = hash; l.hash+hash >= l.labels[0].x || l.labels[0].text != "main" {
 			t.Fatal("the hash runs into the branch", size, hash, l)
 		}
-		if line, _ := a.lineMetrics(a.graphFont()); a.graphPx(18) > s.stride || line > a.graphPx(18) {
+		if line, _ := a.lineMetrics(a.graphFont()); a.graphPx(20) > s.stride || line > a.graphPx(20) {
 			t.Fatal("clipped text", size, line, s.stride)
 		}
 		if hit := a.historyTarget(0, l.hash+hash-1); !hit.hash || a.historyTarget(0, l.labels[0].x+1).ref != 0 {
@@ -1093,7 +1093,7 @@ func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 			t.Fatal("the selected row is hidden", a.history.selected, top, s.stride, s.height)
 		}
 	}
-	if widths[10] != widths[16] || widths[24] <= widths[16] || widths[36] <= widths[24] {
+	if widths[10] >= widths[16] || widths[24] <= widths[16] || widths[36] <= widths[24] {
 		t.Fatal("the text ignored the interface size", widths)
 	}
 }

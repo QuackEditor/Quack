@@ -72,7 +72,7 @@ func (a *app) sidebarPanes() (sidebarPane, sidebarPane) {
 	return sidebarPane{scrollList: s}, sidebarPane{}
 }
 
-func (a *app) commitStride() int { return max(22, a.fieldLine()+1) }
+func (a *app) commitStride() int { return max(a.graphPx(26), a.fieldLine()+3) }
 
 func (a *app) commitRows(h *gitHistory, s scrollList) scrollList {
 	s.pos, s.count = &h.row, len(h.rows)

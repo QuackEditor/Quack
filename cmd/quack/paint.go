@@ -57,7 +57,8 @@ type painter struct {
 	code, ui, small, heading   face
 	files, italic, dialogTitle face
 	outputItalic               face
-	graphText, graphStrong     face // above the default interface size
+	graphText, graphStrong     face // commit metadata and current subject
+	graphHeader                face // capped to fit the shared panel header
 	endingFont                 face
 	strong, caption            face
 	hintMessage                face // the message in a commit tooltip
@@ -135,7 +136,7 @@ func (a *app) fonts() {
 			}
 			p.markdownFonts = nil
 		}
-		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong, &p.hintMessage} {
+		for _, f := range []*face{&p.dialogTitle, &p.avatarFace, &p.graphText, &p.graphStrong, &p.graphHeader, &p.hintMessage} {
 			if f.Face != nil {
 				f.Close()
 				*f = face{}
@@ -165,10 +166,14 @@ func (a *app) fonts() {
 	p.strong = p.systemFonts.strongFace(p.px(14))
 	p.endingFont = p.systemFonts.strongFace(p.px(9))
 	p.caption = p.systemFonts.strongFace(p.px(12))
-	if n := a.graphPx(12); n > 12 {
-		p.graphText = newFace(sans, p.px(n))
-		p.graphStrong = p.systemFonts.strongFace(p.px(n))
+	// Commit subjects share the file tree face. Keep secondary text at
+	// seven eighths of Interface Size, down to a readable 12px.
+	meta := max(12, math.Round(a.prefs.InterfaceSize*7/4)/2)
+	p.graphText = newFace(sans, p.scale.fontPixels(meta))
+	if meta > 18 {
+		p.graphHeader = newFace(sans, p.px(18))
 	}
+	p.graphStrong = p.systemFonts.strongFacePixels(p.scale.fontPixels(a.prefs.InterfaceSize))
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
 	p.lh = int(size*float64(a.prefs.LineHeight)/100) + 1
@@ -201,6 +206,7 @@ func (p *painter) resetAtlas() {
 	clear(p.caption.glyphs)
 	clear(p.endingFont.glyphs)
 	clear(p.graphText.glyphs)
+	clear(p.graphHeader.glyphs)
 	clear(p.hintMessage.glyphs)
 	clear(p.graphStrong.glyphs)
 	clear(p.dialogTitle.glyphs)

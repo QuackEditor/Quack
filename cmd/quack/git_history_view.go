@@ -95,11 +95,15 @@ func (a *app) historyKey(e event) {
 	}
 }
 
-// The graph's text is 12 px at the default interface size and grows with it.
-// Scale the space around it to match. Smaller sizes keep it readable.
+// Keep the graph and its hit targets at least their default size.
 func (a *app) graphPx(n int) int {
 	size := max(16, a.prefs.InterfaceSize)
 	return int((float64(n)*size + 8) / 16)
+}
+
+// Leave room for a ref or overflow count in a narrow sidebar.
+func (a *app) graphLeft() int {
+	return min(a.graphPx(historyGraphX), max(historyGraphX, a.Width/3))
 }
 
 func (a *app) graphFont() *face {
@@ -119,6 +123,7 @@ type historyLabel struct {
 }
 
 const historyBadgePad = 4
+const historyHashWidth = 71 // seven hexadecimal digits and a gap
 
 func (a *app) historyBadge(x, mid, width, height int, bg, tint ink, highlighted bool) {
 	fill := bg.mix(tint, 35)
@@ -148,7 +153,7 @@ func (a *app) historyLayout(c *historyCommit) historyLayout {
 // Painting measures the graph once for all rows.
 func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 	font := a.graphFont()
-	l := historyLayout{hash: a.graphPx(historyGraphX) + offset}
+	l := historyLayout{hash: a.graphLeft() + offset}
 	if a.prefs.GitAvatars != avatarOff {
 		l.avatar = 7
 		if a.Width >= 215 {
@@ -156,7 +161,7 @@ func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 			l.hash += avatarSize + 5
 		}
 	}
-	x := l.hash + a.graphPx(61)
+	x := l.hash + a.graphPx(historyHashWidth)
 	end := a.Width - scrollW - 6
 	shared := len(c.refs) > 0 && c.subject != ""
 	if (shared || a.graphPx(16) > 16) && end-x < a.graphPx(60) {
@@ -176,7 +181,7 @@ func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 		if i >= len(l.labels) {
 			break
 		}
-		const gap = 4
+		gap := a.graphPx(4)
 		space := end - x - gap
 		if n > 1 {
 			space -= more(n - 1).w
@@ -184,11 +189,11 @@ func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 		if space < 20 {
 			break
 		}
-		name := a.fitName(font, ref.name, space-2*historyBadgePad)
+		name := a.fitName(font, ref.name, space-2*a.graphPx(historyBadgePad))
 		if name == "" {
 			break
 		}
-		w := a.width(font, name) + 2*historyBadgePad
+		w := a.width(font, name) + 2*a.graphPx(historyBadgePad)
 		l.labels[i] = historyLabel{x, w, name}
 		x += w + gap
 		n--
@@ -216,7 +221,7 @@ func (a *app) historyTarget(i, x int) historyHit {
 			ref = j
 		}
 	}
-	return historyHit{c, ref, !l.hideHash && x >= l.hash-2 && x < l.hash+a.graphPx(58), l.more.w > 0 && x >= l.more.x && x < l.subject}
+	return historyHit{c, ref, !l.hideHash && x >= l.hash-2 && x < l.hash+a.graphPx(historyHashWidth-3), l.more.w > 0 && x >= l.more.x && x < l.subject}
 }
 
 func (a *app) laneColor(i int) ink {
@@ -295,9 +300,10 @@ func (p *painter) historyEdge(from, to, top, bottom int, tint ink) {
 func (a *app) drawHistoryGraph(i, mid, stride int) {
 	h := a.commits()
 	c := &h.rows[i]
-	left := a.graphPx(historyGraphX)
-	x := func(lane int) int { return left + lane*historyStride - a.shiftX.logical }
-	first := max(0, a.shiftX.logical/historyStride-1)
+	left := a.graphLeft()
+	step := a.graphPx(historyStride)
+	x := func(lane int) int { return left + lane*step - a.shiftX.logical }
+	first := max(0, a.shiftX.logical/step-1)
 	last := first + a.historyColumns() + 3
 	top, bottom := a.drawY(mid), a.drawY(mid+stride)
 	var next *historyCommit
@@ -338,10 +344,10 @@ func (a *app) drawHistoryGraph(i, mid, stride int) {
 	cx, color := x(c.lane), a.laneColor(c.lane)
 	px := a.drawX(cx)
 	if c.id == h.head {
-		a.historyDot(px, top, 12, color)
-		a.historyDot(px, top, 8, a.active)
+		a.historyDot(px, top, a.graphPx(12), color)
+		a.historyDot(px, top, a.graphPx(8), a.active)
 	}
-	a.historyDot(px, top, 6, color)
+	a.historyDot(px, top, a.graphPx(6), color)
 }
 
 // Center a disk on the lane in physical pixels. Rounding the edges of each
@@ -365,7 +371,7 @@ func (a *app) drawHistory(s scrollList) {
 func (a *app) drawCommits(s scrollList) {
 	h, inspected := a.commits(), ""
 	s.bound()
-	text, graphX := a.graphFont(), a.graphPx(historyGraphX)
+	text, graphX := a.graphFont(), a.graphLeft()
 	gear := a.syncGear()
 	right := a.Width - 10
 	heading := a.beginPanelHeader(box{0, s.header, a.Width, gitHeaderHeight})
@@ -423,26 +429,32 @@ func (a *app) drawCommits(s scrollList) {
 		right = b.x - 5
 		a.gitHeaderIcon(b, iconFilter, h.hideGit || h.hideLocal)
 	}
-	end := a.note(labelX, heading.mid+4, label, a.dim)
+	// The shared panel header has fixed height, even at large sizes.
+	header := text
+	if a.graphHeader.Face != nil {
+		header = &a.graphHeader
+	}
+	baseline := heading.mid + min(6, a.graphPx(5))
+	end := a.label(header, labelX, baseline, label, a.dim)
 	if gear.w > 0 {
 		a.drawSyncGear(gear)
 		if h.base == nil && h.graph == nil && label != "" {
 			// The branch can lose its "HEAD →", but keeps some room.
-			dot := a.width(&a.small, " · ")
-			branch := min(90, a.width(&a.small, strings.TrimPrefix(h.branch, "HEAD ")))
+			dot := a.width(header, " · ")
+			branch := min(90, a.width(header, strings.TrimPrefix(h.branch, "HEAD ")))
 			if status, tint, fetched := a.syncStatus(right - end - dot - branch - 10); status != "" {
-				end = a.note(end, heading.mid+4, " · ", a.dim)
-				end = a.drawSyncStatus(end, heading.mid+4, status, tint, fetched)
+				end = a.label(header, end, baseline, " · ", a.dim)
+				end = a.drawSyncStatus(end, baseline, status, tint, fetched)
 			}
 		}
 	}
-	if space := right - end - 10; a.width(&a.small, title) > space {
+	if space := right - end - 10; a.width(header, title) > space {
 		if h.file == "" && h.base == nil {
 			title = strings.TrimPrefix(h.branch, "HEAD ")
 		}
-		title = a.fitName(&a.small, title, space)
+		title = a.fitName(header, title, space)
 	}
-	a.noteRight(right, heading.mid+4, title, a.fg)
+	a.label(header, right-a.width(header, title), baseline, title, a.fg)
 	heading.finish()
 	// The rows start at the moving header but end at the fixed bottom.
 	anchor := a.shiftY
@@ -524,7 +536,9 @@ func (a *app) drawCommits(s scrollList) {
 		l := a.historyLayoutAt(c, offset)
 		if l.avatar == 0 || l.avatar >= graphX {
 			age := historyAge(now - c.when)
-			a.graphNote(max(5, graphX-10-a.width(text, age)), mid+a.graphPx(4), age, a.dim)
+			if left := graphX - a.graphPx(10) - a.width(text, age); left >= 2 {
+				a.graphNote(left, mid+a.graphPx(5), age, a.dim)
+			}
 		}
 		if l.avatar != 0 {
 			a.drawAvatar(l.avatar, mid, s.stride, c.author, c.email, c.id)
@@ -534,10 +548,10 @@ func (a *app) drawCommits(s scrollList) {
 		if l.hideHash {
 			// The hover card has it.
 		} else if n := h.matchedHash(c.id); n > 0 {
-			x = a.graphNote(x, mid+a.graphPx(4), c.id[:n], a.searchHit)
-			a.graphNote(x, mid+a.graphPx(4), c.id[n:7], tint)
+			x = a.graphNote(x, mid+a.graphPx(5), c.id[:n], a.searchHit)
+			a.graphNote(x, mid+a.graphPx(5), c.id[n:7], tint)
 		} else {
-			a.graphNote(x, mid+a.graphPx(4), c.id[:7], tint)
+			a.graphNote(x, mid+a.graphPx(5), c.id[:7], tint)
 		}
 		for j, b := range l.labels {
 			if b.w == 0 {
@@ -545,19 +559,17 @@ func (a *app) drawCommits(s scrollList) {
 			}
 			over := i == hover && a.mx >= b.x && a.mx < b.x+b.w
 			fg := a.refColor(c.refs[j], tint)
-			a.historyBadge(b.x, mid, b.w, a.graphPx(18), bg, fg, h.currentBranch(c.refs[j]) || over)
-			a.graphNote(b.x+historyBadgePad, mid+a.graphPx(4), b.text, fg)
+			a.historyBadge(b.x, mid, b.w, a.graphPx(20), bg, fg, h.currentBranch(c.refs[j]) || over)
+			a.graphNote(b.x+a.graphPx(historyBadgePad), mid+a.graphPx(5), b.text, fg)
 		}
 		if l.more.w > 0 {
-			a.graphNote(l.more.x, mid+a.graphPx(4), l.more.text, a.dim)
+			a.graphNote(l.more.x, mid+a.graphPx(5), l.more.text, a.dim)
 		}
-		font := text
-		if current && font == &a.small {
-			font = &a.caption
-		} else if current {
+		font := &a.files
+		if current {
 			font = &a.graphStrong
 		}
-		a.historySubject(font, l.subject, mid+a.graphPx(4), c.subject, h.match)
+		a.historySubject(font, l.subject, mid+a.fileBaseline, c.subject, h.match)
 	}
 	// Edges span two row backgrounds. Include the preceding center even
 	// when it is offscreen so the curve enters cleanly at the clip edge.
@@ -565,7 +577,7 @@ func (a *app) drawCommits(s scrollList) {
 	if h.graph == nil && h.file == "" {
 		columns.bound()
 		a.shiftX = columns.shift(a.scale)
-		body.x, body.w = graphX-7, min(columns.height, offset)+3
+		body.x, body.w = graphX-a.graphPx(7), min(columns.height, offset)+a.graphPx(3)
 		a.clipBand(body, top, bottom)
 		for i := max(0, first-1); i < last; i++ {
 			a.drawHistoryGraph(i, s.origin()+i*s.stride+s.stride/2, s.stride)

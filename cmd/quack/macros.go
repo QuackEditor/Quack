@@ -347,8 +347,7 @@ func (a *app) saveMacro() {
 			return
 		}
 		saved, err := savedMacros()
-		if err != nil {
-			a.message(err.Error())
+		if a.messageError(err) {
 			return
 		}
 		saved[name] = a.macros.steps
@@ -359,8 +358,7 @@ func (a *app) saveMacro() {
 		if err == nil {
 			err = atomicWrite(path, 0600, func(w io.Writer) error { return json.NewEncoder(w).Encode(saved) }, nil)
 		}
-		if err != nil {
-			a.message(err.Error())
+		if a.messageError(err) {
 			return
 		}
 		a.message("Saved macro · " + name)
@@ -368,8 +366,7 @@ func (a *app) saveMacro() {
 }
 func (a *app) pickMacro() {
 	saved, err := savedMacros()
-	if err != nil {
-		a.message(err.Error())
+	if a.messageError(err) {
 		return
 	}
 	names := make([]string, 0, len(saved))

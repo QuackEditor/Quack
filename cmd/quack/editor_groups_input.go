@@ -363,9 +363,7 @@ func (a *app) groupMouse(e event) bool {
 		if n.down {
 			icon = cursorNS
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 		a.paint = true
 		if e.kind == evDown && e.button == 1 {
 			if e.clicks == 2 {
@@ -419,9 +417,7 @@ func (a *app) groupMouse(e event) bool {
 					icon = cursorHand
 				}
 			})
-			if a.win != nil {
-				a.win.pointer(icon)
-			}
+			a.setPointer(icon)
 			a.paint = true
 		}
 		return true
@@ -439,11 +435,7 @@ func (a *app) groupMouse(e event) bool {
 		r.offset = position(clamp(r.offset.pixels(1)+int(math.Round(delta*a.prefs.wheelDistance(e, a.lh))), 0, max(0, r.extent-r.view.w)))
 	case evMouse:
 		if a.win != nil {
-			icon := cursorArrow
-			if g.add.has(e.x, e.y) || g.maximize.has(e.x, e.y) || i >= 0 && a.groupCloseAt(g, i) {
-				icon = cursorHand
-			}
-			a.win.pointer(icon)
+			a.win.linkPointer(g.add.has(e.x, e.y) || g.maximize.has(e.x, e.y) || i >= 0 && a.groupCloseAt(g, i))
 		}
 	case evDown:
 		a.blurFind()

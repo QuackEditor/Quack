@@ -224,11 +224,8 @@ func rgName(s string) string {
 func rgFiles(ctx context.Context, root string, each func(string) bool) error {
 	cmd := backgroundCommand(ctx, rgPath(), "--no-config", "--files", "--sort=path", "-0", "--", ".")
 	cmd.Dir = root
-	rd, err := cmd.StdoutPipe()
+	rd, err := startOutput(cmd)
 	if err != nil {
-		return err
-	}
-	if err = cmd.Start(); err != nil {
 		return err
 	}
 	r := bufio.NewReader(rd)
@@ -461,10 +458,7 @@ func searchSources(ctx context.Context, root, query string, dirty map[string]*tr
 	cmd.Dir = folder
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	rd, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
+	rd, err := startOutput(cmd)
 	if err != nil {
 		send(result{problem: err.Error()})
 		return

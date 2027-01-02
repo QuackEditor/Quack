@@ -524,8 +524,7 @@ type register struct {
 func (a *app) copyBytes() register {
 	d := a.doc()
 	text, err := d.hexSelection()
-	if err != nil {
-		a.message(err.Error())
+	if a.messageError(err) {
 		return register{}
 	}
 	c := d.main()

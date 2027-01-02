@@ -249,16 +249,12 @@ func (a *app) sidebarHistory() (full bool) {
 // Load the comparison of a tab from an earlier session.
 func (a *app) restoreFile(v *commitInspector, t *tab, i int) {
 	if i < 0 {
-		if v.cancelFile != nil {
-			v.cancelFile()
-		}
+		cancelIfSet(v.cancelFile)
 		v.selected, v.preview, v.cancelFile, v.keep, v.restoring = -1, nil, nil, false, t
 		v.note = "File not in this commit"
 		return
 	}
-	if v.cancelFile != nil {
-		v.cancelFile()
-	}
+	cancelIfSet(v.cancelFile)
 	v.keep, v.idle, v.line = false, false, 0
 	a.loadKept(v, t, i)
 }

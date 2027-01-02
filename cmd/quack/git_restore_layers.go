@@ -288,8 +288,7 @@ func (a *app) runRestore(s syncSnapshot, r *syncRecord, resolve bool) {
 	}
 	a.closeMerge()
 	a.syncChange(s, "Restoring local work", true, func(ctx context.Context) error { return r.restoreFiles(ctx, resolve) }, func(e error) {
-		if e != nil {
-			a.message(e.Error())
+		if a.messageError(e) {
 			return
 		}
 		if r.Conflict != nil {
@@ -301,8 +300,7 @@ func (a *app) runRestore(s syncSnapshot, r *syncRecord, resolve bool) {
 				a.message("Resume local work")
 				return
 			}
-			if e := a.restoreDraft(r, item); e != nil {
-				a.message(e.Error())
+			if a.messageError(a.restoreDraft(r, item)) {
 				return
 			}
 		}
@@ -312,8 +310,7 @@ func (a *app) runRestore(s syncSnapshot, r *syncRecord, resolve bool) {
 			}
 			return dropOwnStash(ctx, r)
 		}, func(e error) {
-			if e != nil {
-				a.message(e.Error())
+			if a.messageError(e) {
 				return
 			}
 			a.syncUI.recovery = false

@@ -61,9 +61,7 @@ func (a *app) removeFeeds(match func(statusSource) bool) {
 	changed := false
 	for key, f := range x.feeds {
 		if match == nil || match(key) {
-			if f.cancel != nil {
-				f.cancel()
-			}
+			cancelIfSet(f.cancel)
 			delete(x.feeds, key)
 			changed = true
 		}
@@ -80,9 +78,7 @@ func (a *app) newFeed(key statusSource) *statusFeed {
 	}
 	f := &statusFeed{statusSource: key}
 	if old := x.feeds[key]; old != nil {
-		if old.cancel != nil {
-			old.cancel()
-		}
+		cancelIfSet(old.cancel)
 		f.counts = old.counts
 	}
 	x.feeds[key] = f

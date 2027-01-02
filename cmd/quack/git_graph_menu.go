@@ -487,8 +487,7 @@ func (a *app) forwardBranch(s syncSnapshot, name, id string, t syncTarget) {
 		_, err := gitRun(ctx, s.Root, "", "branch", "-f", "--no-track", "--", name, t.ID)
 		return err
 	}, func(err error) {
-		if err != nil {
-			a.notify(iconWarning, err.Error())
+		if a.warnError(err) {
 			return
 		}
 		a.notify(iconCheck, done)

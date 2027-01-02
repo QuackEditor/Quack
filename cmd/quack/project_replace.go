@@ -283,17 +283,8 @@ func (a *app) replaceInProject(r projectReplacement) error {
 			tabs[t.Name] = t
 		}
 	}
-	var added []*tab
-	committed := false
-	defer func() {
-		if !committed {
-			for _, t := range added {
-				if t.doc != nil {
-					t.doc.close()
-				}
-			}
-		}
-	}()
+	var added pendingTabs
+	defer added.close()
 	changes, skipped := make([][]change, len(r.files)), 0
 	seen := make(map[string]bool)
 	for i, f := range r.files {
@@ -335,9 +326,8 @@ func (a *app) replaceInProject(r projectReplacement) error {
 	if skipped == len(r.files) {
 		return errors.New("none of the files is editable text")
 	}
-	committed = true
 	empty := len(a.Tabs) == 0
-	at := a.insertTabs(added...)
+	at := added.commit(a)
 	total := 0
 	for i, f := range r.files {
 		if changes[i] == nil {
@@ -356,10 +346,7 @@ func (a *app) replaceInProject(r projectReplacement) error {
 	if a.doc() != nil {
 		a.editDone()
 	} else {
-		if a.checkpoint.IsZero() {
-			a.checkpoint = time.Now().Add(450 * time.Millisecond)
-		}
-		a.scheduleSearch()
+		a.scheduleAfterEdit()
 	}
 	done := "Replaced " + countLabel(total, "match", "matches") + " in " + countLabel(len(r.files)-skipped, "file", "files")
 	if skipped > 0 {

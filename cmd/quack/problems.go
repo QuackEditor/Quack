@@ -402,6 +402,7 @@ func (a *app) showOutputPanel(visible bool) {
 	if visible && a.term != nil {
 		a.term.last = false
 	}
+	a.LastProblems = !visible && a.ProblemsPanel
 	a.LastOutput = visible || a.logs.visible
 	a.logs.visible, a.ProblemsPanel = visible, false
 	a.problems.keepEmpty, a.paint = false, true
@@ -424,6 +425,8 @@ func (a *app) problemsLimits() (space, least, most int) {
 		// Allow a wrapped prompt to redraw without scrolling its first
 		// rows into history when the dock is dragged to its minimum.
 		least = clamp(2*panelHeaderHeight+1+4*a.lh, least, most)
+	} else if a.hasPanelToolbar() {
+		least = min(most, least+problemsBar+1)
 	}
 	return space, least, most
 }
@@ -483,22 +486,64 @@ func (a *app) problemsHeader() box {
 	return b
 }
 
+func (a *app) hasPanelToolbar() bool {
+	if a.logs.visible {
+		return a.logs.current != nil
+	}
+	if a.session == nil || !a.ProblemsPanel || a.termVisible() {
+		return false
+	}
+	n, w := a.problemCounts()
+	return n+w > 0
+}
+
+func (a *app) panelToolbar(header box) box {
+	if !a.hasPanelToolbar() {
+		return box{}
+	}
+	header.y += header.h
+	return header
+}
+
+// Only the first row is a resize handle. Both rows contain buttons.
+func (a *app) panelToolsAt(x, y int) bool {
+	h := a.problemsHeader()
+	return h.has(x, y) || y >= h.y+h.h && y < h.y+2*h.h && a.panelToolbar(h).has(x, y)
+}
+
 func (a *app) problemsClose() box {
 	return panelClose(a.problemsHeader())
 }
 
-func (a *app) problemCountsWidth(errors, warnings int) int {
-	w := 0
-	for _, n := range []int{errors, warnings} {
+const problemCountGap = 14
+
+type problemLabels [2]string
+
+func problemCountLabels(errors, warnings int, verbose bool) (labels problemLabels) {
+	for i, n := range [2]int{errors, warnings} {
 		if n > 0 {
-			w += 33 + a.width(&a.small, strconv.Itoa(n))
+			if verbose {
+				labels[i] = plural(n, [2]string{"error", "warning"}[i])
+			} else {
+				labels[i] = strconv.Itoa(n)
+			}
+		}
+	}
+	return labels
+}
+
+func (a *app) problemCountsWidth(labels problemLabels) int {
+	w := 0
+	for _, label := range labels {
+		if label != "" {
+			w += 19 + problemCountGap + a.width(&a.small, label)
 		}
 	}
 	return w
 }
 
 func (a *app) overProblemsButton(x, y int) bool {
-	return a.problemsHeader().has(x, y) && !a.onSplit(x) && a.panelTools().hit(x, y)
+	return a.panelToolsAt(x, y) && !a.onSplit(x) && a.panelTools().hit(x, y)
 }
 
 // File headings stay in panel order even when their diagnostics are folded.
@@ -566,6 +611,13 @@ func (a *app) drawProblemCopy(button box, copied bool) {
 	a.iconIn(button, icon, color)
 }
 
+func (a *app) panelListInset() int {
+	if a.hasPanelToolbar() {
+		return 2*problemsBar + 1
+	}
+	return problemsBar
+}
+
 func (a *app) problemsList() scrollList {
 	if a.termVisible() {
 		if a.term.current == nil {
@@ -580,9 +632,10 @@ func (a *app) problemsList() scrollList {
 	if a.logs.visible {
 		return a.outputList(b)
 	}
+	inset := a.panelListInset()
 	return scrollList{
-		header: b.y, inset: problemsBar, pos: &a.session.problems.row, stride: problemStep, pad: treePad,
-		height: b.h - problemsBar, count: len(a.problemRows()), motion: &a.sideMotion,
+		header: b.y, inset: inset, pos: &a.session.problems.row, stride: problemStep, pad: treePad,
+		height: b.h - inset, count: len(a.problemRows()), motion: &a.sideMotion,
 	}
 }
 
@@ -680,7 +733,7 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	if e.button != 1 {
 		return nil, true
 	}
-	if a.problemsHeader().has(e.x, e.y) {
+	if a.panelToolsAt(e.x, e.y) {
 		a.pressPanelTools(e)
 		return nil, true
 	}
@@ -720,6 +773,60 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	return nil, true
 }
 
+type problemSummary struct {
+	files  string
+	counts problemLabels
+}
+
+func (a *app) problemSummaryLayout(bar box) (problemSummary, box) {
+	button := panelClose(bar)
+	n, w := a.problemCounts()
+	s := problemSummary{files: "in " + plural(len(a.problems.shown), "file"), counts: problemCountLabels(n, w, true)}
+	available := button.x - bar.x
+	filesWidth := problemCountGap + a.width(&a.small, s.files)
+	countsWidth := a.problemCountsWidth(s.counts)
+	if countsWidth+filesWidth > available {
+		s.counts = problemCountLabels(n, w, false)
+		countsWidth = a.problemCountsWidth(s.counts)
+	}
+	if countsWidth+filesWidth > available {
+		s.files, filesWidth = "", 0
+	}
+	if countsWidth > available {
+		return problemSummary{}, button
+	}
+	button.x = min(button.x, bar.x+countsWidth+filesWidth+4)
+	return s, button
+}
+
+func (a *app) drawPanelToolbar(bar box, tools panelTools) {
+	mid := bar.y + bar.h/2
+	a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
+	a.fillBox(bar, a.pane)
+	if a.logs.visible {
+		if tools.prev.w > 0 {
+			a.toolIcon(tools.prev, iconLeft, a.overTool(tools.prev), false)
+			a.toolIcon(tools.next, iconRight, a.overTool(tools.next), false)
+		}
+		if tools.pick.w > 0 {
+			a.dropdownButton(tools.pick, a.logs.current.icon, a.logs.current.label)
+		}
+		if tools.clear.w > 0 {
+			a.toolIcon(tools.clear, iconTrash, a.overTool(tools.clear), false)
+		}
+	} else {
+		x := a.drawProblemCounts(bar.x+problemCountGap, mid, tools.summary.counts)
+		if files := tools.summary.files; files != "" {
+			a.note(x, mid+4, files, a.dim)
+		}
+	}
+	if tools.copy.w > 0 && (a.logs.visible || a.overTool(bar)) {
+		a.drawProblemCopy(tools.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
+	}
+	a.clip = a.problemsPanel()
+	a.topLine(bar.x, bar.y+bar.h, bar.w, a.border)
+}
+
 func (a *app) drawProblems() {
 	b := a.problemsPanel()
 	if b.h == 0 {
@@ -727,20 +834,27 @@ func (a *app) drawProblems() {
 	}
 	rows := a.problemRows()
 	a.full()
-	a.fillBox(b, a.pane)
+	if !a.termVisible() {
+		a.fillBox(b, a.bg)
+	} else {
+		a.fillBox(b, a.pane)
+	}
 	header := a.problemsHeader()
 	a.anchorPanel(header)
-	divider := a.drawY(header.y + header.h)
 	h := a.beginPanelHeader(b)
 	tools := a.drawPanelTools()
 	h.finishWithClose()
 	a.topLine(b.x, b.y, b.w, a.border)
 
 	if a.termVisible() {
-		a.drawTerminals(b, tools.tabPad)
+		a.drawTerminals(b, panelTabPad)
 		return
 	}
+	if bar := a.panelToolbar(header); bar.h > 0 {
+		a.drawPanelToolbar(bar, tools)
+	}
 	s := a.problemsList()
+	divider := a.drawY(s.top())
 	s.bound()
 	track := a.problemsTrack(s)
 	right := a.w - track.w
@@ -791,12 +905,12 @@ func (a *app) drawProblemRows(rows []problemRow, b box, s scrollList, right int,
 	}
 }
 
-func (a *app) drawProblemCounts(x, mid, errors, warnings int) int {
-	for _, n := range []struct{ severity, count int }{{lspbridge.Error, errors}, {lspbridge.Warning, warnings}} {
-		if n.count > 0 {
-			color := a.diagnosticColor(n.severity)
-			a.badge(x+7, mid, 7, problemIcon(n.severity), color)
-			x = a.note(x+19, mid+4, strconv.Itoa(n.count), color) + 14
+func (a *app) drawProblemCounts(x, mid int, labels problemLabels) int {
+	for i, severity := range [2]int{lspbridge.Error, lspbridge.Warning} {
+		if labels[i] != "" {
+			color := a.diagnosticColor(severity)
+			a.badge(x+7, mid, 7, problemIcon(severity), color)
+			x = a.note(x+19, mid+4, labels[i], color) + problemCountGap
 		}
 	}
 	return x
@@ -810,7 +924,7 @@ type problemFileLabel struct {
 
 func (a *app) problemFileLayout(r problemRow, y, right int) problemFileLabel {
 	left := a.Width + 28 + tabLabel - tabIcon
-	counts := a.problemCountsWidth(r.errors, r.warnings)
+	counts := a.problemCountsWidth(problemCountLabels(r.errors, r.warnings, false))
 	room := max(0, right-12-problemStep-counts-14-left)
 	base := a.fitName(&a.small, filepath.Base(r.name), room)
 	end := left + a.width(&a.small, base)
@@ -838,7 +952,7 @@ func (a *app) drawProblemFile(r *problemRow, row box, over bool) {
 	l := a.problemFileLayout(*r, row.y, row.x+row.w)
 	a.note(l.left, mid+4, l.base, a.fg)
 	a.note(l.dirX, mid+4, l.dir, a.dim)
-	a.drawProblemCounts(l.countsX, mid, r.errors, r.warnings)
+	a.drawProblemCounts(l.countsX, mid, problemCountLabels(r.errors, r.warnings, false))
 	if over && l.button.w > 0 {
 		a.drawProblemCopy(l.button, a.session.problems.copiedRow == r)
 	}

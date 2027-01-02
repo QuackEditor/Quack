@@ -288,12 +288,7 @@ func createFile(path string, data *tree) (os.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = data.stream(f); err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
+	err = syncAndClose(f, data.stream(f))
 	if err != nil {
 		os.Remove(path)
 		return nil, err

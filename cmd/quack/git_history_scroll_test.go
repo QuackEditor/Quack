@@ -187,6 +187,40 @@ func TestHistoryBranchExpandsWithSidebar(t *testing.T) {
 	}
 }
 
+func TestHistoryBranchSharesRowWithSubject(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	name := "refactor/shared-editor-behavior"
+	c := historyCommit{subject: "style: match the terminal tab row to the file tree background", refs: []historyRef{{name: name}}}
+	a.history = &gitHistory{columns: 1, rows: []historyCommit{c}}
+	for _, mode := range []string{avatarOff, avatarLocal} {
+		a.prefs.GitAvatars = mode
+		for width := 150; width <= 700; width++ {
+			a.Width = width
+			l := a.historyLayout(&c)
+			b := l.labels[0]
+			half := (width - scrollW - 6 - b.x) / 2
+			if b.text == "" || l.subject-b.x > half || l.subject-b.x < half-10 && b.text != name {
+				t.Fatalf("width %d, avatars %s: expected branch and subject to share %d pixels each, got %+v", width, mode, half, l)
+			}
+			if a.historyTarget(0, b.x+b.w-1).ref != 0 || a.historyTarget(0, l.subject).ref != -1 {
+				t.Fatal("badge hit area", l)
+			}
+		}
+	}
+	a.Width = 400
+	c.refs = append(c.refs, historyRef{name: "second"}, historyRef{name: "third"})
+	l := a.historyLayout(&c)
+	if l.more.text != "+2" || l.subject-l.labels[0].x > a.Width-scrollW-6-l.subject {
+		t.Fatal("overflow displaced subject", l)
+	}
+	c.refs = []historyRef{{name: "main"}}
+	l = a.historyLayout(&c)
+	if l.labels[0].text != "main" || l.subject != l.labels[0].x+l.labels[0].w+4 {
+		t.Fatal("short branch wasted space", l)
+	}
+}
+
 func TestHistorySharedRefWidth(t *testing.T) {
 	a := scrollApp()
 	prepareStatusPainter(a)

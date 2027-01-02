@@ -161,8 +161,7 @@ func (a *app) taskCommand(id commandID) {
 				if server != a.activeRemoteServer() {
 					return
 				}
-				if err != nil {
-					a.message(err.Error())
+				if a.messageError(err) {
 					return
 				}
 				a.chooseFolderTasks(tasks, key)

@@ -599,11 +599,7 @@ func (a *app) shortcutAction(e event) {
 						if f.ssh != nil && a.WorkspaceSSH[f.Path] {
 							f.reload = true
 							if !a.Expanded[f.key] {
-								if f.pending != nil {
-									f.refresh = true
-								} else {
-									a.startWorkspaceList(f)
-								}
+								a.refreshWorkspaceList(f)
 							}
 						}
 					}
@@ -862,19 +858,13 @@ func (a *app) shortcutAction(e event) {
 		case "Z", "Y":
 			d.history(e.shift || k == "Y")
 		case "C", "X":
-			if err := d.copyOrCut(k == "X", copyText); err != nil {
-				a.notify(iconWarning, err.Error())
-			}
+			a.warnError(d.copyOrCut(k == "X", copyText))
 		case "V":
-			if err := d.paste(clipboard(), e.shift); err != nil {
-				a.notify(iconWarning, err.Error())
-			}
+			a.warnError(d.paste(clipboard(), e.shift))
 		case "D":
 			a.selectOccurrence(false)
 		case "/":
-			if err := d.lineEdit(false, true); err != nil {
-				a.message(err.Error())
-			}
+			a.messageError(d.lineEdit(false, true))
 		case "Backspace", "Delete":
 			d.erase(k == "Backspace", true)
 		}

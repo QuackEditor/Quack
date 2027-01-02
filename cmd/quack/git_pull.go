@@ -394,8 +394,7 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 		return integrate(ctx, s, r)
 	}, func(err error) {
 		if len(r.Items) > 0 && (r.Stash != "" || r.Phase == "restore" || r.Phase == "conflicts") {
-			if e := a.parkDrafts(r); e != nil {
-				a.message(e.Error())
+			if a.messageError(a.parkDrafts(r)) {
 				return
 			}
 		}
@@ -418,8 +417,7 @@ func (a *app) afterIntegration(s syncSnapshot, r *syncRecord, err error, done st
 		})
 		return
 	}
-	if err != nil {
-		a.notify(iconWarning, err.Error())
+	if a.warnError(err) {
 		return
 	}
 

@@ -100,19 +100,12 @@ func (a *app) commandList(recentOnly bool) {
 		}
 	}
 	if a.syncUI.editor != nil {
-		p.all = append([]command{
-			{"Merge: Use Current Version", "1", alt, mergeUseCurrent},
-			{"Merge: Use Incoming Version", "2", alt, mergeUseIncoming},
-			{"Merge: Use Both Versions", "3", alt, mergeUseBoth},
-			{"Merge: Undo", "Z", ctrl, mergeUndo},
-			{"Merge: Next Conflict", "F7", 0, mergeNext},
-			{"Merge: Previous Conflict", "F7", shift, mergePrevious},
-			{"Merge: Save Result", "S", ctrl, mergeSave},
-			{"Merge: Mark Resolved", "Return", ctrl, mergeResolve},
-		}, p.all...)
+		// Filtering and sorting must never mutate the shared catalog.
+		entries := mergeCommands
+		p.all = append(entries[:], p.all...)
 	}
-	if c := (command{name: "Git: Resolve Conflicts", id: resolveConflicts}); a.offers(c) {
-		p.all = append(p.all, c)
+	if a.offers(resolveCommand) {
+		p.all = append(p.all, resolveCommand)
 	}
 	for _, c := range gitCommands {
 		if a.offers(c) {
@@ -127,12 +120,7 @@ func (a *app) commandList(recentOnly bool) {
 		}
 		p.all = append(p.all, command{name: label, id: toggleSemantic})
 		if a.lspAvailable() {
-			p.all = append(p.all, refactorCommands[:]...)
-			for _, action := range symbolActions {
-				c := action.command
-				c.name = "LSP: " + c.name
-				p.all = append(p.all, c)
-			}
+			p.all = appendLSPCommands(p.all)
 		}
 	} else {
 		p.all = append(p.all, command{name: "Enable LSP", id: toggleLSP})
@@ -142,7 +130,7 @@ func (a *app) commandList(recentOnly bool) {
 	}
 	p.all = append(p.all, a.extensionPalette()...)
 	if a.prefs.customKeys() {
-		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})
+		p.all = append(p.all, refreshCommand)
 	}
 	for i, t := range a.Tabs {
 		n := strconv.Itoa(i + 1)
@@ -572,9 +560,7 @@ func (a *app) paletteMouse(e event) {
 			p.keyboard = false
 			p.selected = i
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 	case evDown, evUp:
 		if e.kind == evDown && !l.panel.has(e.x, e.y) {
 			a.finishCommands(false)

@@ -19,6 +19,17 @@ type diskReader struct {
 	mu sync.RWMutex
 }
 
+// Preserve the first failure and always release the file before publication.
+func syncAndClose(f *os.File, err error) error {
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
 func (f *diskReader) close() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -178,12 +189,8 @@ func writeLinked(path string, old *os.File, info os.FileInfo, stage string, chec
 			os.Remove(name)
 		}
 	}()
-	if _, err = io.CopyN(backup, old, info.Size()); err == nil {
-		err = backup.Sync()
-	}
-	if e := backup.Close(); err == nil {
-		err = e
-	}
+	_, err = io.CopyN(backup, old, info.Size())
+	err = syncAndClose(backup, err)
 	if err != nil {
 		return err
 	}

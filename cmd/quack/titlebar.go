@@ -636,12 +636,17 @@ func (a *app) togglePanel(id barButton) {
 			a.focus = "code"
 		}
 	case bottomPanelButton:
-		if !visible && a.term != nil && a.term.last {
+		switch {
+		case visible:
+			a.showOutputPanel(false)
+		case a.term != nil && a.term.last:
 			a.showTerminal(a.term.current)
-		} else if visible || a.LastOutput {
-			a.showOutputPanel(!visible)
-		} else {
+		case a.LastOutput:
+			a.showOutputPanel(true)
+		case a.LastProblems:
 			a.showProblemsPanel()
+		default:
+			a.toggleTerminalPanel()
 		}
 	case rightPanelButton:
 		if a.web.panes[webSide] == nil && !a.pendingWebSide() {

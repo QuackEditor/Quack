@@ -108,8 +108,7 @@ func (a *app) prepareStash(p pullPlan) {
 		item := restoreItem{Path: path, HasDraft: true}
 		item.Draft.Data = fileBytes(d.root, d.bom)
 		item.Disk.Data = fileBytes(d.saved, d.savedBOM)
-		if err := d.src.err(); err != nil {
-			a.message(err.Error())
+		if a.messageError(d.src.err()) {
 			return
 		}
 		r.Items = append(r.Items, item)

@@ -180,8 +180,7 @@ func (a *app) reloadProjectSettings() {
 	if a.workspace == nil {
 		cfg, err = readProjectSettings(a.root)
 	}
-	if err != nil {
-		a.message(err.Error())
+	if a.messageError(err) {
 		return
 	}
 	for _, t := range a.Tabs {
@@ -192,8 +191,7 @@ func (a *app) reloadProjectSettings() {
 					continue
 				}
 				cfg, err = readProjectSettings(root)
-				if err != nil {
-					a.message(err.Error())
+				if a.messageError(err) {
 					return
 				}
 			}

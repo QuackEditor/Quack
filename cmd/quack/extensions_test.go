@@ -236,14 +236,15 @@ func BenchmarkExtensionTyping(b *testing.B) {
 					return cmd, nil
 				}
 				defer func() { extensionHost = real }()
-				a.allowTestExtension()
 				if mode == "silent" {
 					provider := a.extensions.installed[0]
 					provider.InlineHints = true
+					a.allowTestExtension()
 					a.HintProvider = provider.ID
 					a.requestHints(a.doc(), true)
 					waitExtensions(b, a, "pending request", func() bool { return a.extensions.hint != nil && a.extensions.hint.id != 0 })
 				} else {
+					a.allowTestExtension()
 					a.runCommand(a.extensions.commands[0].command)
 					waitExtensions(b, a, "the flood", func() bool {
 						return a.extensions.notice != "" || a.notice == strings.Repeat("x", 100) || len(a.extensions.status) > 0

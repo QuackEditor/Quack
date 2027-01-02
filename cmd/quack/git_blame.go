@@ -45,9 +45,7 @@ type blameTracker struct {
 }
 
 func (b *blameTracker) stop() {
-	if b.cancel != nil {
-		b.cancel()
-	}
+	cancelIfSet(b.cancel)
 	*b = blameTracker{}
 }
 

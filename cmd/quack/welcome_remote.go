@@ -26,9 +26,7 @@ func (a *app) remotePrompt() (string, ink, string) {
 
 func (a *app) dismissRemote() {
 	w := a.welcome
-	if w.cancelRemote != nil {
-		w.cancelRemote()
-	}
+	cancelIfSet(w.cancelRemote)
 	w.message = ""
 	a.dialog, a.focus, a.drag = "", "code", ""
 	a.dialogPressed, a.closeFocus = noPart, noPart
@@ -122,11 +120,7 @@ func (a *app) remoteDialogEvent(e event) int {
 				a.pressed = button
 			} else if e.kind == evMouse {
 				a.paint = true
-				if button != noButton {
-					a.win.pointer(cursorHand)
-				} else {
-					a.win.pointer(cursorArrow)
-				}
+				a.win.linkPointer(button != noButton)
 			}
 		}
 		return id

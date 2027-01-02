@@ -49,11 +49,8 @@ func runDownload(ctx context.Context, path string, q httpbridge.Request, read fu
 	cmd := backgroundCommand(ctx, path, "download")
 	cmd.Dir = filepath.Dir(path)
 	cmd.Stdin = bytes.NewReader(data)
-	out, err := cmd.StdoutPipe()
+	out, err := startOutput(cmd)
 	if err != nil {
-		return res, err
-	}
-	if err = cmd.Start(); err != nil {
 		return res, err
 	}
 	res, err = readDownload(out, q.Limit, read)

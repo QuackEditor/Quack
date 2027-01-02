@@ -124,10 +124,23 @@ const (
 
 // Hover fills the hit target, but the active line follows the visible label.
 func (a *app) toolTab(b box, id symbol, label string, on bool) {
+	a.toolTabWithBadge(b, id, label, on, "")
+}
+
+const tabBadgeGap = 6
+
+func (a *app) toolTabWithBadge(b box, id symbol, label string, on bool, badge string) {
 	// The sidebar divider and its resize corner take presses ahead of tabs.
 	over := a.overTool(b) && !a.onSplit(a.mx)
 	a.toolFace(b, over, false)
+	if badge != "" {
+		b.w -= tabBadgeGap + a.modeBadgeWidth(badge)
+	}
 	content := a.toolLabel(b, id, label, false, a.toolInk(over, on))
+	if badge != "" {
+		content.w += tabBadgeGap + a.modeBadgeWidth(badge)
+		a.modeBadge(content.x+content.w, b.y+b.h/2, badge, a.fg.opacity(15))
+	}
 	a.underline(content, on && content.w > 0)
 }
 

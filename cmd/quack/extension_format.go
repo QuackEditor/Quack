@@ -134,9 +134,7 @@ func (c *extensionClient) formatFor(a *app, r *extensionRun, run, id uint64, act
 	}
 	job := a.newFormatJob(t, r.ext, action == "selection")
 	ctx, cancel := context.WithTimeout(c.ctx, 10*time.Second)
-	if r.stopFormat != nil {
-		r.stopFormat()
-	}
+	cancelIfSet(r.stopFormat)
 	r.stopFormat = cancel
 	go func() {
 		defer func() { <-c.work; cancel() }()

@@ -142,8 +142,7 @@ func (a *app) pageAction(p *extensionPage, i int) {
 			if a.page() != p || !a.undisturbed() || a.extensions.byID(p.extension) != p.owner {
 				return
 			}
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			if p.tab == nil {

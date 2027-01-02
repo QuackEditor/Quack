@@ -83,8 +83,7 @@ func (a *app) startCompare(spec compareSpec) {
 	case compareTab:
 		for _, t := range a.Tabs {
 			if t.Name == spec.name && t != a.current() {
-				if err := a.loadTab(t); err != nil {
-					a.message(err.Error())
+				if a.messageError(a.loadTab(t)) {
 					return
 				}
 				if t.doc.binary() {
@@ -142,8 +141,7 @@ func (a *app) startCompare(spec compareSpec) {
 			diff, err = compareText(ctx, ref, c.source)
 		}
 		return func() {
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			if !a.comparisonCurrent(c) {

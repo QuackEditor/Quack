@@ -254,9 +254,7 @@ func (a *app) assistanceMouse(e event) bool {
 		s := a.completionList(h)
 		track := h.track(s)
 		a.mx, a.my = e.x, e.y
-		if a.win != nil {
-			a.win.pointer(cursorArrow)
-		}
+		a.setPointer(cursorArrow)
 		a.paint = true
 		h.mouseSelect = e.y >= s.top() && e.y < s.top()+s.height && (track.w == 0 || e.x < track.x)
 		switch e.kind {

@@ -223,9 +223,7 @@ func (a *app) namingMouse(e event) {
 		if inside {
 			icon = cursorText
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 	}
 	a.paint = true
 }

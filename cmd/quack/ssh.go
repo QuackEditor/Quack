@@ -657,9 +657,7 @@ func (r *sshProject) stopSaves() {
 	u.Lock()
 	defer u.Unlock()
 	u.stopped = true
-	if u.cancel != nil {
-		u.cancel()
-	}
+	cancelIfSet(u.cancel)
 }
 
 func (r *sshProject) allowSaves() {

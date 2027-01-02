@@ -240,8 +240,7 @@ func (a *app) allOccurrences() {
 		var cs []cursor
 		err := m.scan(ctx, root, 0, root.len(), func(p, end int) bool { cs = append(cs, cursor{p, end}); return true })
 		return func() {
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			if len(cs) > 0 {

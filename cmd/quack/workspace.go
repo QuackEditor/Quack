@@ -252,11 +252,7 @@ func (a *app) listWorkspace(selected string, refresh bool) {
 			continue
 		}
 		if refresh {
-			if f.pending != nil {
-				f.refresh = true
-			} else {
-				a.startWorkspaceList(f)
-			}
+			a.refreshWorkspaceList(f)
 		}
 		for _, e := range f.listing {
 			if !a.Expanded[filepath.Dir(e.name)] || a.saving != nil && uploading(e) {
@@ -266,6 +262,16 @@ func (a *app) listWorkspace(selected string, refresh bool) {
 		}
 	}
 }
+
+// Coalesce changes that arrive during an in-flight folder listing.
+func (a *app) refreshWorkspaceList(f *workspaceFolder) {
+	if f.pending != nil {
+		f.refresh = true
+		return
+	}
+	a.startWorkspaceList(f)
+}
+
 func (a *app) startWorkspaceList(f *workspaceFolder) {
 	expanded := map[string]bool{}
 	for name, open := range a.Expanded {
@@ -338,11 +344,7 @@ func (a *app) pollWorkspace() {
 		}
 		f.ssh.stopped = false
 		if w := f.ssh.watch; w != nil && (tabsChanged || a.saving == nil && w.changed.Swap(false)) {
-			if f.pending != nil {
-				f.refresh = true
-			} else {
-				a.startWorkspaceList(f)
-			}
+			a.refreshWorkspaceList(f)
 		}
 		if f.pending == nil {
 			if !f.retry.IsZero() && time.Now().After(f.retry) && (a.Expanded[f.key] || f.ssh.watch != nil) {
@@ -370,8 +372,7 @@ func (a *app) pollWorkspace() {
 						if v.reload && !a.busy(t) && t.download == nil {
 							if data, ok := v.remote.files[t]; ok {
 								file, err := data.store()
-								if err != nil {
-									a.notify(iconWarning, err.Error())
+								if a.warnError(err) {
 									return false
 								}
 								t.fetched = file
@@ -483,9 +484,5 @@ func (a *app) watchWorkspace(f *workspaceFolder) {
 	if r.watch == nil {
 		r.startWatch()
 	}
-	if f.pending != nil {
-		f.refresh = true
-	} else {
-		a.startWorkspaceList(f)
-	}
+	a.refreshWorkspaceList(f)
 }

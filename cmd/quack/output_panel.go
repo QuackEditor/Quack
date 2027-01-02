@@ -1,106 +1,77 @@
 package main
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 )
 
+const panelTabPad = 15
+
 // All tabs share the split handle, scroll mechanics and bottom inset.
 type panelTools struct {
-	tabPad                                               int
-	problems, output, terminal, pick, copy, clear, close box
-	problemsTitle                                        string
+	terminal, output, problems, close box
+	prev, next, pick, copy, clear     box
+	problemBadge                      string
+	summary                           problemSummary
 }
 
 func (a *app) panelTools() panelTools {
 	b := a.problemsHeader()
 	t := panelTools{close: a.problemsClose()}
-	right := t.close.x
-	take := func() box {
-		if right-b.x < 125+problemsBar {
-			return box{}
+	if bar := a.panelToolbar(b); bar.w >= problemsBar {
+		if a.logs.visible {
+			takeRight := func() box {
+				if bar.w < 2*problemsBar {
+					return box{}
+				}
+				button := panelClose(bar)
+				bar.w -= problemsBar
+				return button
+			}
+			t.copy = takeRight()
+			t.clear = takeRight()
+			if len(a.logs.channels) > 1 && bar.w >= 3*problemsBar {
+				t.next = takeRight()
+				t.prev = takeRight()
+			}
+			w := min(bar.w, max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+			t.pick = box{bar.x + bar.w - w, bar.y, w, bar.h}
+		} else {
+			t.summary, t.copy = a.problemSummaryLayout(bar)
 		}
-		right -= problemsBar
-		return box{right, b.y, problemsBar, b.h}
 	}
-	if !a.termVisible() && !a.logs.visible && len(a.problems.shown) > 0 || a.logs.visible && a.logs.current != nil {
-		t.copy = take()
+	space := max(0, t.close.x-b.x)
+	tabWidth := func(label string) int {
+		return toolIconSpace + a.width(&a.small, label) + 2*panelTabPad
 	}
-	if a.logs.visible && a.logs.current != nil {
-		t.clear = take()
-	}
-	space := max(0, right-b.x)
-	if a.logs.visible && a.logs.current != nil {
-		space = max(0, space-problemsBar-4)
-	}
-	t.problemsTitle = "Problems"
+	tw, pw, ow := tabWidth("Terminal"), tabWidth("Problems"), tabWidth("Output")
 	if n, w := a.problemCounts(); n+w > 0 {
-		t.problemsTitle += " " + strconv.Itoa(n+w)
+		t.problemBadge = strconv.Itoa(n + w)
+		pw += tabBadgeGap + a.modeBadgeWidth(t.problemBadge)
 	}
-	// Share the spare room evenly across all four sides. In a narrow
-	// header, shorten the longer label first, then show just the icons.
-	const minPad, maxPad = 4, 15
-	tw := toolIconSpace + a.width(&a.small, "Terminal") + 2*maxPad
-	if space < tw*3 {
-		tw = min(24, space/3)
+	if tw+pw+ow > space {
+		t.problemBadge = ""
+		tw = min(14+2*panelTabPad, space/3)
+		pw, ow = tw, tw
 	}
-	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
-	ow := toolIconSpace + a.width(&a.small, "Output")
-	if spare := space - pw - ow - 4*minPad; spare >= 16 {
-		tw = min(tw, spare)
-	}
-	space -= tw
-	if space < pw+ow+4*minPad {
-		t.problemsTitle = a.fitName(&a.small, t.problemsTitle, space-ow-4*minPad-toolIconSpace)
-		pw = toolIconSpace + a.width(&a.small, t.problemsTitle)
-	}
-	pad := min(maxPad, (space-pw-ow)/4)
-	t.tabPad = max(minPad, pad)
-	pw, ow = pw+2*pad, ow+2*pad
-	if min(pw, ow) < minToolLabelWidth || pad < minPad {
-		pw = min(14+2*maxPad, space/2)
-		ow = pw
-	}
-	t.problems = box{b.x, b.y, pw, b.h}
-	t.output = box{b.x + pw, b.y, ow, b.h}
-	t.terminal = box{t.output.x + t.output.w, b.y, tw, b.h}
-	if a.logs.visible && a.logs.current != nil {
-		w := min(max(0, right-t.terminal.x-t.terminal.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
-		if w > 0 {
-			t.pick = box{right - w, b.y, w, b.h}
-		}
-	}
+	t.terminal = box{b.x, b.y, tw, b.h}
+	t.problems = box{b.x + tw, b.y, pw, b.h}
+	t.output = box{t.problems.x + pw, b.y, ow, b.h}
 	return t
 }
 func (t panelTools) hit(x, y int) bool {
-	return t.terminal.has(x, y) || t.problems.has(x, y) || t.output.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
+	return t.terminal.has(x, y) || t.problems.has(x, y) || t.output.has(x, y) ||
+		t.prev.has(x, y) || t.next.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
 }
 
 func (a *app) drawPanelTools() panelTools {
 	t := a.panelTools()
 	a.clip = a.problemsHeader()
-	n, w := a.problemCounts()
-	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible && !a.termVisible())
-	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
 	a.toolTab(t.terminal, iconTerminal, "Terminal", a.termVisible())
-	if !a.termVisible() && !a.logs.visible && n+w > 0 {
-		x, mid := t.terminal.x+t.terminal.w+14, t.output.y+t.output.h/2
-		files := "in " + plural(len(a.problems.shown), "file")
-		if x+a.problemCountsWidth(n, w)+a.width(&a.small, files)+8 <= t.copy.x {
-			x = a.drawProblemCounts(x, mid, n, w)
-			a.note(x, mid+4, files, a.dim)
-		}
-	}
-	if t.pick.w > 0 {
-		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
-	}
-	if t.clear.w > 0 {
-		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
-	}
-	if t.copy.w > 0 {
-		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
-	}
+	a.toolTabWithBadge(t.problems, iconAlertTriangle, "Problems", !a.logs.visible && !a.termVisible(), t.problemBadge)
+	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
 	return t
 }
 
@@ -119,6 +90,10 @@ func (a *app) pressPanelTools(e event) {
 		}
 	case t.output.has(x, y):
 		a.showOutputPanel(true)
+	case t.prev.has(x, y):
+		p.stepChannel(-1)
+	case t.next.has(x, y):
+		p.stepChannel(1)
 	case t.clear.has(x, y):
 		p.current.clear()
 	case t.copy.has(x, y):
@@ -141,9 +116,17 @@ func (a *app) pressPanelTools(e event) {
 	a.paint = true
 }
 
+func (p *outputPanel) stepChannel(delta int) {
+	if i := slices.Index(p.channels, p.current); i >= 0 {
+		n := len(p.channels)
+		p.selectChannel(p.channels[(i+delta+n)%n])
+	}
+}
+
 func (a *app) outputList(b box) scrollList {
+	inset := a.panelListInset()
 	ch := a.logs.current
-	s := scrollList{header: b.y, inset: problemsBar, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, motion: &a.sideMotion}
+	s := scrollList{header: b.y, inset: inset, stride: max(16, a.lh), pad: treePad, height: b.h - inset, motion: &a.sideMotion}
 	if ch == nil {
 		s.pos = &a.logs.emptyRow
 		return s

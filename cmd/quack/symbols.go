@@ -166,8 +166,7 @@ func (a *app) showSymbols() {
 	query := strings.ToLower(strings.TrimSpace(a.search.text[1:]))
 	a.withSymbols(func(list []declaration, err error) {
 		a.showCurrentResults()
-		if err != nil {
-			a.message(err.Error())
+		if a.messageError(err) {
 			return
 		}
 		for _, s := range list {

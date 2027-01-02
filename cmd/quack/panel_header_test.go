@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
@@ -33,6 +32,12 @@ func TestPanelHeaders(t *testing.T) {
 		if name == "output" {
 			r.h = a.px(close.h)
 			mid = r.y + a.px(close.h/2)
+			panel := a.problemsPanel()
+			body := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(a.px(panel.y+panel.h) - r.y), -1, 0, a.bg}
+			toolbar := quad{uint16(r.x), uint16(r.y + r.h), uint16(r.w), uint16(a.px(2*close.h) - r.h), -1, 0, a.pane}
+			if !slices.Contains(a.list, body) || !slices.Contains(a.list, toolbar) {
+				t.Errorf("output at %v: missing content or toolbar background", a.scale)
+			}
 		}
 		bg := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.top}
 		icon := quad{uint16(a.px(a.mx) - 6), uint16(mid - 6), 12, 12, 999, 0, a.fg}
@@ -55,7 +60,7 @@ func TestPanelHeaderSplitHover(t *testing.T) {
 	a := problemsApp(t)
 	a.logs.current = &outputChannel{label: "Go Tests"}
 	a.showOutputPanel(true)
-	tab := a.panelTools().problems
+	tab := a.panelTools().terminal
 	hovered := func() bool {
 		a.list = a.list[:0]
 		a.drawPanelTools()
@@ -65,12 +70,12 @@ func TestPanelHeaderSplitHover(t *testing.T) {
 		x := tab.x + splitGrab
 		a.mouse(event{kind: evMouse, x: x + 1, y: y})
 		if !hovered() {
-			t.Fatal("missing Problems hover beside the handle", y)
+			t.Fatal("missing Terminal hover beside the handle", y)
 		}
 		for _, kind := range []int{evMouse, evDown, evUp} {
 			a.mouse(event{kind: kind, button: 1, clicks: 1, x: x, y: y})
 			if hovered() || a.overProblemsButton(x, y) || !a.logs.visible {
-				t.Fatalf("Problems reacted under the handle at y=%d, event=%d", y, kind)
+				t.Fatalf("Terminal reacted under the handle at y=%d, event=%d", y, kind)
 			}
 		}
 	}
@@ -122,7 +127,8 @@ func TestPanelContentResize(t *testing.T) {
 	for _, output := range []bool{false, true} {
 		if output {
 			a.logs.current = &outputChannel{label: "Go Tests"}
-			a.logs.current.add(parseOutput("first\nsecond\nthird\nfourth", nil))
+			a.logs.current.report = true // Keep the first row fixed when the toolbar makes the log overflow.
+			a.logs.current.add(parseOutput("first\nsecond\nthird\nfourth\nfifth\nsixth", nil))
 			a.showOutputPanel(true)
 		}
 		for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 1.75} {
@@ -162,38 +168,136 @@ func TestPanelContentResize(t *testing.T) {
 	}
 }
 
+func TestPanelDefaultTab(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	a.togglePanel(bottomPanelButton)
+	if !a.termVisible() {
+		t.Fatal("expected Terminal by default")
+	}
+	a.showProblemsPanel()
+	a.togglePanel(bottomPanelButton)
+	a.togglePanel(bottomPanelButton)
+	if !a.ProblemsPanel || a.termVisible() {
+		t.Fatal("expected to restore Problems")
+	}
+}
+
 func TestPanelHeaderTabPadding(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
-	for _, width := range []int{600, 204, 180, 90} {
-		a.w = a.Width + width + 2*problemsBar // Allow room for Copy and Close.
+	tw := toolIconSpace + a.width(&a.small, "Terminal") + 30
+	pw := toolIconSpace + a.width(&a.small, "Problems") + 30 + tabBadgeGap + a.modeBadgeWidth("42")
+	ow := toolIconSpace + a.width(&a.small, "Output") + 30
+	full := tw + pw + ow
+	for _, width := range []int{full + 100, full, full - 1, 204, 132, 90} {
+		a.w = a.Width + width + problemsBar
 		tools := a.panelTools()
-		p, o := tools.problems, tools.output
-		if p.x+p.w != o.x || o.x+o.w > tools.close.x || tools.copy.w > 0 && o.x+o.w > tools.copy.x {
+		term, p, o := tools.terminal, tools.problems, tools.output
+		if term.x != a.Width || term.x+term.w != p.x || p.x+p.w != o.x || o.x+o.w > tools.close.x {
 			t.Fatal("tabs overlap or leave a gap", tools)
 		}
-		if width == 90 {
-			if p.w != o.w || p.w >= minToolLabelWidth {
-				t.Fatal("expected equal icon tabs", tools)
+		if width >= full {
+			if term.w != tw || p.w != pw || o.w != ow || tools.problemBadge != "42" {
+				t.Fatal("expected three padded labels and badge", tools)
 			}
-			continue
+		} else if want := min(44, width/3); term.w != want || p.w != want || o.w != want || tools.problemBadge != "" {
+			t.Fatal("expected three equally padded icons", tools)
 		}
-		if tools.terminal.x != o.x+o.w || tools.terminal.w < 16 || tools.terminal.x+tools.terminal.w > tools.copy.x {
-			t.Fatal("terminal tab overlaps controls", tools)
+	}
+}
+
+func TestPanelProblemsSummaryWidths(t *testing.T) {
+	a := problemsApp(t)
+	a.showProblemsPanel()
+	bar := a.panelToolbar(a.problemsHeader())
+	compact := problemLabels{"1", "41"}
+	for _, want := range []problemSummary{
+		{counts: compact, files: "in 2 files"},
+		{counts: compact},
+	} {
+		bar.w = problemsBar + a.problemCountsWidth(want.counts)
+		if want.files != "" {
+			bar.w += problemCountGap + a.width(&a.small, want.files)
 		}
-		if width == 180 {
-			if !strings.HasSuffix(tools.problemsTitle, " 42") {
-				t.Fatal("shortened label lost count", tools)
-			}
-			continue
+		got, button := a.problemSummaryLayout(bar)
+		if got != want || button.x+button.w != bar.x+bar.w {
+			t.Fatal(bar.w, got, button, want)
 		}
-		if tools.problemsTitle != "Problems 42" {
-			t.Fatal("missing problem count", tools)
+	}
+}
+
+func TestPanelProblemsSummary(t *testing.T) {
+	a := problemsApp(t)
+	a.logs.current = &outputChannel{label: "Go Tests"}
+	a.showOutputPanel(true)
+	tools := a.panelTools()
+	b := tools.problems
+	if tools.problemBadge != "42" || tools.pick.w == 0 || tools.pick.x+tools.pick.w != tools.clear.x || tools.pick.y != b.y+b.h || tools.clear.y != tools.pick.y || tools.copy.y != tools.pick.y || tools.copy.x+tools.copy.w != a.w || a.problemsList().top() != tools.pick.y+tools.pick.h+1 {
+		t.Fatal("output header lost the tab or channel controls", tools)
+	}
+	clickAt(a, b.x+b.w-panelTabPad-1, b.y+b.h/2)
+	tools = a.panelTools()
+	bar := a.panelToolbar(a.problemsHeader())
+	if bar.h != problemsBar || bar.y != b.y+b.h || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
+		t.Fatal("summary must be above the scrollable rows", tools, bar)
+	}
+	want := problemSummary{counts: problemLabels{"1 error", "41 warnings"}, files: "in 2 files"}
+	if tools.summary != want {
+		t.Fatal(tools.summary)
+	}
+	wantX := bar.x + a.problemCountsWidth(want.counts) + problemCountGap + a.width(&a.small, "in 2 files") + 4
+	if tools.copy.x != wantX || tools.copy.y != bar.y || a.overProblemsButton(bar.x+bar.w-1, bar.y+1) {
+		t.Fatal("copy should follow the file count", tools.copy, wantX)
+	}
+	a.icons[iconDuplicate] = box{x: 990, w: 12, h: 12}
+	a.mx = bar.x + bar.w - 2
+	for _, y := range []int{bar.y - 1, bar.y, bar.y + bar.h - 1, bar.y + bar.h} {
+		a.my = y
+		a.list = a.list[:0]
+		a.drawPanelToolbar(bar, tools)
+		visible := slices.ContainsFunc(a.list, func(q quad) bool { return q.u == 990 })
+		if visible != bar.has(a.mx, y) {
+			t.Fatal("unexpected summary copy visibility", y, visible)
 		}
-		left := p.w - toolIconSpace - a.width(&a.small, "Problems 42")
-		right := o.w - toolIconSpace - a.width(&a.small, "Output")
-		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
-			t.Fatal("unequal tab padding", left, right)
+	}
+	a.focused = true
+	a.mx, a.my = tools.copy.x+2, tools.copy.y+2
+	if _, hint := a.extensionToolHint(); hint != "Copy all" {
+		t.Fatal("missing summary copy hint", hint)
+	}
+	a.drawProblems()
+	for _, want := range []struct {
+		b box
+		c ink
+	}{{a.problemsPanel(), a.bg}, {bar, a.pane}} {
+		r := a.drawRect(want.b)
+		if !slices.Contains(a.list, quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, want.c}) {
+			t.Fatal("wrong problems background", want)
+		}
+	}
+	a.prefs.EnableLSP = false
+	if empty := a.panelTools(); empty.problemBadge != "" || empty.copy.w != 0 || a.problemsList().top() != b.y+b.h {
+		t.Fatal("stale problem summary", empty)
+	}
+
+}
+
+func TestTerminalTabBackground(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{visible: true, send: make(chan tb.Request, 4)}
+	tab := &termPane{}
+	section := &termSection{tabs: []*termPane{tab}, active: tab}
+	for _, current := range []*termSection{nil, section} {
+		if current != nil {
+			a.term.current, a.term.sections = current, []*termSection{current}
+		}
+		a.list = a.list[:0]
+		a.drawTerminals(a.problemsPanel(), 15)
+		r := a.drawRect(a.terminalBar())
+		want := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.pane}
+		if !slices.Contains(a.list, want) {
+			t.Fatalf("terminal tab row should match the file tree (empty=%v)", current == nil)
 		}
 	}
 }
@@ -205,7 +309,7 @@ func TestTerminalTabCloseHover(t *testing.T) {
 	a.term = &terminalPanel{visible: true, current: section, sections: []*termSection{section}, send: make(chan tb.Request, 4)}
 	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
 		a.scale = dpi
-		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), a.panelTools().tabPad) }
+		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), panelTabPad) }
 		draw()
 		b := tab.close
 		if b.h != panelHeaderHeight || b.w != b.h || b.y != tab.header.y || b.x+b.w != tab.header.x+tab.header.w {

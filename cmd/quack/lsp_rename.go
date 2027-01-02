@@ -145,17 +145,8 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 			return fmt.Errorf("%s changed", name)
 		}
 	}
-	var added []*tab
-	committed := false
-	defer func() {
-		if !committed {
-			for _, t := range added {
-				if t.doc != nil {
-					t.doc.close()
-				}
-			}
-		}
-	}()
+	var added pendingTabs
+	defer added.close()
 	changes := make([][]change, len(files))
 	paths := map[string]bool{}
 	for i, f := range files {
@@ -188,8 +179,7 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 			return fmt.Errorf("%s · %w", f.name, err)
 		}
 	}
-	committed = true
-	a.insertTabs(added...)
+	added.commit(a)
 	for i, f := range files {
 		t := tabs[f.name]
 		t.Preview = false

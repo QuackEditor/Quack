@@ -84,8 +84,7 @@ func (a *app) filterLines(q string, exclude bool) {
 			if err == nil {
 				err = scanErr
 			}
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			hint := "Filtered lines"

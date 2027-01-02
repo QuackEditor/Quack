@@ -71,8 +71,7 @@ func (a *app) showReviewPatch(repo folderRepo, op, name string, review func(*app
 		defer cancel()
 		o, err := repo.patch(ctx, op, name)
 		return func() {
-			if err != nil {
-				a.notify(iconWarning, err.Error())
+			if a.warnError(err) {
 				return
 			}
 			if !a.repoAvailable(repo) {

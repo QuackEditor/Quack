@@ -157,9 +157,15 @@ func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 		}
 	}
 	x := l.hash + a.graphPx(61)
-	end := a.Width - scrollW - 3
-	if a.graphPx(16) > 16 && end-x < a.graphPx(60) {
+	end := a.Width - scrollW - 6
+	shared := len(c.refs) > 0 && c.subject != ""
+	if (shared || a.graphPx(16) > 16) && end-x < a.graphPx(60) {
 		x, l.hideHash = l.hash, true // The branch and message say more.
+	}
+	// All badges, gaps and the overflow picker share the first half.
+	// Short branches leave the rest of their space to the subject.
+	if shared {
+		end = x + (end-x)/2
 	}
 	n := len(c.refs)
 	more := func(count int) historyLabel {
@@ -167,29 +173,24 @@ func (a *app) historyLayoutAt(c *historyCommit, offset int) historyLayout {
 		return historyLabel{x, a.width(font, text) + 6, text}
 	}
 	for i, ref := range c.refs {
-		space := end - x
-		if i >= len(l.labels) || space < 26 {
+		if i >= len(l.labels) {
 			break
 		}
-		if i+1 < len(c.refs) {
+		const gap = 4
+		space := end - x - gap
+		if n > 1 {
 			space -= more(n - 1).w
 		}
-		if space < 24 {
+		if space < 20 {
 			break
 		}
-		available := max(24, space-30)
-		if l.avatar != 0 {
-			// Give the subject its margin gradually so widening a narrow
-			// row with an avatar never takes space back from the badge.
-			available = space - min(30, 4+max(0, space-96)/2)
-		}
-		name := a.fitName(font, ref.name, available-2*historyBadgePad)
+		name := a.fitName(font, ref.name, space-2*historyBadgePad)
 		if name == "" {
 			break
 		}
 		w := a.width(font, name) + 2*historyBadgePad
 		l.labels[i] = historyLabel{x, w, name}
-		x += w + 4
+		x += w + gap
 		n--
 	}
 	if n > 0 {

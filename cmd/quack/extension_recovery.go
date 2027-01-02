@@ -37,9 +37,7 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 		if r.picker != nil && a.picker == r.picker {
 			a.finishCommands(false)
 		}
-		if r.stopFormat != nil {
-			r.stopFormat()
-		}
+		cancelIfSet(r.stopFormat)
 	}
 	x.programs.stop(func(p *extensionProgram) bool { return p.run != nil })
 	a.stopExtensions()

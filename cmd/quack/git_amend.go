@@ -176,8 +176,7 @@ func (a *app) undoCommit(s syncSnapshot) {
 					_, err := gitRun(ctx, s.Root, "", "reset", "--soft", c.parents[0])
 					return err
 				}, func(err error) {
-					if err != nil {
-						a.notify(iconWarning, err.Error())
+					if a.warnError(err) {
 						return
 					}
 					a.stopAmend()
@@ -213,8 +212,7 @@ func (a *app) resetTo(s syncSnapshot, id string) {
 				return err
 			}, func(err error) {
 				a.syncUI.next = time.Time{}
-				if err != nil {
-					a.notify(iconWarning, err.Error())
+				if a.warnError(err) {
 					return
 				}
 				a.notify(iconCheck, "Reset "+s.Branch+" to "+g.Name+" · was "+s.Head[:7])

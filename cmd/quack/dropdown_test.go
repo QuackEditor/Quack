@@ -7,6 +7,44 @@ import (
 	"github.com/QuackEditor/Quack/internal/extbridge"
 )
 
+func TestOutputChannelButtons(t *testing.T) {
+	a := problemsApp(t)
+	p := &a.logs
+	ext := &installedExtension{Manifest: &extbridge.Manifest{Name: "Build"}}
+	first := p.channel(ext, "Build")
+	a.showOutputPanel(true)
+	if tools := a.panelTools(); tools.prev.w != 0 || tools.next.w != 0 {
+		t.Fatal("single channel has navigation buttons")
+	}
+	second := p.channel(ext, "Longer channel")
+	last := p.channel(ext, "Log")
+	tools := a.panelTools()
+	if tools.pick.x+tools.pick.w != tools.prev.x || tools.prev.x+tools.prev.w != tools.next.x ||
+		tools.next.x+tools.next.w != tools.clear.x || tools.clear.x+tools.clear.w != tools.copy.x || tools.copy.x+tools.copy.w != a.w {
+		t.Fatal("expected right-aligned picker, arrows, clear and copy", tools)
+	}
+	for _, step := range []struct {
+		button box
+		want   *outputChannel
+	}{
+		{tools.prev, last}, {tools.next, first}, {tools.next, second}, {tools.prev, first},
+	} {
+		b := step.button
+		x, y := b.x+b.w/2, b.y+b.h/2
+		if !a.overProblemsButton(x, y) {
+			t.Fatal("missing button", b)
+		}
+		clickAt(a, x, y)
+		if p.current != step.want || a.treeMenu != nil {
+			t.Fatal("wrong output channel", p.current.label)
+		}
+	}
+	a.w = a.Width + 4*problemsBar
+	if t1 := a.panelTools(); t1.prev.w != 0 || t1.next.w != 0 || t1.pick.w == 0 {
+		t.Fatal("narrow toolbar", t1)
+	}
+}
+
 func TestOutputDropdownAnchor(t *testing.T) {
 	a := scrollApp()
 	a.h = 700

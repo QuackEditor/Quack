@@ -65,9 +65,7 @@ type catalog struct {
 }
 
 func (c *catalog) stop() {
-	if c.cancel != nil {
-		c.cancel()
-	}
+	cancelIfSet(c.cancel)
 	*c = catalog{}
 }
 

@@ -165,9 +165,7 @@ func (a *app) workspaceLocationPrompt(title string, submit func(string) error) {
 		initial += string(filepath.Separator)
 	}
 	a.askText(title, initial, func(value string) {
-		if err := submit(strings.TrimSpace(value)); err != nil {
-			a.notify(iconWarning, err.Error())
-		}
+		a.warnError(submit(strings.TrimSpace(value)))
 	})
 }
 func (a *app) askAddFolder() {
@@ -181,9 +179,7 @@ func (a *app) askAddFolder() {
 		case err != nil:
 			a.notify(iconWarning, err.Error())
 		case dir != "":
-			if err := a.addWorkspaceFolder(dir); err != nil {
-				a.notify(iconWarning, err.Error())
-			}
+			a.warnError(a.addWorkspaceFolder(dir))
 		}
 	})
 }
@@ -195,9 +191,7 @@ func (a *app) askAddSSHFolder() {
 			a.message("Enter an SSH URL with an absolute folder path")
 			return
 		}
-		if err := a.addWorkspaceFolder(location); err != nil {
-			a.notify(iconWarning, err.Error())
-		}
+		a.warnError(a.addWorkspaceFolder(location))
 	})
 }
 
@@ -313,9 +307,7 @@ func (a *app) connectFolder(f *workspaceFolder) {
 	a.Expanded[f.key] = true
 	f.failure = ""
 	a.rebuild()
-	if err := a.persist(); err != nil {
-		a.notify(iconWarning, err.Error())
-	}
+	a.warnError(a.persist())
 }
 func (a *app) removeWorkspaceFolder(f *workspaceFolder) {
 	if w := a.syncUI.workspaceMerge; w != nil && w.repo.root == f.Path {
@@ -341,9 +333,7 @@ func (a *app) removeWorkspaceFolder(f *workspaceFolder) {
 	if withinEntry(a.options.Folder, f.key) {
 		a.setSearchFolder("")
 	}
-	if err := a.updateWorkspace(c); err != nil {
-		a.notify(iconWarning, err.Error())
-	}
+	a.warnError(a.updateWorkspace(c))
 }
 func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 	item := entry{name: f.key, dir: true}
@@ -373,9 +363,7 @@ func (a *app) workspaceMenu(e event, f *workspaceFolder) {
 			a.askText("Folder label", f.Name, func(name string) {
 				c := a.workspaceConfig()
 				c.Folders[slices.Index(a.workspace.folders, f)].Name = strings.TrimSpace(name)
-				if err := a.updateWorkspace(c); err != nil {
-					a.message(err.Error())
-				}
+				a.messageError(a.updateWorkspace(c))
 			})
 		}),
 		choice(iconRename, "Rename Workspace…", a.renameWorkspace),
@@ -397,8 +385,7 @@ func (a *app) openFolderWindow() {
 		return
 	}
 	file, err := a.newWorkspace(a.workspaceConfig())
-	if err != nil {
-		a.message(err.Error())
+	if a.messageError(err) {
 		return
 	}
 	a.launchFolderView(file)
@@ -407,9 +394,7 @@ func (a *app) launchFolderView(path string) {
 	a.asyncScan(func(ctx context.Context) func() {
 		err := launchWindow(ctx, []string{path})
 		return func() {
-			if err != nil {
-				a.notify(iconWarning, err.Error())
-			}
+			a.warnError(err)
 		}
 	})
 }
@@ -427,9 +412,7 @@ func (a *app) moveWorkspaceFolder(f *workspaceFolder, delta int) {
 		return
 	}
 	c.Folders[i], c.Folders[j] = c.Folders[j], c.Folders[i]
-	if err := a.updateWorkspace(c); err != nil {
-		a.message(err.Error())
-	}
+	a.messageError(a.updateWorkspace(c))
 }
 func (a *app) renameWorkspace() {
 	a.askText("Workspace name", a.workspace.title, a.setWorkspaceName)
@@ -442,7 +425,34 @@ func (a *app) setWorkspaceName(name string) {
 	}
 	c := a.workspaceConfig()
 	c.Name = name
-	if err := a.updateWorkspace(c); err != nil {
-		a.message(err.Error())
-	}
+	a.messageError(a.updateWorkspace(c))
+}
+
+func (a *app) promptOpenWorkspace() {
+	a.workspaceLocationPrompt("Open .quack-workspace file", func(name string) error {
+		if !filepath.IsAbs(name) || !strings.HasSuffix(name, workspaceExt) {
+			return fmt.Errorf("Enter an absolute .quack-workspace path")
+		}
+		if _, err := readWorkspace(name); err != nil {
+			return err
+		}
+		a.nextWorkspace, a.closeProject = name, true
+		return nil
+	})
+}
+
+func (a *app) promptExportWorkspace() {
+	a.workspaceLocationPrompt("Save Workspace As", func(name string) error {
+		if !filepath.IsAbs(name) {
+			return fmt.Errorf("Enter an absolute path")
+		}
+		if !strings.HasSuffix(name, workspaceExt) {
+			name += workspaceExt
+		}
+		if err := a.workspaceConfig().export(name); err != nil {
+			return err
+		}
+		a.message("Workspace saved · " + name)
+		return nil
+	})
 }

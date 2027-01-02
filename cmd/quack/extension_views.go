@@ -867,13 +867,17 @@ func (a *app) extensionToolHint() (box, string) {
 			return l.refresh, "Refresh list"
 		}
 	}
-	if a.problemsHeader().has(a.mx, a.my) {
+	if a.panelToolsAt(a.mx, a.my) {
 		t := a.panelTools()
 		switch {
 		case t.clear.has(a.mx, a.my):
 			return t.clear, "Clear output"
 		case t.copy.has(a.mx, a.my):
 			return t.copy, "Copy all"
+		case t.prev.has(a.mx, a.my):
+			return t.prev, "Previous output channel"
+		case t.next.has(a.mx, a.my):
+			return t.next, "Next output channel"
 		case t.pick.has(a.mx, a.my):
 			return t.pick, "Choose output channel"
 		}

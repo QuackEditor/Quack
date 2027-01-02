@@ -87,8 +87,7 @@ func (a *app) workspaceGitRead(repo folderRepo, q remotehost.GitRequest, refresh
 			out, err = repo.gitRequest(ctx, q)
 		}
 		return func() {
-			if err != nil {
-				a.notify(iconWarning, err.Error())
+			if a.warnError(err) {
 				return
 			}
 			if !a.repoAvailable(repo) || a.repoJob != nil {

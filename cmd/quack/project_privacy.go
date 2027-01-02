@@ -130,9 +130,7 @@ func (a *app) setRestricted(on bool) {
 	}
 	if on {
 		if b := a.saving; b != nil {
-			if b.stopFormat != nil {
-				b.stopFormat()
-			}
+			cancelIfSet(b.stopFormat)
 			for tab, item := range b.pending {
 				item.format = nil
 				b.pending[tab] = item
@@ -143,9 +141,7 @@ func (a *app) setRestricted(on bool) {
 		a.avatars.stop()
 		clear(a.avatarTiles)
 		for _, r := range a.extensions.runs {
-			if r.stopFormat != nil {
-				r.stopFormat()
-			}
+			cancelIfSet(r.stopFormat)
 		}
 		a.extensions.programs.stop(nil)
 		a.closeExtensionView()

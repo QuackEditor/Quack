@@ -18,8 +18,7 @@ func (a *app) pickBreadcrumb(h scopeHit) {
 	}
 	d := h.doc
 	show := func(list []declaration, err error) {
-		if err != nil {
-			a.message(err.Error())
+		if a.messageError(err) {
 			return
 		}
 		if len(list) == 0 {
@@ -162,8 +161,7 @@ func (a *app) pickFolder(anchor box, dir string) {
 			expanded[parent] = true
 		}
 		entries, err := r.list(expanded)
-		if err != nil {
-			a.message(err.Error())
+		if a.messageError(err) {
 			return
 		}
 		for _, e := range entries {
@@ -173,8 +171,7 @@ func (a *app) pickFolder(anchor box, dir string) {
 		}
 	} else {
 		entries, err := os.ReadDir(filepath.Join(root, rel))
-		if err != nil {
-			a.message(err.Error())
+		if a.messageError(err) {
 			return
 		}
 		// Local entries use bare names at the root, while filepath.Dir

@@ -120,9 +120,7 @@ func (a *app) editTools(project bool, id string, change func(*toolpath.Config)) 
 	} else {
 		old := a.prefs
 		a.prefs.ToolPaths = &dst
-		if err := a.savePreferences(old); err != nil {
-			a.notify(iconWarning, err.Error())
-		}
+		a.warnError(a.savePreferences(old))
 	}
 	a.stopLSP()
 	a.paint = true

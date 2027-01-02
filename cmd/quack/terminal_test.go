@@ -327,7 +327,7 @@ func TestTerminalClickOutside(t *testing.T) {
 		t.Fatal("clicking a tab should restore terminal focus")
 	}
 	tools := a.panelTools()
-	click((tools.problems.x+tools.problems.w+tools.close.x)/2, bar.y-10)
+	click((tools.output.x+tools.output.w+tools.close.x)/2, bar.y-10)
 	if a.terminalInput() != p {
 		t.Fatal("the draggable panel header should preserve terminal focus")
 	}

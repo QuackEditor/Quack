@@ -623,6 +623,7 @@ type session struct {
 	LeftSidebarHidden  bool `json:",omitempty"`
 	EmptyRightSidebar  bool `json:",omitempty"`
 	RightSidebarHidden bool `json:",omitempty"`
+	LastProblems       bool `json:",omitempty"`
 	LastOutput         bool `json:",omitempty"`
 	// The sidebar keeps this part of the window when its size changes.
 	SidebarShare  float64           `json:",omitempty"`

@@ -402,6 +402,7 @@ func (a *app) showOutputPanel(visible bool) {
 	if visible && a.term != nil {
 		a.term.last = false
 	}
+	a.LastProblems = !visible && a.ProblemsPanel
 	a.LastOutput = visible || a.logs.visible
 	a.logs.visible, a.ProblemsPanel = visible, false
 	a.problems.keepEmpty, a.paint = false, true

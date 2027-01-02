@@ -161,6 +161,21 @@ func TestPanelContentResize(t *testing.T) {
 	}
 }
 
+func TestPanelDefaultTab(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{}
+	a.togglePanel(bottomPanelButton)
+	if !a.termVisible() {
+		t.Fatal("expected Terminal by default")
+	}
+	a.showProblemsPanel()
+	a.togglePanel(bottomPanelButton)
+	a.togglePanel(bottomPanelButton)
+	if !a.ProblemsPanel || a.termVisible() {
+		t.Fatal("expected to restore Problems")
+	}
+}
+
 func TestPanelHeaderTabPadding(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
@@ -168,7 +183,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		a.w = a.Width + width + problemsBar // Allow room for Close.
 		tools := a.panelTools()
 		p, o := tools.problems, tools.output
-		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != o.x || o.x+o.w != p.x || p.x+p.w > tools.close.x {
+		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != p.x || p.x+p.w != o.x || o.x+o.w > tools.close.x {
 			t.Fatal("tabs overlap or leave a gap", tools)
 		}
 		if width == 90 {
@@ -187,6 +202,9 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 			t.Fatal("unexpected Problems title", tools)
 		}
 		left := p.w - toolIconSpace - a.width(&a.small, tools.problemsTitle)
+		if tools.problemBadge != "" {
+			left -= tabBadgeGap + a.modeBadgeWidth(tools.problemBadge)
+		}
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
 		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
@@ -222,7 +240,7 @@ func TestPanelProblemsSummary(t *testing.T) {
 	a.showOutputPanel(true)
 	tools := a.panelTools()
 	b := tools.problems
-	if tools.problemsTitle != "Problems" || tools.pick.w == 0 || b.x+b.w > tools.pick.x || tools.copy.y != b.y {
+	if tools.problemsTitle != "Problems" || tools.problemBadge != "42" || tools.pick.w == 0 || tools.output.x+tools.output.w > tools.pick.x || tools.copy.y != b.y {
 		t.Fatal("output header lost the tab or channel controls", tools)
 	}
 	clickAt(a, b.x+b.w-tools.tabPad-1, b.y+b.h/2)
@@ -266,7 +284,7 @@ func TestPanelProblemsSummary(t *testing.T) {
 		}
 	}
 	a.prefs.EnableLSP = false
-	if empty := a.panelTools(); empty.problemsTitle != "Problems" || empty.copy.w != 0 || a.problemsList().top() != b.y+b.h {
+	if empty := a.panelTools(); empty.problemsTitle != "Problems" || empty.problemBadge != "" || empty.copy.w != 0 || a.problemsList().top() != b.y+b.h {
 		t.Fatal("stale problem summary", empty)
 	}
 

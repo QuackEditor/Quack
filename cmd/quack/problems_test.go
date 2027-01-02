@@ -347,7 +347,7 @@ func TestProblemsResize(t *testing.T) {
 	normal := a.problemsHeight()
 	h := a.problemsHandle()
 	tools := a.panelTools()
-	x, y := (tools.problems.x+tools.problems.w+tools.close.x)/2, h.y+h.h/2
+	x, y := (tools.output.x+tools.output.w+tools.close.x)/2, h.y+h.h/2
 	drag := func(to int) {
 		a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: a.problemsPanel().y})
 		a.mouse(event{kind: evMouse, x: x, y: to})

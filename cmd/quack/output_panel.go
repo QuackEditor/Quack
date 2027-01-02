@@ -2,6 +2,7 @@ package main
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -9,7 +10,7 @@ import (
 type panelTools struct {
 	tabPad                                               int
 	terminal, output, problems, pick, copy, clear, close box
-	problemsTitle                                        string
+	problemsTitle, problemBadge                          string
 	summary                                              problemSummary
 }
 
@@ -39,6 +40,14 @@ func (a *app) panelTools() panelTools {
 	tw := toolIconSpace + a.width(&a.small, "Terminal") + 2*maxPad
 	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
 	ow := toolIconSpace + a.width(&a.small, "Output")
+	if n, w := a.problemCounts(); n+w > 0 {
+		badge := strconv.Itoa(n + w)
+		extra := tabBadgeGap + a.modeBadgeWidth(badge)
+		if space >= 24+pw+extra+ow+4*minPad {
+			t.problemBadge = badge
+			pw += extra
+		}
+	}
 	if space < tw*3 {
 		tw = min(24, space/3)
 	}
@@ -58,10 +67,10 @@ func (a *app) panelTools() panelTools {
 		ow = pw
 	}
 	t.terminal = box{b.x, b.y, tw, b.h}
-	t.output = box{b.x + tw, b.y, ow, b.h}
-	t.problems = box{t.output.x + ow, b.y, pw, b.h}
+	t.problems = box{b.x + tw, b.y, pw, b.h}
+	t.output = box{t.problems.x + pw, b.y, ow, b.h}
 	if a.logs.visible && a.logs.current != nil {
-		w := min(max(0, right-t.problems.x-t.problems.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		if w > 0 {
 			t.pick = box{right - w, b.y, w, b.h}
 		}
@@ -76,8 +85,8 @@ func (a *app) drawPanelTools() panelTools {
 	t := a.panelTools()
 	a.clip = a.problemsHeader()
 	a.toolTab(t.terminal, iconTerminal, "Terminal", a.termVisible())
+	a.toolTabWithBadge(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible && !a.termVisible(), t.problemBadge)
 	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
-	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible && !a.termVisible())
 	if t.pick.w > 0 {
 		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
 	}

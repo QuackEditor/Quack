@@ -868,135 +868,7 @@ func (a *app) mouse(e event) {
 	}
 	d := a.doc()
 	if e.kind == evMouse {
-		a.refreshSymbolLink()
-		if a.drag == "split" {
-			// Several motions can arrive before paint. Gutter hit testing
-			// would reflow a changed document at every intermediate width.
-			a.resizeSidebar(x)
-			a.setPointer(cursorWE)
-			if !a.resizeWebTab() {
-				a.paint = true
-			}
-			return
-		}
-		icon := cursorArrow
-		replaceField, replaceAll := a.replaceRow()
-		filterField, clearFilter := a.filterRow()
-		hit, virtual := a.gutterHit(x, y)
-		region := a.editorRegion(x, y)
-		overBlame := a.blameAt(x, y).id != ""
-		mergeIcon, overMerge := a.mergePointer(x, y)
-		rebaseIcon, overRebase := a.rebasePointer(x, y)
-		if a.prefs.EnableLSP && region == editorText && a.drag == "" && !e.settled {
-			a.scheduleHover(x, y)
-		}
-		switch {
-		case a.drag == "select":
-			if region != editorText || !a.inGutter(x) {
-				icon = cursorText
-			}
-		case a.drag == "" && e.resizeCursor != 0:
-			icon = e.resizeCursor
-		case a.onSplit(x):
-			icon = cursorWE
-		case a.drag == "" && a.overProblemsButton(x, y):
-			icon = cursorHand
-		case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
-			icon = cursorNS
-		case a.timelineCloseButton().has(x, y), a.timelineFilterButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
-			icon = cursorHand
-		case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
-			s := a.problemsList()
-			if a.problemsTrack(s).has(x, y) {
-				break
-			}
-			icon = cursorText
-			if a.outputHit(s, x, y).location(a.logs.current) != nil {
-				icon = cursorHand
-			}
-		case a.problemAt(x, y) >= 0:
-			icon = cursorHand
-		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
-			icon = cursorArrow // only the edge above a bar shows the resize pointer
-		case a.overConflicts(x, y), a.overGitHeader(x, y):
-			icon = cursorHand
-		case a.overView(x, y):
-			icon = cursorHand
-		case overRebase:
-			icon = rebaseIcon
-		case overMerge:
-			icon = mergeIcon
-		case a.strip.drag.has(x, y):
-			icon = cursorArrow
-		case a.clearBox().has(x, y), clearFilter.has(x, y), a.globButton().has(x, y):
-			icon = cursorHand
-		case searchRow.has(x, y) || replaceField.has(x, y) || filterField.has(x, y):
-			icon = cursorText
-		case replaceAll.has(x, y):
-			icon = cursorHand
-		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
-			icon = cursorArrow
-		case a.fieldButtonAt(x, y) != noField:
-			icon = cursorHand
-		case a.overMessage(x, y), a.overByline(x, y):
-			icon = cursorText
-		case a.historyAt(x, y) >= 0, a.overFolderBranch(x, y):
-			icon = cursorHand
-		case region == editorText && a.inGutter(x) && a.foldHit(x, y) >= 0:
-			icon = cursorHand
-		case region == editorWorkspaceTitle:
-			icon = cursorText
-		case !a.linkedSymbol.empty() || region.starts() || overBlame || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
-			icon = cursorHand
-		case virtual:
-			icon = cursorArrow
-		case region == editorText && !a.inGutter(x):
-			icon = cursorText
-		case y < topBar && a.strip.hit(x, y) != noButton:
-			icon = cursorHand
-		case y < topBar:
-			tab, ok := a.tabAt(x, y)
-			if ok && a.tabClose(tab.box).has(x, y) || a.tabClose(a.guest).has(x, y) || a.tabClose(a.overviewTab).has(x, y) {
-				icon = cursorHand
-			}
-		}
-		a.setPointer(icon)
-		switch a.drag {
-		case "graphSplit":
-			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
-		case "problemSplit":
-			a.resizeProblems(a.contentBottom() - y + a.grab)
-			if a.resizeWebTab() {
-				return
-			}
-		case "mergeSplit":
-			a.resizeMerge(y - a.grab - topBar)
-		case "rebaseRow", "rebaseText":
-			a.dragRebase(e)
-		case "select":
-			if d != nil {
-				a.extendSelection(a.editorList())
-			}
-		case "":
-			// A single motion event can cross the entire tree or minimap.
-			// Skip repainting only when both endpoints share a region.
-			if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
-				a.paint = a.paint || region == editorText && a.foldHoverChanged(x, y, wasX, wasY) || a.onSplit(x) != a.onSplit(wasX) ||
-					a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
-				if len(a.blame.hits) > 0 && (x != wasX || y != wasY) {
-					a.paint = a.paint || overBlame || a.blameAt(wasX, wasY).id != ""
-				}
-				if a.revision != nil {
-					a.paint = a.revisionHover(x, y) || a.revisionHover(wasX, wasY) || a.paint
-				}
-				if len(a.changes.hunks) > 0 {
-					prior, _ := a.gutterHit(wasX, wasY)
-					a.paint = a.paint || prior != hit
-				}
-				return
-			}
-		}
-		a.paint = true
+		a.mouseMotion(e, wasX, wasY, topBar, searchRow, d)
 		return
 	}
 	if e.kind != evDown {
@@ -1005,10 +877,10 @@ func (a *app) mouse(e event) {
 	// Hit-test against the frame under the pointer before clearing bounce.
 	// Start any new track motion only after cancelling the old one.
 	var afterHit func()
+	delegated := false
 	defer func() {
-		a.stopScroll()
-		if afterHit != nil {
-			afterHit()
+		if !delegated {
+			a.finishPress(&afterHit)
 		}
 	}()
 	a.paint = true
@@ -1053,206 +925,8 @@ func (a *app) mouse(e event) {
 		return
 	}
 	if x < a.Width {
-		// The first click of a double-click can put the panel under the pointer.
-		a.graphMoved = a.graphMoved && e.clicks > 1
-		again := e.button == 1 && a.graphMoved
-		// The commit can cover the list after the first click.
-		if doubleClick && commit != "" && (again || a.commits() == nil) {
-			a.keepCommit(commit)
-			return
-		}
-		if e.button == 1 && !again && a.graphHandle().has(x, y) {
-			a.pressGraphHandle(y, doubleClick)
-			return
-		}
-		if a.pressRebase(e) || a.pressView(e) || a.pressConflicts(e) {
-			return
-		}
-		if a.syncGear().has(x, y) {
-			if e.button == 1 && !again {
-				a.pressSyncGear()
-			}
-			return
-		}
-		if e.button == 1 && a.syncBar(x, y, true) {
-			return
-		}
-		if searchRow.has(x, y) {
-			if e.button != 1 {
-				return
-			}
-			if f := a.historyField(); f != nil {
-				a.focus = "historyQuery"
-				if a.clearBox().has(x, y) {
-					a.clearHistorySearch()
-					return
-				}
-				a.clickInput(f, a.searchBox(), e)
-				return
-			}
-			if a.clearBox().has(x, y) {
-				a.clearSearch()
-				return
-			}
-			a.focus = "search"
-			a.clickInput(&a.search, a.searchBox(), e)
-			return
-		}
-		if a.graphBar().has(x, y) {
-			if e.button == 1 && !again && a.graphSearchButton().has(x, y) {
-				a.openHistorySearch()
-			} else if e.button == 1 && !again {
-				a.pressGraphHandle(y, doubleClick)
-			}
-			return
-		}
-		p := a.sidebarAt(y)
-		s := p.scrollList
-		if h := a.commits(); h != nil && s.pos == &h.row && e.button == 1 && y >= s.top()+s.height {
-			afterHit = func() { a.pressHistoryTrack(s, x, y) }
-			return
-		}
-		if p.first > 0 && y >= s.header && y < s.top() {
-			if e.button == 1 && !a.wantsResults() {
-				if a.gitFoldButton(p).has(x, y) {
-					a.openEntry(p.first - 1)
-				} else {
-					a.treeSelect = p.first - 1
-					a.openReview(a.entries[a.treeSelect])
-					if doubleClick && a.showingKept() && a.current().diff.changes != nil {
-						a.keepPreview()
-					}
-					a.focus = "tree"
-				}
-			}
-			return
-		}
-		if a.sidebarTrack(s).has(x, y) {
-			if s.limit() > 0 {
-				a.searchBar.hold = false
-			}
-			afterHit = func() { a.startDrag(s, y, p.scrollMode()) }
-			return
-		}
-		if v := a.inspection(); v != nil && p.first != graphRows && !a.wantsResults() && y >= s.header && y < s.top()+s.height {
-			a.inspectorPress(e, s, v)
-			return
-		}
-		if y >= s.top()+s.height || y < s.top()-s.visualOffset() {
-			return
-		}
-		i := s.index(y)
-		if a.wantsResults() {
-			if i >= len(a.results) {
-				return
-			}
-			if e.button == 1 && x < 31 && a.replacingProject() {
-				a.toggleReplacement(i)
-				return
-			}
-			afterHit = func() {
-				path, quick := a.results[i].path, a.quick
-				a.jump(i)
-				if a.activeName() == path {
-					if doubleClick {
-						a.keepPreview()
-					} else if quick && e.button == 1 {
-						a.quickClick = path
-					}
-				}
-			}
-			return
-		}
-		if a.history != nil || p.first == graphRows {
-			if again && p.first == graphRows {
-				return
-			}
-			i := a.historyAt(x, y)
-			if i < 0 {
-				return
-			}
-			if e.button == 1 {
-				hit := a.historyTarget(i, x)
-				afterHit = func() {
-					h := a.commits()
-					if h == nil || i >= len(h.rows) {
-						return
-					}
-					id := h.rows[i].id
-					if doubleClick && id == commit {
-						a.keepCommit(id)
-						return
-					}
-					a.chooseHistory(i, hit.ref, hit.hash)
-					a.quickCommit = id
-				}
-			} else if e.button == 3 {
-				a.historyMenu(e, i, a.historyTarget(i, x))
-			}
-			return
-		}
-		if p.first < 0 || p.first > 0 && (y < s.origin() || i >= s.count) {
-			return
-		}
-		i, level, pinned := a.treeHit(p, y)
-		if e.button == 3 {
-			m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
-			if y >= s.origin() && i < len(a.entries) {
-				m.item = a.entries[i]
-
-				if a.gitView != nil {
-					if r := a.changesRepo(); r != nil {
-						if !m.item.dir {
-							a.openFolderChange(*r, m.item, &e)
-						}
-						return
-					}
-					if m.item.name == "" || m.item.staged && m.item.dir {
-						return
-					}
-					if !m.item.dir {
-						a.gitMenu(e, m.item, nil, "")
-						return
-					}
-				}
-			}
-			if m.fileTree && m.item.name != "" {
-				a.showFileMenu(e, m.item)
-				return
-			}
-			a.treeMenu = m
-			return
-		}
-		if e.button == 1 && a.gitView == nil && (y < s.origin() || i >= len(a.entries)) {
-			// Tree focus keeps the active tab from highlighting its file.
-			a.treeSelect, a.focus = -1, "tree"
-			return
-		}
-		if i >= len(a.entries) {
-			return
-		}
-		item := a.entries[i]
-		if e.button == 1 && a.folderBranchHit(item, x, y) {
-			a.selectFolderGraph(item.name)
-			return
-		}
-		if e.button == 1 && a.canStageRow(item) && a.stageBox(s, i-p.first).has(x, y) {
-			// The row moves away at once. Don't stage whatever replaces it.
-			if !doubleClick {
-				a.startStage(&stageRequest{status: a.git.gitStatus, item: item})
-			}
-			return
-		}
-		if pinned {
-			// When its children disappear, leave the folder where it was clicked.
-			s.moveTo(s.pad + (i-p.first-level)*s.stride)
-		}
-		a.openEntry(i)
-		if doubleClick && !item.dir && !item.staged && a.review == nil && a.activeName() == item.name {
-			a.keepPreview()
-		} else if a.gitView != nil {
-			a.focus = "tree"
-		}
+		delegated = true
+		a.sidebarPress(e, searchRow, doubleClick, commit)
 		return
 	}
 	if y < topBar {
@@ -1290,6 +964,364 @@ func (a *app) mouse(e event) {
 		}
 		return
 	}
+	delegated = true
+	a.editorPress(e, topBar, doubleClick, d)
+}
+
+// Keep the action local to each hit test so click closures stay on the stack.
+func (a *app) finishPress(afterHit *func()) {
+	a.stopScroll()
+	if action := *afterHit; action != nil {
+		action()
+	}
+}
+
+func (a *app) mouseMotion(e event, wasX, wasY, topBar int, searchRow box, d *document) {
+	x, y := e.x, e.y
+
+	a.refreshSymbolLink()
+	if a.drag == "split" {
+		// Several motions can arrive before paint. Gutter hit testing
+		// would reflow a changed document at every intermediate width.
+		a.resizeSidebar(x)
+		a.setPointer(cursorWE)
+		if !a.resizeWebTab() {
+			a.paint = true
+		}
+		return
+	}
+	icon := cursorArrow
+	replaceField, replaceAll := a.replaceRow()
+	filterField, clearFilter := a.filterRow()
+	hit, virtual := a.gutterHit(x, y)
+	region := a.editorRegion(x, y)
+	overBlame := a.blameAt(x, y).id != ""
+	mergeIcon, overMerge := a.mergePointer(x, y)
+	rebaseIcon, overRebase := a.rebasePointer(x, y)
+	if a.prefs.EnableLSP && region == editorText && a.drag == "" && !e.settled {
+		a.scheduleHover(x, y)
+	}
+	switch {
+	case a.drag == "select":
+		if region != editorText || !a.inGutter(x) {
+			icon = cursorText
+		}
+	case a.drag == "" && e.resizeCursor != 0:
+		icon = e.resizeCursor
+	case a.onSplit(x):
+		icon = cursorWE
+	case a.drag == "" && a.overProblemsButton(x, y):
+		icon = cursorHand
+	case a.drag == "graphSplit" || a.drag == "problemSplit" || a.drag == "" && (a.graphHandle().has(x, y) || a.problemsHandle().has(x, y)):
+		icon = cursorNS
+	case a.timelineCloseButton().has(x, y), a.timelineFilterButton().has(x, y), a.graphSearchButton().has(x, y), a.syncGear().has(x, y), a.overSyncButton(x, y), a.overInspectorHeading(x, y), a.overFileSteps(x, y), a.overFilesLabel(x, y):
+		icon = cursorHand
+	case a.session != nil && a.logs.visible && a.logs.current != nil && a.problemsPanel().has(x, y) && !a.problemsHeader().has(x, y):
+		s := a.problemsList()
+		if a.problemsTrack(s).has(x, y) {
+			break
+		}
+		icon = cursorText
+		if a.outputHit(s, x, y).location(a.logs.current) != nil {
+			icon = cursorHand
+		}
+	case a.problemAt(x, y) >= 0:
+		icon = cursorHand
+	case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
+		icon = cursorArrow // only the edge above a bar shows the resize pointer
+	case a.overConflicts(x, y), a.overGitHeader(x, y):
+		icon = cursorHand
+	case a.overView(x, y):
+		icon = cursorHand
+	case overRebase:
+		icon = rebaseIcon
+	case overMerge:
+		icon = mergeIcon
+	case a.strip.drag.has(x, y):
+		icon = cursorArrow
+	case a.clearBox().has(x, y), clearFilter.has(x, y), a.globButton().has(x, y):
+		icon = cursorHand
+	case searchRow.has(x, y) || replaceField.has(x, y) || filterField.has(x, y):
+		icon = cursorText
+	case replaceAll.has(x, y):
+		icon = cursorHand
+	case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
+		icon = cursorArrow
+	case a.fieldButtonAt(x, y) != noField:
+		icon = cursorHand
+	case a.overMessage(x, y), a.overByline(x, y):
+		icon = cursorText
+	case a.historyAt(x, y) >= 0, a.overFolderBranch(x, y):
+		icon = cursorHand
+	case region == editorText && a.inGutter(x) && a.foldHit(x, y) >= 0:
+		icon = cursorHand
+	case region == editorWorkspaceTitle:
+		icon = cursorText
+	case !a.linkedSymbol.empty() || region.starts() || overBlame || hit != nil || region == editorHexOpen || a.revisionHover(x, y) || a.overHeadingButton(x, y):
+		icon = cursorHand
+	case virtual:
+		icon = cursorArrow
+	case region == editorText && !a.inGutter(x):
+		icon = cursorText
+	case y < topBar && a.strip.hit(x, y) != noButton:
+		icon = cursorHand
+	case y < topBar:
+		tab, ok := a.tabAt(x, y)
+		if ok && a.tabClose(tab.box).has(x, y) || a.tabClose(a.guest).has(x, y) || a.tabClose(a.overviewTab).has(x, y) {
+			icon = cursorHand
+		}
+	}
+	a.setPointer(icon)
+	switch a.drag {
+	case "graphSplit":
+		a.resizeGraphPanel(a.contentBottom() - y + a.grab)
+	case "problemSplit":
+		a.resizeProblems(a.contentBottom() - y + a.grab)
+		if a.resizeWebTab() {
+			return
+		}
+	case "mergeSplit":
+		a.resizeMerge(y - a.grab - topBar)
+	case "rebaseRow", "rebaseText":
+		a.dragRebase(e)
+	case "select":
+		if d != nil {
+			a.extendSelection(a.editorList())
+		}
+	case "":
+		// A single motion event can cross the entire tree or minimap.
+		// Skip repainting only when both endpoints share a region.
+		if region != outsideEditor && region == a.editorRegion(wasX, wasY) && a.syncUI.editor == nil {
+			a.paint = a.paint || region == editorText && a.foldHoverChanged(x, y, wasX, wasY) || a.onSplit(x) != a.onSplit(wasX) ||
+				a.problemsHandle().has(x, y) != a.problemsHandle().has(wasX, wasY)
+			if len(a.blame.hits) > 0 && (x != wasX || y != wasY) {
+				a.paint = a.paint || overBlame || a.blameAt(wasX, wasY).id != ""
+			}
+			if a.revision != nil {
+				a.paint = a.revisionHover(x, y) || a.revisionHover(wasX, wasY) || a.paint
+			}
+			if len(a.changes.hunks) > 0 {
+				prior, _ := a.gutterHit(wasX, wasY)
+				a.paint = a.paint || prior != hit
+			}
+			return
+		}
+	}
+	a.paint = true
+}
+
+func (a *app) sidebarPress(e event, searchRow box, doubleClick bool, commit string) {
+	var afterHit func()
+	defer a.finishPress(&afterHit)
+	x, y := e.x, e.y
+
+	// The first click of a double-click can put the panel under the pointer.
+	a.graphMoved = a.graphMoved && e.clicks > 1
+	again := e.button == 1 && a.graphMoved
+	// The commit can cover the list after the first click.
+	if doubleClick && commit != "" && (again || a.commits() == nil) {
+		a.keepCommit(commit)
+		return
+	}
+	if e.button == 1 && !again && a.graphHandle().has(x, y) {
+		a.pressGraphHandle(y, doubleClick)
+		return
+	}
+	if a.pressRebase(e) || a.pressView(e) || a.pressConflicts(e) {
+		return
+	}
+	if a.syncGear().has(x, y) {
+		if e.button == 1 && !again {
+			a.pressSyncGear()
+		}
+		return
+	}
+	if e.button == 1 && a.syncBar(x, y, true) {
+		return
+	}
+	if searchRow.has(x, y) {
+		if e.button != 1 {
+			return
+		}
+		if f := a.historyField(); f != nil {
+			a.focus = "historyQuery"
+			if a.clearBox().has(x, y) {
+				a.clearHistorySearch()
+				return
+			}
+			a.clickInput(f, a.searchBox(), e)
+			return
+		}
+		if a.clearBox().has(x, y) {
+			a.clearSearch()
+			return
+		}
+		a.focus = "search"
+		a.clickInput(&a.search, a.searchBox(), e)
+		return
+	}
+	if a.graphBar().has(x, y) {
+		if e.button == 1 && !again && a.graphSearchButton().has(x, y) {
+			a.openHistorySearch()
+		} else if e.button == 1 && !again {
+			a.pressGraphHandle(y, doubleClick)
+		}
+		return
+	}
+	p := a.sidebarAt(y)
+	s := p.scrollList
+	if h := a.commits(); h != nil && s.pos == &h.row && e.button == 1 && y >= s.top()+s.height {
+		afterHit = func() { a.pressHistoryTrack(s, x, y) }
+		return
+	}
+	if p.first > 0 && y >= s.header && y < s.top() {
+		if e.button == 1 && !a.wantsResults() {
+			if a.gitFoldButton(p).has(x, y) {
+				a.openEntry(p.first - 1)
+			} else {
+				a.treeSelect = p.first - 1
+				a.openReview(a.entries[a.treeSelect])
+				if doubleClick && a.showingKept() && a.current().diff.changes != nil {
+					a.keepPreview()
+				}
+				a.focus = "tree"
+			}
+		}
+		return
+	}
+	if a.sidebarTrack(s).has(x, y) {
+		if s.limit() > 0 {
+			a.searchBar.hold = false
+		}
+		afterHit = func() { a.startDrag(s, y, p.scrollMode()) }
+		return
+	}
+	if v := a.inspection(); v != nil && p.first != graphRows && !a.wantsResults() && y >= s.header && y < s.top()+s.height {
+		a.inspectorPress(e, s, v)
+		return
+	}
+	if y >= s.top()+s.height || y < s.top()-s.visualOffset() {
+		return
+	}
+	i := s.index(y)
+	if a.wantsResults() {
+		if i >= len(a.results) {
+			return
+		}
+		if e.button == 1 && x < 31 && a.replacingProject() {
+			a.toggleReplacement(i)
+			return
+		}
+		afterHit = func() {
+			path, quick := a.results[i].path, a.quick
+			a.jump(i)
+			if a.activeName() == path {
+				if doubleClick {
+					a.keepPreview()
+				} else if quick && e.button == 1 {
+					a.quickClick = path
+				}
+			}
+		}
+		return
+	}
+	if a.history != nil || p.first == graphRows {
+		if again && p.first == graphRows {
+			return
+		}
+		i := a.historyAt(x, y)
+		if i < 0 {
+			return
+		}
+		if e.button == 1 {
+			hit := a.historyTarget(i, x)
+			afterHit = func() {
+				h := a.commits()
+				if h == nil || i >= len(h.rows) {
+					return
+				}
+				id := h.rows[i].id
+				if doubleClick && id == commit {
+					a.keepCommit(id)
+					return
+				}
+				a.chooseHistory(i, hit.ref, hit.hash)
+				a.quickCommit = id
+			}
+		} else if e.button == 3 {
+			a.historyMenu(e, i, a.historyTarget(i, x))
+		}
+		return
+	}
+	if p.first < 0 || p.first > 0 && (y < s.origin() || i >= s.count) {
+		return
+	}
+	i, level, pinned := a.treeHit(p, y)
+	if e.button == 3 {
+		m := &treeMenu{x: x, y: y, selected: -1, fileTree: a.gitView == nil, remote: a.remote != nil}
+		if y >= s.origin() && i < len(a.entries) {
+			m.item = a.entries[i]
+
+			if a.gitView != nil {
+				if r := a.changesRepo(); r != nil {
+					if !m.item.dir {
+						a.openFolderChange(*r, m.item, &e)
+					}
+					return
+				}
+				if m.item.name == "" || m.item.staged && m.item.dir {
+					return
+				}
+				if !m.item.dir {
+					a.gitMenu(e, m.item, nil, "")
+					return
+				}
+			}
+		}
+		if m.fileTree && m.item.name != "" {
+			a.showFileMenu(e, m.item)
+			return
+		}
+		a.treeMenu = m
+		return
+	}
+	if e.button == 1 && a.gitView == nil && (y < s.origin() || i >= len(a.entries)) {
+		// Tree focus keeps the active tab from highlighting its file.
+		a.treeSelect, a.focus = -1, "tree"
+		return
+	}
+	if i >= len(a.entries) {
+		return
+	}
+	item := a.entries[i]
+	if e.button == 1 && a.folderBranchHit(item, x, y) {
+		a.selectFolderGraph(item.name)
+		return
+	}
+	if e.button == 1 && a.canStageRow(item) && a.stageBox(s, i-p.first).has(x, y) {
+		// The row moves away at once. Don't stage whatever replaces it.
+		if !doubleClick {
+			a.startStage(&stageRequest{status: a.git.gitStatus, item: item})
+		}
+		return
+	}
+	if pinned {
+		// When its children disappear, leave the folder where it was clicked.
+		s.moveTo(s.pad + (i-p.first-level)*s.stride)
+	}
+	a.openEntry(i)
+	if doubleClick && !item.dir && !item.staged && a.review == nil && a.activeName() == item.name {
+		a.keepPreview()
+	} else if a.gitView != nil {
+		a.focus = "tree"
+	}
+	return
+}
+
+func (a *app) editorPress(e event, topBar int, doubleClick bool, d *document) {
+	var afterHit func()
+	defer a.finishPress(&afterHit)
+	x, y := e.x, e.y
 	region := a.editorRegion(x, y)
 	if region == editorDuck && e.button != 1 {
 		a.pressLogo(e)
@@ -1472,6 +1504,7 @@ func (a *app) mouse(e event) {
 		a.drag = "select"
 	}
 }
+
 func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool {
 	l := a.dialogLayout()
 	inside := l.panel.has(e.x, e.y)

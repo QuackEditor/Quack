@@ -343,7 +343,7 @@ func (a *app) fetchMenu(s syncSnapshot) {
 	for _, r := range s.Remotes {
 		r := r
 		v := choice(iconRemote, "Fetch "+r, func() { a.fetchSync(s, []string{r}, false, nil) })
-		if last := a.syncUI.fetched[r]; !last.IsZero() {
+		if last := a.fetchTimes(s)[r]; !last.IsZero() {
 			v.note = "just now"
 			if age := historyAge(int64(time.Since(last).Seconds())); age != "now" {
 				v.note = age + " ago"

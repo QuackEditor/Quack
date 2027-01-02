@@ -518,6 +518,9 @@ func (a *app) commitMenu(s syncSnapshot, group string, lines []string) (list []m
 			continue
 		}
 		v := add(iconCommit, "%s  %s", func() {
+			if a.workspaceSyncPatch(s, "CommitPatch", id) {
+				return
+			}
 			a.syncHistory(s)
 			a.inspectCommit(id, 0, "", 0)
 		}, id, plain(subject))

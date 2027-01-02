@@ -130,6 +130,9 @@ func checkIgnored(ctx context.Context, root string, incoming []string) error {
 	return nil
 }
 func (a *app) currentDrafts(s syncSnapshot) map[string]*tab {
+	if a.workspace != nil {
+		return a.workspaceDrafts(s)
+	}
 	result := map[string]*tab{}
 	prefix, _ := filepath.Rel(s.Root, a.root)
 	for _, t := range a.Tabs {
@@ -203,7 +206,14 @@ func (a *app) planCurrentPull(s syncSnapshot, target syncTarget) {
 			}
 		}
 		p, e := planWork(ctx, next, goal, drafts)
-		return func() { a.syncUI.snap = next; a.choosePull(p) }, e
+		return func() {
+			if a.workspace != nil {
+				a.applyWorkspacePull(p)
+				return
+			}
+			a.syncUI.snap = next
+			a.choosePull(p)
+		}, e
 	})
 }
 func (a *app) choosePull(p pullPlan) {
@@ -344,6 +354,23 @@ func recordOutcome(ctx context.Context, s syncSnapshot, r *syncRecord, err error
 	r.Phase = "restore"
 	return r.save()
 }
+
+// Recheck under the writer lock, after any review or credential prompts.
+func (p pullPlan) recheck(ctx context.Context, drafts map[string]*tab) (pullPlan, error) {
+	s := p.s
+	if old, e := loadSyncRecord(s.Root); e != nil || old != nil {
+		return pullPlan{}, errors.New("Resume pending operation first")
+	}
+	next, e := syncRead(ctx, s.Root, s)
+	if e != nil {
+		return pullPlan{}, e
+	}
+	if next.Head != s.Head || next.Branch != s.Branch || p.goal.moved(s, next) {
+		return pullPlan{}, errCheckoutMoved
+	}
+	return planWork(ctx, next, p.goal, drafts)
+}
+
 func (a *app) startPull(p pullPlan, r *syncRecord) {
 	s := p.s
 	drafts := a.currentDrafts(s)
@@ -352,22 +379,12 @@ func (a *app) startPull(p pullPlan, r *syncRecord) {
 		r = &syncRecord{Root: s.Root, Project: project, Head: s.Head, Branch: s.Branch, Target: p.goal.ID, Strategy: p.strategy, Goal: p.goal}
 	}
 	a.syncChange(s, p.goal.label(), true, func(ctx context.Context) error {
-		if old, e := loadSyncRecord(s.Root); e != nil || old != nil {
-			return errors.New("Resume pending operation first")
-		}
-		next, e := syncRead(ctx, s.Root, s)
-		if e != nil {
-			return e
-		}
-		if p.goal.moved(s, next) {
-			return errCheckoutMoved
-		}
-		recheck, e := planWork(ctx, next, p.goal, drafts)
+		recheck, e := p.recheck(ctx, drafts)
 		if e != nil {
 			return e
 		}
 		if r.Phase == "preparing" {
-			if e := stashBeforePull(ctx, next, r, recheck); e != nil {
+			if e := stashBeforePull(ctx, recheck.s, r, recheck); e != nil {
 				return e
 			}
 		} else if len(recheck.blocked) > 0 {

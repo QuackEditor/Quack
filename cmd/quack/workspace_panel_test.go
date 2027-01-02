@@ -62,7 +62,7 @@ func TestWorkspaceRepoPanel(t *testing.T) {
 		t.Fatal("overlapping controls")
 	}
 	clickAt(a, gear.x+10, gear.y+12)
-	if !a.GitControls || a.syncHeight() != syncRow {
+	if !a.GitControls || a.syncHeight() != syncRow+23 {
 		t.Fatal("gear did not reveal controls")
 	}
 	a.drawStatus()
@@ -372,5 +372,82 @@ func TestWorkspaceBranchBadges(t *testing.T) {
 	clickAt(a, 40, b.y+b.h/2)
 	if !a.Expanded[folders[0].key] {
 		t.Fatal("folder label did not expand")
+	}
+}
+
+func TestWorkspaceSyncControls(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	left, other := syncFixture(t)
+	other("remote", "remove", "origin")
+	right, git := syncFixture(t)
+	must(t, os.WriteFile(filepath.Join(right, "a"), []byte("incoming\n"), 0600))
+	git("commit", "-am", "incoming")
+	git("push", "origin", "HEAD")
+	git("reset", "--hard", "HEAD~")
+	git("update-ref", "refs/remotes/origin/test/main", "HEAD")
+	a := historyApp(t, t.TempDir())
+	must(t, a.initWorkspace(workspaceFile{Folders: []workspaceLocation{{Path: left}, {Path: right}}}))
+	a.w, a.h, a.Width = 1240, 700, 320
+	prepareStatusPainter(a)
+	a.focused = true
+	a.rebuild()
+	a.GitFolder = a.workspace.folders[1].key
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	clickBranch(a)
+	waitRepoPanel(t, a)
+	a.GitControls = true
+	press := func(i int) {
+		t.Helper()
+		clickAt(a, 5+(a.Width-11)*(2*i+1)/8, a.syncHeader()+gitHeaderHeight+10)
+		waitSync(t, a)
+		waitRepoPanel(t, a)
+	}
+	press(0)
+	selectMergeRow(t, a, "Fetch origin")
+	waitSync(t, a)
+	waitRepoPanel(t, a)
+	if a.selectedRepo().snapshot.Pull.Count != 1 || a.syncHeight() != syncRow+23 {
+		t.Fatal("missing incoming count", a.notice, a.selectedRepo().snapshot.Pull)
+	}
+	clickAt(a, a.Width*3/4, a.syncHeader()+gitHeaderHeight+syncRow+8)
+	waitSync(t, a)
+	if !strings.Contains(strings.Join(menuNames(a), " "), "incoming") {
+		t.Fatal("incoming preview", menuNames(a))
+	}
+	a.finishCommands(false)
+	a.open(filepath.Join(a.GitFolder, "a"))
+	a.typed("draft ")
+	press(1)
+	if snapshotFor(t, right).Pull.Count != 1 || !a.doc().dirty() {
+		t.Fatal("draft not protected", a.notice)
+	}
+	a.doc().history(false)
+	a.open(filepath.Join(a.workspace.folders[0].key, "a"))
+	a.typed("unrelated ")
+	press(1)
+	if a.picker != nil || snapshotFor(t, right).Pull.Count != 0 || !a.doc().dirty() || contents(a.doc().root) != "unrelated base\n" {
+		t.Fatal("pull", a.notice, menuNames(a))
+	}
+	git("commit", "--allow-empty", "-qm", "outgoing")
+	a.git.requested = true
+	waitRepoPanel(t, a)
+	press(2)
+	if !strings.Contains(strings.Join(menuNames(a), " "), "outgoing") || snapshotFor(t, right).Push.Count != 1 {
+		t.Fatal("push review", menuNames(a), a.notice)
+	}
+	a.finishCommands(false)
+	press(3)
+	if !strings.Contains(strings.Join(menuNames(a), " "), "Manage Remotes") {
+		t.Fatal(menuNames(a))
+	}
+
+	a.finishCommands(false)
+	a.selectRepo(a.workspace.folders[0].key)
+	waitRepoPanel(t, a)
+	gear := a.syncGear()
+	clickAt(a, gear.x+10, gear.y+12)
+	if a.syncHeight() != 0 || !strings.Contains(strings.Join(menuNames(a), " "), "Manage Remotes") {
+		t.Fatal("local only", menuNames(a))
 	}
 }

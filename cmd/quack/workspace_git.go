@@ -20,6 +20,7 @@ type folderRepo struct {
 	revision                       string
 	key, root, display             string
 	snapshot                       syncSnapshot
+	fetched                        map[string]time.Time
 	status                         gitStatus
 }
 type repositoryAction struct {
@@ -112,6 +113,7 @@ func (f *folderRepo) readStatus(ctx context.Context) {
 		return
 	}
 	f.snapshot = s
+	f.fetched = readFetchTimes(s)
 	f.status = readGitStatus(ctx, f.root, gitStatus{})
 }
 
@@ -467,7 +469,7 @@ func runRepoJobs(ctx context.Context, actions []repositoryAction) {
 	wg.Wait()
 }
 func (a *app) runRepositories(actions []repositoryAction) {
-	if a.repoJob != nil || a.saving != nil || a.gitJob != nil || a.blockRestricted() {
+	if a.repoJob != nil || a.syncUI.busy != nil || a.saving != nil || a.gitJob != nil || a.blockRestricted() {
 		return
 	}
 	for i, v := range actions {

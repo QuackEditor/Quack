@@ -379,11 +379,7 @@ func (a *app) pageMouse(e event) bool {
 	if e.kind == evMouse {
 		a.paint = true
 		if a.win != nil {
-			icon := cursorArrow
-			if a.revisionClose().has(e.x, e.y) {
-				icon = cursorHand
-			}
-			a.win.pointer(icon)
+			a.win.linkPointer(a.revisionClose().has(e.x, e.y))
 		}
 	}
 	return true

@@ -375,6 +375,16 @@ func extensionText(s string, limit int) string {
 	return strings.TrimSpace(s)
 }
 
+// Bound queued pages and diffs together until the window takes each one.
+func (c *extensionClient) reservePage() bool {
+	select {
+	case c.page <- struct{}{}:
+		return true
+	case <-c.ctx.Done():
+		return false
+	}
+}
+
 // Runs in the reader. Check and shorten everything here, and leave only the
 // change of the window to the UI thread.
 func (c *extensionClient) handle(m extbridge.Message) func(*app) {
@@ -525,10 +535,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		if err != nil {
 			return refuse(err)
 		}
-		// Share the page queue so large reviews cannot accumulate behind a frame.
-		select {
-		case c.page <- struct{}{}:
-		case <-c.ctx.Done():
+		if !c.reservePage() {
 			return nil
 		}
 		return func(a *app) {
@@ -553,10 +560,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			return refuse(err)
 		}
 		page.extension = m.Extension
-		// Pages are large, so take the next one once the window has this one.
-		select {
-		case c.page <- struct{}{}:
-		case <-c.ctx.Done():
+		if !c.reservePage() {
 			return nil
 		}
 		return func(a *app) {

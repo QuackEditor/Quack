@@ -842,9 +842,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		if e.resizeCursor != 0 {
 			icon = e.resizeCursor
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 	}
 	// The bar acts on press. Popup controls wait for release.
 	chosen := e.kind == evDown && e.button == 1 && id != 0

@@ -323,6 +323,23 @@ func (a *app) open(name string) {
 	a.openMode(name, true)
 }
 
+// A multi-file edit owns newly loaded tabs until all targets pass validation.
+type pendingTabs []*tab
+
+func (tabs *pendingTabs) close() {
+	for _, t := range *tabs {
+		if t.doc != nil {
+			t.doc.close()
+		}
+	}
+}
+
+func (tabs *pendingTabs) commit(a *app) int {
+	added := *tabs
+	*tabs = nil
+	return a.insertTabs(added...)
+}
+
 // Keep a batch of new tabs together, immediately after the current tab.
 func (a *app) insertTabs(tabs ...*tab) int {
 	at := min(a.Active+1, len(a.Tabs))

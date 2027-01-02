@@ -572,9 +572,7 @@ func (a *app) paletteMouse(e event) {
 			p.keyboard = false
 			p.selected = i
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 	case evDown, evUp:
 		if e.kind == evDown && !l.panel.has(e.x, e.y) {
 			a.finishCommands(false)

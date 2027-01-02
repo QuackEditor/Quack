@@ -674,9 +674,7 @@ func (a *app) settingsMouse(e event) {
 		if filter {
 			icon = cursorText
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 		if s.pressed.slider() {
 			s.dragFactor = s.factorAt(a.prefs.sliderControl(s.pressed), x)
 		}

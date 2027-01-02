@@ -427,11 +427,7 @@ func (a *app) reviewMouse(e event) bool {
 	}
 	if e.kind == evMouse {
 		if a.win != nil {
-			icon := cursorArrow
-			if a.overHeadingButton(e.x, e.y) {
-				icon = cursorHand
-			}
-			a.win.pointer(icon)
+			a.win.linkPointer(a.overHeadingButton(e.x, e.y))
 		}
 		a.paint = true
 		return true

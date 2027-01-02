@@ -4,6 +4,20 @@ import "time"
 
 const splitGrab = 3
 
+func (a *app) setPointer(icon int) {
+	if a.win != nil {
+		a.win.pointer(icon)
+	}
+}
+
+func (w *window) linkPointer(active bool) {
+	if active {
+		w.pointer(cursorHand)
+	} else {
+		w.pointer(cursorArrow)
+	}
+}
+
 // Drag the sidebar's right edge to resize it.
 func (a *app) onSplit(x int) bool { return a.Width > 0 && abs(x-a.Width) <= splitGrab }
 
@@ -84,9 +98,7 @@ func (a *app) cornerMouse(e event) bool {
 	}
 	c := a.corner
 	a.paint = true
-	if a.win != nil {
-		a.win.pointer(cursorMove)
-	}
+	a.setPointer(cursorMove)
 	switch e.kind {
 	case evDown:
 		a.stopScroll()
@@ -666,9 +678,7 @@ func (a *app) mouse(e event) {
 			if f := a.form(); f != nil {
 				a.mx, a.my = e.x, e.y
 				a.dragInput(f, e.x)
-				if a.win != nil {
-					a.win.pointer(cursorText)
-				}
+				a.setPointer(cursorText)
 				a.paint = true
 				return
 			}
@@ -863,9 +873,7 @@ func (a *app) mouse(e event) {
 			// Several motions can arrive before paint. Gutter hit testing
 			// would reflow a changed document at every intermediate width.
 			a.resizeSidebar(x)
-			if a.win != nil {
-				a.win.pointer(cursorWE)
-			}
+			a.setPointer(cursorWE)
 			if !a.resizeWebTab() {
 				a.paint = true
 			}
@@ -952,9 +960,7 @@ func (a *app) mouse(e event) {
 				icon = cursorHand
 			}
 		}
-		if a.win != nil {
-			a.win.pointer(icon)
-		}
+		a.setPointer(icon)
 		switch a.drag {
 		case "graphSplit":
 			a.resizeGraphPanel(a.contentBottom() - y + a.grab)
@@ -1488,9 +1494,7 @@ func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool
 			} else if id != noPart {
 				icon = cursorHand
 			}
-			if a.win != nil {
-				a.win.pointer(icon)
-			}
+			a.setPointer(icon)
 			return true
 		}
 	case evDown:

@@ -588,11 +588,7 @@ func (a *app) welcomeEvent(e event) int {
 			e.kind = evMouse
 		}
 		if e.kind == evMouse {
-			if button != noButton || hit != 0 && w.pending == nil {
-				a.win.pointer(cursorHand)
-			} else {
-				a.win.pointer(cursorArrow)
-			}
+			a.win.linkPointer(button != noButton || hit != 0 && w.pending == nil)
 		} else if e.button == 1 {
 			if e.kind == evDown {
 				a.pressed, w.pressed = button, hit

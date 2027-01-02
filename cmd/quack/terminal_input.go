@@ -262,9 +262,7 @@ func (a *app) terminalDividerMouse(e event) bool {
 	if i == 0 {
 		return false
 	}
-	if a.win != nil {
-		a.win.pointer(cursorWE)
-	}
+	a.setPointer(cursorWE)
 	if e.kind == evDown {
 		a.drag, a.grab, t.divider = "termSplit", e.x-t.sections[i].strip.x, i
 	}
@@ -426,9 +424,7 @@ func (a *app) terminalMouse(e event) bool {
 			q.Op = "release"
 			a.drag = ""
 		case evMouse:
-			if a.win != nil {
-				a.win.pointer(cursorArrow)
-			}
+			a.setPointer(cursorArrow)
 			q.Op = "motion"
 			if a.drag == "termReport" {
 				q.Button = a.dragButton

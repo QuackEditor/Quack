@@ -148,9 +148,7 @@ func (a *app) webMouse(e event) bool {
 		// The grab area overlaps both the editor and the WebView.
 		v.leave()
 		a.mx, a.my = -1, -1
-		if a.win != nil {
-			a.win.pointer(cursorWE)
-		}
+		a.setPointer(cursorWE)
 		if e.kind == evDown && e.button == 1 {
 			if e.clicks == 2 {
 				a.resizeWebSide(defaultWebSideWidth)
@@ -219,9 +217,7 @@ func (a *app) webMouse(e event) bool {
 		b := p.area
 		_, move, close, action := p.controls()
 		if a.drag == "" && e.y >= b.y-webBar && e.y < b.y && e.x >= b.x && e.x < b.x+b.w {
-			if a.win != nil {
-				a.win.pointer(cursorHand)
-			}
+			a.setPointer(cursorHand)
 			a.paint = true
 			if e.kind == evDown && e.button == 1 {
 				if close.has(e.x, e.y) {

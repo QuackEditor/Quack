@@ -905,11 +905,7 @@ func (a *app) overviewMouse(e event) bool {
 	review := a.overviewMergeButton(o).has(e.x, e.y)
 	if e.kind == evMouse {
 		if a.win != nil {
-			icon := cursorArrow
-			if review || stage || ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y) {
-				icon = cursorHand
-			}
-			a.win.pointer(icon)
+			a.win.linkPointer(review || stage || ok && r.line == overviewHead || a.revisionClose().has(e.x, e.y))
 		}
 		a.paint = true
 		return true

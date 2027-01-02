@@ -122,11 +122,7 @@ func (a *app) remoteDialogEvent(e event) int {
 				a.pressed = button
 			} else if e.kind == evMouse {
 				a.paint = true
-				if button != noButton {
-					a.win.pointer(cursorHand)
-				} else {
-					a.win.pointer(cursorArrow)
-				}
+				a.win.linkPointer(button != noButton)
 			}
 		}
 		return id

@@ -839,7 +839,7 @@ func (a *app) drawProblems() {
 	a.topLine(b.x, b.y, b.w, a.border)
 
 	if a.termVisible() {
-		a.drawTerminals(b, tools.tabPad)
+		a.drawTerminals(b, panelTabPad)
 		return
 	}
 	if bar := a.problemSummaryBar(header); bar.h > 0 {

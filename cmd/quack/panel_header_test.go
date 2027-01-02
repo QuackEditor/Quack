@@ -179,35 +179,23 @@ func TestPanelDefaultTab(t *testing.T) {
 func TestPanelHeaderTabPadding(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
-	for _, width := range []int{600, 204, 180, 90} {
-		a.w = a.Width + width + problemsBar // Allow room for Close.
+	tw := toolIconSpace + a.width(&a.small, "Terminal") + 30
+	pw := toolIconSpace + a.width(&a.small, "Problems") + 30 + tabBadgeGap + a.modeBadgeWidth("42")
+	ow := toolIconSpace + a.width(&a.small, "Output") + 30
+	full := tw + pw + ow
+	for _, width := range []int{full + 100, full, full - 1, 204, 132, 90} {
+		a.w = a.Width + width + problemsBar
 		tools := a.panelTools()
-		p, o := tools.problems, tools.output
-		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != p.x || p.x+p.w != o.x || o.x+o.w > tools.close.x {
+		term, p, o := tools.terminal, tools.problems, tools.output
+		if term.x != a.Width || term.x+term.w != p.x || p.x+p.w != o.x || o.x+o.w > tools.close.x {
 			t.Fatal("tabs overlap or leave a gap", tools)
 		}
-		if width == 90 {
-			if p.w != o.w || p.w >= minToolLabelWidth {
-				t.Fatal("expected equal icon tabs", tools)
+		if width >= full {
+			if term.w != tw || p.w != pw || o.w != ow || tools.problemBadge != "42" {
+				t.Fatal("expected three padded labels and badge", tools)
 			}
-			continue
-		}
-		if tools.terminal.w < 16 {
-			t.Fatal("terminal tab overlaps controls", tools)
-		}
-		if width == 180 {
-			continue
-		}
-		if tools.problemsTitle != "Problems" {
-			t.Fatal("unexpected Problems title", tools)
-		}
-		left := p.w - toolIconSpace - a.width(&a.small, tools.problemsTitle)
-		if tools.problemBadge != "" {
-			left -= tabBadgeGap + a.modeBadgeWidth(tools.problemBadge)
-		}
-		right := o.w - toolIconSpace - a.width(&a.small, "Output")
-		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
-			t.Fatal("unequal tab padding", left, right)
+		} else if want := min(44, width/3); term.w != want || p.w != want || o.w != want || tools.problemBadge != "" {
+			t.Fatal("expected three equally padded icons", tools)
 		}
 	}
 }
@@ -240,10 +228,10 @@ func TestPanelProblemsSummary(t *testing.T) {
 	a.showOutputPanel(true)
 	tools := a.panelTools()
 	b := tools.problems
-	if tools.problemsTitle != "Problems" || tools.problemBadge != "42" || tools.pick.w == 0 || tools.output.x+tools.output.w > tools.pick.x || tools.copy.y != b.y {
+	if tools.problemBadge != "42" || tools.pick.w == 0 || tools.output.x+tools.output.w > tools.pick.x || tools.copy.y != b.y {
 		t.Fatal("output header lost the tab or channel controls", tools)
 	}
-	clickAt(a, b.x+b.w-tools.tabPad-1, b.y+b.h/2)
+	clickAt(a, b.x+b.w-panelTabPad-1, b.y+b.h/2)
 	tools = a.panelTools()
 	bar := a.problemSummaryBar(a.problemsHeader())
 	if bar.h != problemsBar || bar.y != b.y+b.h || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
@@ -284,7 +272,7 @@ func TestPanelProblemsSummary(t *testing.T) {
 		}
 	}
 	a.prefs.EnableLSP = false
-	if empty := a.panelTools(); empty.problemsTitle != "Problems" || empty.problemBadge != "" || empty.copy.w != 0 || a.problemsList().top() != b.y+b.h {
+	if empty := a.panelTools(); empty.problemBadge != "" || empty.copy.w != 0 || a.problemsList().top() != b.y+b.h {
 		t.Fatal("stale problem summary", empty)
 	}
 
@@ -316,7 +304,7 @@ func TestTerminalTabCloseHover(t *testing.T) {
 	a.term = &terminalPanel{visible: true, current: section, sections: []*termSection{section}, send: make(chan tb.Request, 4)}
 	for _, dpi := range []scale{1, 1.25, 1.5, 2} {
 		a.scale = dpi
-		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), a.panelTools().tabPad) }
+		draw := func() { a.list = a.list[:0]; a.drawTerminals(a.problemsPanel(), panelTabPad) }
 		draw()
 		b := tab.close
 		if b.h != panelHeaderHeight || b.w != b.h || b.y != tab.header.y || b.x+b.w != tab.header.x+tab.header.w {

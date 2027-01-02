@@ -205,5 +205,4 @@ func (a *app) sidebarPress(e event, searchRow box, doubleClick bool, commit stri
 	} else if a.gitView != nil {
 		a.focus = "tree"
 	}
-	return
 }

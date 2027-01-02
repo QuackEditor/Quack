@@ -22,22 +22,22 @@ func (a *app) panelTools() panelTools {
 	t := panelTools{close: a.problemsClose()}
 	if bar := a.panelToolbar(b); bar.w >= problemsBar {
 		if a.logs.visible {
-			t.pick = bar
-			for _, button := range []*box{&t.copy, &t.clear} {
-				if t.pick.w < 2*problemsBar {
-					break
+			takeRight := func() box {
+				if bar.w < 2*problemsBar {
+					return box{}
 				}
-				*button = panelClose(t.pick)
-				t.pick.w -= problemsBar
+				button := panelClose(bar)
+				bar.w -= problemsBar
+				return button
 			}
-			if len(a.logs.channels) > 1 && t.pick.w >= 3*problemsBar {
-				for _, button := range []*box{&t.prev, &t.next} {
-					*button = box{t.pick.x, bar.y, problemsBar, bar.h}
-					t.pick.x += problemsBar
-					t.pick.w -= problemsBar
-				}
+			t.copy = takeRight()
+			t.clear = takeRight()
+			if len(a.logs.channels) > 1 && bar.w >= 3*problemsBar {
+				t.next = takeRight()
+				t.prev = takeRight()
 			}
-			t.pick.w = min(t.pick.w, max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+			w := min(bar.w, max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+			t.pick = box{bar.x + bar.w - w, bar.y, w, bar.h}
 		} else {
 			t.summary, t.copy = a.problemSummaryLayout(bar)
 		}

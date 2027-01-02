@@ -19,8 +19,9 @@ func TestOutputChannelButtons(t *testing.T) {
 	second := p.channel(ext, "Longer channel")
 	last := p.channel(ext, "Log")
 	tools := a.panelTools()
-	if tools.prev.x != a.Width || tools.prev.x+tools.prev.w != tools.next.x || tools.next.x+tools.next.w != tools.pick.x {
-		t.Fatal("expected arrows before picker", tools)
+	if tools.pick.x+tools.pick.w != tools.prev.x || tools.prev.x+tools.prev.w != tools.next.x ||
+		tools.next.x+tools.next.w != tools.clear.x || tools.clear.x+tools.clear.w != tools.copy.x || tools.copy.x+tools.copy.w != a.w {
+		t.Fatal("expected right-aligned picker, arrows, clear and copy", tools)
 	}
 	for _, step := range []struct {
 		button box
@@ -65,7 +66,7 @@ func TestOutputDropdownAnchor(t *testing.T) {
 			t.Fatal("expected view and log icons in dropdown")
 		}
 		l := a.treeMenuLayout()
-		if l.panel.y <= b.y+b.h || l.panel.x != b.x || panel.w != 0 && panel != l.panel {
+		if l.panel.y <= b.y+b.h || l.panel.x+l.panel.w != b.x+b.w || panel.w != 0 && panel != l.panel {
 			t.Fatalf("button %+v, popup %+v, previous %+v", b, l.panel, panel)
 		}
 		panel = l.panel

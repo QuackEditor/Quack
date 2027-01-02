@@ -233,7 +233,7 @@ func TestPanelProblemsSummary(t *testing.T) {
 	a.showOutputPanel(true)
 	tools := a.panelTools()
 	b := tools.problems
-	if tools.problemBadge != "42" || tools.pick.w == 0 || tools.pick.x != a.Width || tools.pick.y != b.y+b.h || tools.clear.y != tools.pick.y || tools.copy.y != tools.pick.y || tools.copy.x+tools.copy.w != a.w || a.problemsList().top() != tools.pick.y+tools.pick.h+1 {
+	if tools.problemBadge != "42" || tools.pick.w == 0 || tools.pick.x+tools.pick.w != tools.clear.x || tools.pick.y != b.y+b.h || tools.clear.y != tools.pick.y || tools.copy.y != tools.pick.y || tools.copy.x+tools.copy.w != a.w || a.problemsList().top() != tools.pick.y+tools.pick.h+1 {
 		t.Fatal("output header lost the tab or channel controls", tools)
 	}
 	clickAt(a, b.x+b.w-panelTabPad-1, b.y+b.h/2)

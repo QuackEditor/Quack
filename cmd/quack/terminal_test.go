@@ -253,7 +253,7 @@ func TestTerminalTabTitles(t *testing.T) {
 	a.term = &terminalPanel{visible: true, sections: []*termSection{section}, current: section}
 	bar := a.terminalBar()
 	need := func(s string) int { return max(minToolLabelWidth, toolIconSpace+a.width(&a.small, s)+30) + bar.h }
-	bar.w = need("Local") + need(title) + 2*bar.h + termToolMargin
+	bar.w = need("Local") + need(title) + 2*bar.h
 	a.layoutTerminalTabs(a.term.current, bar, 15)
 	if second.header.w < need(title) || second.header.x != first.close.x+bar.h || second.close.x+bar.h > bar.x+termTabSpace(bar) {
 		t.Fatal("title clipped despite available space", first.header, second.header)
@@ -297,7 +297,7 @@ func TestTerminalTabPointer(t *testing.T) {
 	}
 	move(bar.x+40, p.area.y+10, cursorText)
 	move(p.header.x+20, bar.y+5, cursorHand)
-	move(bar.x+bar.w-1, bar.y+5, cursorArrow)
+	move(bar.x+bar.w-1, bar.y+5, cursorHand)
 	move(p.close.x+5, bar.y+5, cursorHand)
 	move(bar.x+45, p.area.y+15, cursorText)
 	move(termTool(bar, 1).x+3, bar.y+3, cursorHand)
@@ -316,7 +316,9 @@ func TestTerminalClickOutside(t *testing.T) {
 		a.mouse(event{kind: evDown, button: 1, x: x, y: y})
 		a.mouse(event{kind: evUp, button: 1, x: x, y: y})
 	}
-	click(bar.x+bar.w-1, bar.y+5)
+	// Widen the panel before the next layout to leave empty space after the tab.
+	a.w += 20
+	click(p.header.x+p.header.w+5, bar.y+5)
 	if a.focus != "code" || !a.termVisible() || a.term.current.active != p {
 		t.Fatal("clicking empty tab space should leave the terminal visible and unfocused")
 	}
@@ -324,7 +326,8 @@ func TestTerminalClickOutside(t *testing.T) {
 	if a.terminalInput() != p {
 		t.Fatal("clicking a tab should restore terminal focus")
 	}
-	click(bar.x+bar.w/2, bar.y-10)
+	tools := a.panelTools()
+	click((tools.problems.x+tools.problems.w+tools.close.x)/2, bar.y-10)
 	if a.terminalInput() != p {
 		t.Fatal("the draggable panel header should preserve terminal focus")
 	}
@@ -392,7 +395,7 @@ func TestTerminalSections(t *testing.T) {
 		a.drawProblems()
 	}
 	first := a.term.current.active
-	click(termTool(bar, 0))
+	click(box{bar.x + bar.w - 5, bar.y, 5, bar.h}) // Last pixel of the split button.
 	if len(a.term.sections) != 2 {
 		t.Fatal("missing split")
 	}
@@ -554,6 +557,9 @@ func TestTerminalTabContinuousResize(t *testing.T) {
 	bar := box{a.Width, 200, 800, panelHeaderHeight}
 	previous := make([]int, len(s.tabs))
 	for ; bar.w >= minTerminalWidth; bar.w-- {
+		if split := termTool(bar, 0); split.x+split.w != bar.x+bar.w {
+			t.Fatal("split button does not reach the right edge", bar, split)
+		}
 		a.layoutTerminalTabs(s, bar, 15)
 		for i, p := range s.tabs {
 			if previous[i] != 0 && abs(p.close.x-previous[i]) > 1 {

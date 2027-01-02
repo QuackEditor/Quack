@@ -54,10 +54,7 @@ func (a *app) terminalBar() box {
 
 // Reserve room for a label, close, new and split. If the entire dock
 // gets narrower, relax the minimum without overwriting the saved ratios.
-const (
-	termToolMargin   = 6
-	minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight + termToolMargin
-)
+const minTerminalWidth = minToolLabelWidth + 3*panelHeaderHeight
 
 func (t *terminalPanel) layoutSections(bar box) {
 	n := len(t.sections)
@@ -82,13 +79,13 @@ func (t *terminalPanel) layoutSections(bar box) {
 
 // Keep the tab close button reachable even in a narrow split.
 func termToolCount(b box) int {
-	return clamp((b.w-termToolMargin-b.h-16)/max(1, b.h), 0, 2)
+	return clamp((b.w-b.h-16)/max(1, b.h), 0, 2)
 }
 func termTool(b box, i int) box {
 	if i >= termToolCount(b) {
 		return box{}
 	}
-	return box{b.x + b.w - termToolMargin - (i+1)*b.h, b.y, b.h, b.h}
+	return box{b.x + b.w - (i+1)*b.h, b.y, b.h, b.h}
 }
 func (p *termPane) tabLabel() (symbol, string) {
 	icon, fallback := iconMonitor, "Local"
@@ -108,10 +105,7 @@ func (p *termPane) tabLabel() (symbol, string) {
 }
 
 func termTabSpace(bar box) int {
-	if n := termToolCount(bar); n > 0 {
-		return bar.w - termToolMargin - n*bar.h
-	}
-	return bar.w
+	return bar.w - termToolCount(bar)*bar.h
 }
 
 // Shrink long titles together. Keep the icon inset and the close square

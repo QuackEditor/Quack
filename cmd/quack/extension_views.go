@@ -874,6 +874,10 @@ func (a *app) extensionToolHint() (box, string) {
 			return t.clear, "Clear output"
 		case t.copy.has(a.mx, a.my):
 			return t.copy, "Copy all"
+		case t.prev.has(a.mx, a.my):
+			return t.prev, "Previous output channel"
+		case t.next.has(a.mx, a.my):
+			return t.next, "Next output channel"
 		case t.pick.has(a.mx, a.my):
 			return t.pick, "Choose output channel"
 		}

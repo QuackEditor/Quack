@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,9 +11,10 @@ const panelTabPad = 15
 
 // All tabs share the split handle, scroll mechanics and bottom inset.
 type panelTools struct {
-	terminal, output, problems, pick, copy, clear, close box
-	problemBadge                                         string
-	summary                                              problemSummary
+	terminal, output, problems, close box
+	prev, next, pick, copy, clear     box
+	problemBadge                      string
+	summary                           problemSummary
 }
 
 func (a *app) panelTools() panelTools {
@@ -27,6 +29,13 @@ func (a *app) panelTools() panelTools {
 				}
 				*button = panelClose(t.pick)
 				t.pick.w -= problemsBar
+			}
+			if len(a.logs.channels) > 1 && t.pick.w >= 3*problemsBar {
+				for _, button := range []*box{&t.prev, &t.next} {
+					*button = box{t.pick.x, bar.y, problemsBar, bar.h}
+					t.pick.x += problemsBar
+					t.pick.w -= problemsBar
+				}
 			}
 			t.pick.w = min(t.pick.w, max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
 		} else {
@@ -53,7 +62,8 @@ func (a *app) panelTools() panelTools {
 	return t
 }
 func (t panelTools) hit(x, y int) bool {
-	return t.terminal.has(x, y) || t.problems.has(x, y) || t.output.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
+	return t.terminal.has(x, y) || t.problems.has(x, y) || t.output.has(x, y) ||
+		t.prev.has(x, y) || t.next.has(x, y) || t.pick.has(x, y) || t.copy.has(x, y) || t.clear.has(x, y) || t.close.has(x, y)
 }
 
 func (a *app) drawPanelTools() panelTools {
@@ -80,6 +90,10 @@ func (a *app) pressPanelTools(e event) {
 		}
 	case t.output.has(x, y):
 		a.showOutputPanel(true)
+	case t.prev.has(x, y):
+		p.stepChannel(-1)
+	case t.next.has(x, y):
+		p.stepChannel(1)
 	case t.clear.has(x, y):
 		p.current.clear()
 	case t.copy.has(x, y):
@@ -100,6 +114,13 @@ func (a *app) pressPanelTools(e event) {
 		a.showDropdown(func() box { return a.panelTools().pick }, current, items...)
 	}
 	a.paint = true
+}
+
+func (p *outputPanel) stepChannel(delta int) {
+	if i := slices.Index(p.channels, p.current); i >= 0 {
+		n := len(p.channels)
+		p.selectChannel(p.channels[(i+delta+n)%n])
+	}
 }
 
 func (a *app) outputList(b box) scrollList {

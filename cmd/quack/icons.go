@@ -12,6 +12,7 @@ const projectDuckSize = 88
 const (
 	iconSearch symbol = iota
 	iconQuickOpen
+	iconLeft
 	iconRight
 	iconDown
 	iconUp
@@ -259,6 +260,8 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	case iconQuickOpen:
 		stroke(-6, -4, -2, 0, -6, 4)
 		stroke(0, 4, 6, 4)
+	case iconLeft:
+		stroke(2, -4, -2, 0, 2, 4)
 	case iconRight:
 		stroke(-2, -4, 2, 0, -2, 4)
 	case iconDown:

@@ -804,6 +804,10 @@ func (a *app) drawPanelToolbar(bar box, tools panelTools) {
 	a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
 	a.fillBox(bar, a.pane)
 	if a.logs.visible {
+		if tools.prev.w > 0 {
+			a.toolIcon(tools.prev, iconLeft, a.overTool(tools.prev), false)
+			a.toolIcon(tools.next, iconRight, a.overTool(tools.next), false)
+		}
 		if tools.pick.w > 0 {
 			a.dropdownButton(tools.pick, a.logs.current.icon, a.logs.current.label)
 		}

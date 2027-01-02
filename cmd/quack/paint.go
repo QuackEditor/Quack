@@ -99,6 +99,11 @@ func (s scale) fontPixels(size float64) float64 {
 	return float64(s.px(int(math.Floor(size)))+s.px(int(math.Ceil(size)))) / 2
 }
 
+// Use the same percentage and pixel rounding for code and commit rows.
+func (p *preferences) linePixels(size float64) int {
+	return int(size*float64(p.LineHeight)/100) + 1
+}
+
 // The baseline of code within its line.
 func (a *app) codeBaseline(size float64) int { return (a.lh+int(math.Round(size)))/2 - 2 }
 
@@ -176,7 +181,7 @@ func (a *app) fonts() {
 	p.graphStrong = p.systemFonts.strongFacePixels(p.scale.fontPixels(a.prefs.InterfaceSize))
 	advance, _ := p.code.GlyphAdvance('M')
 	p.cw = max(1, p.logical(advance.Round()))
-	p.lh = int(size*float64(a.prefs.LineHeight)/100) + 1
+	p.lh = a.prefs.linePixels(size)
 	p.resetAtlas()
 }
 func (p *painter) resetAtlas() {

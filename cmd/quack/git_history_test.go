@@ -1039,6 +1039,29 @@ func TestHistoryOpensOnPress(t *testing.T) {
 	}
 }
 
+func TestHistoryLineHeight(t *testing.T) {
+	a := scrollApp()
+	a.Width, a.h = 480, 700
+	a.graph = &gitHistory{columns: 1, rows: make([]historyCommit, 5)}
+	a.git.branch = "main"
+	a.prefs.GraphPanel = true
+	a.prefs.FontSize = 24
+	for _, tc := range []struct {
+		size         float64
+		height, want int
+	}{{16, 120, 20}, {16, 150, 25}, {16, 200, 33}, {20, 150, 31}, {17.5, 180, 32}} {
+		a.prefs.InterfaceSize, a.prefs.LineHeight = tc.size, tc.height
+		s := a.graphPane()
+		if s.stride != tc.want {
+			t.Fatalf("interface %g at %d%%: stride %d, want %d", tc.size, tc.height, s.stride, tc.want)
+		}
+		y := s.origin() + 2*tc.want
+		if a.historyAt(100, y-1) != 1 || a.historyAt(100, y) != 2 {
+			t.Fatalf("hit targets do not follow %dpx rows", tc.want)
+		}
+	}
+}
+
 func TestHistoryTextFollowsInterfaceSize(t *testing.T) {
 	a := scrollApp()
 	a.win = &window{pixelScale: 1.7}

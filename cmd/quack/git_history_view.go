@@ -559,7 +559,7 @@ func (a *app) drawCommits(s scrollList) {
 			}
 			over := i == hover && a.mx >= b.x && a.mx < b.x+b.w
 			fg := a.refColor(c.refs[j], tint)
-			a.historyBadge(b.x, mid, b.w, a.graphPx(20), bg, fg, h.currentBranch(c.refs[j]) || over)
+			a.historyBadge(b.x, mid, b.w, min(a.graphPx(20), s.stride-2), bg, fg, h.currentBranch(c.refs[j]) || over)
 			a.graphNote(b.x+a.graphPx(historyBadgePad), mid+a.graphPx(5), b.text, fg)
 		}
 		if l.more.w > 0 {

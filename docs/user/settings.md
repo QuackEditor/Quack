@@ -40,7 +40,7 @@ See the [project settings example](project.md#override-the-defaults) for the loc
 
 **[Keyboard mode](keys.md)** switches between Regular, Vim and Emacs.
 
-**Clear caches** resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
+**Clear caches** resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars, failed lookups and cached extension indexes and images across projects. See [caches and saved data](storage.md) for folder locations on each platform. Your preferences, open tabs, drafts and undo history stay intact.
 
 **[Language servers (LSP)](servers.md)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 

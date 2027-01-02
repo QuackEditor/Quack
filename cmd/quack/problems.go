@@ -425,7 +425,7 @@ func (a *app) problemsLimits() (space, least, most int) {
 		// Allow a wrapped prompt to redraw without scrolling its first
 		// rows into history when the dock is dragged to its minimum.
 		least = clamp(2*panelHeaderHeight+1+4*a.lh, least, most)
-	} else if a.hasProblemSummary() {
+	} else if a.hasPanelToolbar() {
 		least = min(most, least+problemsBar+1)
 	}
 	return space, least, most
@@ -486,16 +486,19 @@ func (a *app) problemsHeader() box {
 	return b
 }
 
-func (a *app) hasProblemSummary() bool {
-	if a.session == nil || !a.ProblemsPanel || a.logs.visible || a.termVisible() {
+func (a *app) hasPanelToolbar() bool {
+	if a.logs.visible {
+		return a.logs.current != nil
+	}
+	if a.session == nil || !a.ProblemsPanel || a.termVisible() {
 		return false
 	}
 	n, w := a.problemCounts()
 	return n+w > 0
 }
 
-func (a *app) problemSummaryBar(header box) box {
-	if !a.hasProblemSummary() {
+func (a *app) panelToolbar(header box) box {
+	if !a.hasPanelToolbar() {
 		return box{}
 	}
 	header.y += header.h
@@ -505,7 +508,7 @@ func (a *app) problemSummaryBar(header box) box {
 // Only the first row is a resize handle. Both rows contain buttons.
 func (a *app) panelToolsAt(x, y int) bool {
 	h := a.problemsHeader()
-	return h.has(x, y) || y >= h.y+h.h && y < h.y+2*h.h && a.problemSummaryBar(h).has(x, y)
+	return h.has(x, y) || y >= h.y+h.h && y < h.y+2*h.h && a.panelToolbar(h).has(x, y)
 }
 
 func (a *app) problemsClose() box {
@@ -608,6 +611,13 @@ func (a *app) drawProblemCopy(button box, copied bool) {
 	a.iconIn(button, icon, color)
 }
 
+func (a *app) panelListInset() int {
+	if a.hasPanelToolbar() {
+		return 2*problemsBar + 1
+	}
+	return problemsBar
+}
+
 func (a *app) problemsList() scrollList {
 	if a.termVisible() {
 		if a.term.current == nil {
@@ -622,10 +632,7 @@ func (a *app) problemsList() scrollList {
 	if a.logs.visible {
 		return a.outputList(b)
 	}
-	inset := problemsBar
-	if a.hasProblemSummary() {
-		inset += problemsBar + 1
-	}
+	inset := a.panelListInset()
 	return scrollList{
 		header: b.y, inset: inset, pos: &a.session.problems.row, stride: problemStep, pad: treePad,
 		height: b.h - inset, count: len(a.problemRows()), motion: &a.sideMotion,
@@ -792,15 +799,24 @@ func (a *app) problemSummaryLayout(bar box) (problemSummary, box) {
 	return s, button
 }
 
-func (a *app) drawProblemSummary(bar box, tools panelTools) {
+func (a *app) drawPanelToolbar(bar box, tools panelTools) {
 	mid := bar.y + bar.h/2
 	a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
 	a.fillBox(bar, a.pane)
-	x := a.drawProblemCounts(bar.x+problemCountGap, mid, tools.summary.counts)
-	if files := tools.summary.files; files != "" {
-		a.note(x, mid+4, files, a.dim)
+	if a.logs.visible {
+		if tools.pick.w > 0 {
+			a.dropdownButton(tools.pick, a.logs.current.icon, a.logs.current.label)
+		}
+		if tools.clear.w > 0 {
+			a.toolIcon(tools.clear, iconTrash, a.overTool(tools.clear), false)
+		}
+	} else {
+		x := a.drawProblemCounts(bar.x+problemCountGap, mid, tools.summary.counts)
+		if files := tools.summary.files; files != "" {
+			a.note(x, mid+4, files, a.dim)
+		}
 	}
-	if tools.copy.w > 0 && a.overTool(bar) {
+	if tools.copy.w > 0 && (a.logs.visible || a.overTool(bar)) {
 		a.drawProblemCopy(tools.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
 	}
 	a.clip = a.problemsPanel()
@@ -814,7 +830,7 @@ func (a *app) drawProblems() {
 	}
 	rows := a.problemRows()
 	a.full()
-	if !a.logs.visible && !a.termVisible() {
+	if !a.termVisible() {
 		a.fillBox(b, a.bg)
 	} else {
 		a.fillBox(b, a.pane)
@@ -830,8 +846,8 @@ func (a *app) drawProblems() {
 		a.drawTerminals(b, panelTabPad)
 		return
 	}
-	if bar := a.problemSummaryBar(header); bar.h > 0 {
-		a.drawProblemSummary(bar, tools)
+	if bar := a.panelToolbar(header); bar.h > 0 {
+		a.drawPanelToolbar(bar, tools)
 	}
 	s := a.problemsList()
 	divider := a.drawY(s.top())

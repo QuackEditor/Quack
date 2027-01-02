@@ -18,24 +18,22 @@ type panelTools struct {
 func (a *app) panelTools() panelTools {
 	b := a.problemsHeader()
 	t := panelTools{close: a.problemsClose()}
-	right := t.close.x
-	take := func() box {
-		if right-b.x < 125+problemsBar {
-			return box{}
+	if bar := a.panelToolbar(b); bar.w >= problemsBar {
+		if a.logs.visible {
+			t.pick = bar
+			for _, button := range []*box{&t.copy, &t.clear} {
+				if t.pick.w < 2*problemsBar {
+					break
+				}
+				*button = panelClose(t.pick)
+				t.pick.w -= problemsBar
+			}
+			t.pick.w = min(t.pick.w, max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
+		} else {
+			t.summary, t.copy = a.problemSummaryLayout(bar)
 		}
-		right -= problemsBar
-		return box{right, b.y, problemsBar, b.h}
 	}
-	if a.logs.visible && a.logs.current != nil {
-		t.copy = take()
-		t.clear = take()
-	} else if bar := a.problemSummaryBar(b); bar.w >= problemsBar {
-		t.summary, t.copy = a.problemSummaryLayout(bar)
-	}
-	space := max(0, right-b.x)
-	if a.logs.visible && a.logs.current != nil {
-		space = max(0, space-problemsBar-4)
-	}
+	space := max(0, t.close.x-b.x)
 	tabWidth := func(label string) int {
 		return toolIconSpace + a.width(&a.small, label) + 2*panelTabPad
 	}
@@ -52,12 +50,6 @@ func (a *app) panelTools() panelTools {
 	t.terminal = box{b.x, b.y, tw, b.h}
 	t.problems = box{b.x + tw, b.y, pw, b.h}
 	t.output = box{t.problems.x + pw, b.y, ow, b.h}
-	if a.logs.visible && a.logs.current != nil {
-		w := min(max(0, right-t.output.x-t.output.w-4), max(120, a.width(&a.small, a.logs.current.label)+32+toolIconSpace))
-		if w > 0 {
-			t.pick = box{right - w, b.y, w, b.h}
-		}
-	}
 	return t
 }
 func (t panelTools) hit(x, y int) bool {
@@ -70,15 +62,6 @@ func (a *app) drawPanelTools() panelTools {
 	a.toolTab(t.terminal, iconTerminal, "Terminal", a.termVisible())
 	a.toolTabWithBadge(t.problems, iconAlertTriangle, "Problems", !a.logs.visible && !a.termVisible(), t.problemBadge)
 	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
-	if t.pick.w > 0 {
-		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
-	}
-	if t.clear.w > 0 {
-		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
-	}
-	if a.logs.visible && t.copy.w > 0 {
-		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
-	}
 	return t
 }
 
@@ -120,8 +103,9 @@ func (a *app) pressPanelTools(e event) {
 }
 
 func (a *app) outputList(b box) scrollList {
+	inset := a.panelListInset()
 	ch := a.logs.current
-	s := scrollList{header: b.y, inset: problemsBar, stride: max(16, a.lh), pad: treePad, height: b.h - problemsBar, motion: &a.sideMotion}
+	s := scrollList{header: b.y, inset: inset, stride: max(16, a.lh), pad: treePad, height: b.h - inset, motion: &a.sideMotion}
 	if ch == nil {
 		s.pos = &a.logs.emptyRow
 		return s

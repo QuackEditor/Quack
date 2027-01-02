@@ -32,6 +32,12 @@ func TestPanelHeaders(t *testing.T) {
 		if name == "output" {
 			r.h = a.px(close.h)
 			mid = r.y + a.px(close.h/2)
+			panel := a.problemsPanel()
+			body := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(a.px(panel.y+panel.h) - r.y), -1, 0, a.bg}
+			toolbar := quad{uint16(r.x), uint16(r.y + r.h), uint16(r.w), uint16(a.px(2*close.h) - r.h), -1, 0, a.pane}
+			if !slices.Contains(a.list, body) || !slices.Contains(a.list, toolbar) {
+				t.Errorf("output at %v: missing content or toolbar background", a.scale)
+			}
 		}
 		bg := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.top}
 		icon := quad{uint16(a.px(a.mx) - 6), uint16(mid - 6), 12, 12, 999, 0, a.fg}
@@ -121,7 +127,8 @@ func TestPanelContentResize(t *testing.T) {
 	for _, output := range []bool{false, true} {
 		if output {
 			a.logs.current = &outputChannel{label: "Go Tests"}
-			a.logs.current.add(parseOutput("first\nsecond\nthird\nfourth", nil))
+			a.logs.current.report = true // Keep the first row fixed when the toolbar makes the log overflow.
+			a.logs.current.add(parseOutput("first\nsecond\nthird\nfourth\nfifth\nsixth", nil))
 			a.showOutputPanel(true)
 		}
 		for _, dpi := range []scale{1.25, 1.5, 163.0 / 96, 1.75} {
@@ -203,7 +210,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 func TestPanelProblemsSummaryWidths(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
-	bar := a.problemSummaryBar(a.problemsHeader())
+	bar := a.panelToolbar(a.problemsHeader())
 	compact := problemLabels{"1", "41"}
 	for _, want := range []problemSummary{
 		{counts: compact, files: "in 2 files"},
@@ -226,12 +233,12 @@ func TestPanelProblemsSummary(t *testing.T) {
 	a.showOutputPanel(true)
 	tools := a.panelTools()
 	b := tools.problems
-	if tools.problemBadge != "42" || tools.pick.w == 0 || tools.output.x+tools.output.w > tools.pick.x || tools.copy.y != b.y {
+	if tools.problemBadge != "42" || tools.pick.w == 0 || tools.pick.x != a.Width || tools.pick.y != b.y+b.h || tools.clear.y != tools.pick.y || tools.copy.y != tools.pick.y || tools.copy.x+tools.copy.w != a.w || a.problemsList().top() != tools.pick.y+tools.pick.h+1 {
 		t.Fatal("output header lost the tab or channel controls", tools)
 	}
 	clickAt(a, b.x+b.w-panelTabPad-1, b.y+b.h/2)
 	tools = a.panelTools()
-	bar := a.problemSummaryBar(a.problemsHeader())
+	bar := a.panelToolbar(a.problemsHeader())
 	if bar.h != problemsBar || bar.y != b.y+b.h || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
 		t.Fatal("summary must be above the scrollable rows", tools, bar)
 	}
@@ -248,7 +255,7 @@ func TestPanelProblemsSummary(t *testing.T) {
 	for _, y := range []int{bar.y - 1, bar.y, bar.y + bar.h - 1, bar.y + bar.h} {
 		a.my = y
 		a.list = a.list[:0]
-		a.drawProblemSummary(bar, tools)
+		a.drawPanelToolbar(bar, tools)
 		visible := slices.ContainsFunc(a.list, func(q quad) bool { return q.u == 990 })
 		if visible != bar.has(a.mx, y) {
 			t.Fatal("unexpected summary copy visibility", y, visible)

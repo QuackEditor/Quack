@@ -28,7 +28,7 @@ func TestOutputDropdownAnchor(t *testing.T) {
 			t.Fatal("expected view and log icons in dropdown")
 		}
 		l := a.treeMenuLayout()
-		if l.panel.y <= b.y+b.h || l.panel.x+l.panel.w != b.x+b.w || panel.w != 0 && panel != l.panel {
+		if l.panel.y <= b.y+b.h || l.panel.x != b.x || panel.w != 0 && panel != l.panel {
 			t.Fatalf("button %+v, popup %+v, previous %+v", b, l.panel, panel)
 		}
 		panel = l.panel

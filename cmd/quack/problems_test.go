@@ -347,7 +347,7 @@ func TestProblemsResize(t *testing.T) {
 	normal := a.problemsHeight()
 	h := a.problemsHandle()
 	tools := a.panelTools()
-	x, y := (tools.problems.x+tools.problems.w+tools.copy.x)/2, h.y+h.h/2
+	x, y := (tools.problems.x+tools.problems.w+tools.close.x)/2, h.y+h.h/2
 	drag := func(to int) {
 		a.mouse(event{kind: evDown, button: 1, clicks: 1, x: x, y: a.problemsPanel().y})
 		a.mouse(event{kind: evMouse, x: x, y: to})
@@ -506,11 +506,11 @@ func TestProblemsCopy(t *testing.T) {
 		a.w = width
 		b := a.panelTools().copy
 		close := a.problemsClose()
-		if b.x+b.w > close.x || close.x+close.w != a.w {
+		if b.x != close.x || b.y != close.y+close.h || close.x+close.w != a.w {
 			t.Fatal("misaligned Problems controls", b, close)
 		}
 		for _, button := range []box{b, close} {
-			if button.w != problemsBar || button.h != problemsBar || button.y != a.problemsHeader().y || !a.overProblemsButton(button.x, button.y) {
+			if button.w != problemsBar || button.h != problemsBar || !a.overProblemsButton(button.x, button.y) {
 				t.Fatal("button does not fill the header", button)
 			}
 		}

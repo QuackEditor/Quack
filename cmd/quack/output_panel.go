@@ -10,8 +10,7 @@ import (
 type panelTools struct {
 	tabPad                                               int
 	terminal, output, problems, pick, copy, clear, close box
-	problemsTitle, files                                 string
-	summaryWidth                                         int
+	problemsTitle                                        string
 }
 
 func (a *app) panelTools() panelTools {
@@ -25,38 +24,24 @@ func (a *app) panelTools() panelTools {
 		right -= problemsBar
 		return box{right, b.y, problemsBar, b.h}
 	}
-	if !a.termVisible() && !a.logs.visible && len(a.problems.shown) > 0 || a.logs.visible && a.logs.current != nil {
-		t.copy = take()
-	}
 	if a.logs.visible && a.logs.current != nil {
+		t.copy = take()
 		t.clear = take()
+	} else if bar := a.problemSummaryBar(b); bar.w >= problemsBar {
+		t.copy = panelClose(bar)
 	}
 	space := max(0, right-b.x)
 	if a.logs.visible && a.logs.current != nil {
 		space = max(0, space-problemsBar-4)
 	}
 	t.problemsTitle = "Problems"
+	if n, w := a.problemCounts(); n+w > 0 {
+		t.problemsTitle += " " + strconv.Itoa(n+w)
+	}
 	const minPad, maxPad = 4, 15
 	tw := toolIconSpace + a.width(&a.small, "Terminal") + 2*maxPad
 	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)
 	ow := toolIconSpace + a.width(&a.small, "Output")
-	if n, w := a.problemCounts(); n+w > 0 {
-		// Prefer the severity breakdown, then a single total when space is tight.
-		room := space - tw - pw - ow - 4*minPad
-		counts := a.problemCountsWidth(n, w)
-		if room >= counts {
-			// The trailing gap in drawProblemCounts balances the leading gap.
-			t.summaryWidth = counts
-			files := "in " + plural(len(a.problems.shown), "file")
-			if full := problemCountGap + counts + a.width(&a.small, files); full <= room {
-				t.files, t.summaryWidth = files, full
-			}
-			pw += t.summaryWidth
-		} else {
-			t.problemsTitle += " " + strconv.Itoa(n+w)
-			pw = toolIconSpace + a.width(&a.small, t.problemsTitle)
-		}
-	}
 	if space < tw*3 {
 		tw = min(24, space/3)
 	}
@@ -95,25 +80,14 @@ func (a *app) drawPanelTools() panelTools {
 	a.clip = a.problemsHeader()
 	a.toolTab(t.terminal, iconTerminal, "Terminal", a.termVisible())
 	a.toolTab(t.output, iconOutput, "Output", a.logs.visible)
-	active := !a.logs.visible && !a.termVisible()
-	label := a.toolTabLabel(t.problems, iconAlertTriangle, t.problemsTitle, active, t.summaryWidth)
-	if t.summaryWidth > 0 {
-		n, w := a.problemCounts()
-		mid := label.y + label.h/2
-		x := a.drawProblemCounts(label.x+label.w+problemCountGap, mid, n, w)
-		if t.files != "" {
-			a.note(x, mid+4, t.files, a.dim)
-		}
-		label.w += t.summaryWidth
-	}
-	a.underline(label, active && label.w > 0)
+	a.toolTab(t.problems, iconAlertTriangle, t.problemsTitle, !a.logs.visible && !a.termVisible())
 	if t.pick.w > 0 {
 		a.dropdownButton(t.pick, a.logs.current.icon, a.logs.current.label)
 	}
 	if t.clear.w > 0 {
 		a.toolIcon(t.clear, iconTrash, a.overTool(t.clear), false)
 	}
-	if t.copy.w > 0 {
+	if a.logs.visible && t.copy.w > 0 {
 		a.drawProblemCopy(t.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
 	}
 	return t

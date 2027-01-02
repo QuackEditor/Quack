@@ -166,7 +166,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 	a := problemsApp(t)
 	a.showProblemsPanel()
 	for _, width := range []int{600, 204, 180, 90} {
-		a.w = a.Width + width + 2*problemsBar // Allow room for Copy and Close.
+		a.w = a.Width + width + problemsBar // Allow room for Close.
 		tools := a.panelTools()
 		p, o := tools.problems, tools.output
 		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != o.x || o.x+o.w != p.x || p.x+p.w > tools.close.x || tools.copy.w > 0 && p.x+p.w > tools.copy.x {
@@ -187,14 +187,10 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 			}
 			continue
 		}
-		if width == 600 {
-			if tools.problemsTitle != "Problems" || tools.files != "in 2 files" || tools.summaryWidth == 0 {
-				t.Fatal("missing inline breakdown", tools)
-			}
-		} else if tools.problemsTitle != "Problems 42" {
+		if tools.problemsTitle != "Problems 42" {
 			t.Fatal("missing problem count", tools)
 		}
-		left := p.w - toolIconSpace - a.width(&a.small, tools.problemsTitle) - tools.summaryWidth
+		left := p.w - toolIconSpace - a.width(&a.small, tools.problemsTitle)
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
 		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
@@ -208,20 +204,35 @@ func TestPanelProblemsSummary(t *testing.T) {
 	a.showOutputPanel(true)
 	tools := a.panelTools()
 	b := tools.problems
-	if tools.problemsTitle != "Problems" || tools.files != "in 2 files" || tools.summaryWidth != problemCountGap+a.problemCountsWidth(1, 41)+a.width(&a.small, tools.files) {
-		t.Fatal("missing severity counts or repeated total", tools)
-	}
-	if tools.pick.w == 0 || b.x+b.w > tools.pick.x {
-		t.Fatal("summary overlaps channel picker", tools)
+	if tools.problemsTitle != "Problems 42" || tools.pick.w == 0 || b.x+b.w > tools.pick.x || tools.copy.y != b.y {
+		t.Fatal("output header lost the total or channel controls", tools)
 	}
 	clickAt(a, b.x+b.w-tools.tabPad-1, b.y+b.h/2)
-	if a.logs.visible || !a.ProblemsPanel || a.drag != "" {
-		t.Fatal("clicking the file count should activate Problems")
+	tools = a.panelTools()
+	bar := a.problemSummaryBar(a.problemsHeader())
+	if bar.h != problemsBar || bar.y != b.y+b.h || tools.copy != panelClose(bar) || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
+		t.Fatal("summary must be above the scrollable rows", tools, bar)
+	}
+	a.focused = true
+	a.mx, a.my = tools.copy.x+2, tools.copy.y+2
+	if _, hint := a.extensionToolHint(); hint != "Copy all" {
+		t.Fatal("missing summary copy hint", hint)
+	}
+	a.drawProblems()
+	for _, want := range []struct {
+		b box
+		c ink
+	}{{a.problemsPanel(), a.bg}, {bar, a.pane}} {
+		r := a.drawRect(want.b)
+		if !slices.Contains(a.list, quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, want.c}) {
+			t.Fatal("wrong problems background", want)
+		}
 	}
 	a.prefs.EnableLSP = false
-	if empty := a.panelTools(); empty.problemsTitle != "Problems" || empty.summaryWidth != 0 || empty.files != "" {
+	if empty := a.panelTools(); empty.problemsTitle != "Problems" || empty.copy.w != 0 || a.problemsList().top() != b.y+b.h {
 		t.Fatal("stale problem summary", empty)
 	}
+
 }
 
 func TestTerminalTabBackground(t *testing.T) {

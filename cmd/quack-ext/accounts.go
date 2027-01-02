@@ -27,7 +27,6 @@ import (
 // the token.
 type login struct {
 	Session bool     `json:"session,omitempty"`
-	Native  bool     `json:"native,omitempty"`
 	Server  string   `json:"server"` // with the port, if it isn't 443
 	Name    string   `json:"name"`
 	Command []string `json:"command,omitempty"`
@@ -366,7 +365,7 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 	token, err := "", error(nil)
 	switch {
 	case v.APIKey != nil:
-		if strings.HasPrefix(l.Name, "session-") {
+		if !strings.HasPrefix(l.Name, "os-") {
 			return signedIn{}, signedOut("Set the %s API key again", v.Title)
 		}
 		token, err = keyCredential(l.Name).load(ctx)
@@ -374,7 +373,7 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 			return signedIn{}, signedOut("Set the %s API key again", v.Title)
 		}
 	case l.Git != "":
-		token, err = gitCredential(ctx, "fill", "host="+l.Git+"\n")
+		token, err = gitCredential(ctx, l.Git)
 	case len(l.Command) > 0:
 		token, err = s.runTokenCommand(ctx, id, l.Command)
 	default:
@@ -468,17 +467,17 @@ func (s *accountStore) runTokenCommand(ctx context.Context, id string, args []st
 	return validToken(out)
 }
 
-func gitCredential(ctx context.Context, action, fields string) (string, error) {
+func gitCredential(ctx context.Context, host string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd, err := accountProgram(ctx, "git", "-c", "credential.interactive=false", "-c", "core.askPass=", "credential", action)
+	cmd, err := accountProgram(ctx, "git", "-c", "credential.interactive=false", "-c", "core.askPass=", "credential", "fill")
 	if err != nil {
 		return "", err
 	}
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "GIT_ASKPASS=", "SSH_ASKPASS=")
-	cmd.Stdin = strings.NewReader("protocol=https\n" + fields + "\n")
+	cmd.Stdin = strings.NewReader("protocol=https\nhost=" + host + "\n\n")
 	out, err := cmd.Output()
-	if err != nil || action != "fill" {
+	if err != nil {
 		return "", err
 	}
 	for _, line := range strings.Split(string(out), "\n") {
@@ -593,7 +592,7 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 		}
 	case o.kind == "git":
 		in.Git = gitServer(v, server)
-		if in.token, err = gitCredential(ctx, "fill", "host="+in.Git+"\n"); err != nil {
+		if in.token, err = gitCredential(ctx, in.Git); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
@@ -639,7 +638,6 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 		if in.Name, err = s.whoAmI(ctx, id, in); err != nil {
 			return nil, err
 		}
-		in.Native = true
 		if !s.credential(in.login).save(ctx, in.token) {
 			in.Session = true
 			s.ask(ctx, "ui.notify", extbridge.Notice{Text: "The system keyring could not save the token, so the login ends with this window", Level: "warning"})

@@ -952,15 +952,6 @@ func TestWebViewBackgroundTabs(t *testing.T) {
 	}
 }
 
-func TestWorldWebTabMigration(t *testing.T) {
-	a := scrollApp()
-	a.queueWebViews(&world{WebTab: &savedWebView{Extension: "test.one", View: "chat", Index: 1, Active: true, Pinned: true}})
-	w := a.captureWorld()
-	if w.WebTab != nil || len(w.WebTabs) != 1 || w.WebTabs[0].Index != 1 || !w.WebTabs[0].Active || !w.WebTabs[0].Pinned {
-		t.Fatal("lost the single tab from a previous session", w.WebTabs)
-	}
-}
-
 func TestWorldWebTabsPartialRestore(t *testing.T) {
 	a := webSideApp(t)
 	x := &a.extensions

@@ -8,7 +8,6 @@ Some extensions can use your account on a service. Quack asks for the login, not
 - Quack checks whose token it is. If the login is missing or belongs to someone else, the request fails. It never uses another login instead, and ignores `GH_TOKEN` and other variables that end in `_TOKEN`.
 - Before an extension changes something with your login, Quack shows the account, the address and the content. Nothing is sent until you choose **Send**.
 - Quack saves pasted tokens and API keys in macOS Keychain, Windows Credential Manager or a Linux Secret Service keyring. On Linux, make sure your desktop keyring is running and unlocked. If Quack cannot save a new credential, it warns you and keeps it in memory for this session.
-- Older credentials saved through Git migrate on first use. Quack checks that the keyring can return the secret before asking Git to remove its copy.
 
 A login from Git may lack the rights that a service wants for its API. `git push` can use another account than the login, for example your SSH key.
 

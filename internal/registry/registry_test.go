@@ -35,6 +35,7 @@ func TestIndex(t *testing.T) {
 		func(e *Entry) { e.ScreenshotPaths = []string{"../foo"} },
 		func(e *Entry) { e.ScreenshotPaths = []string{"a", "b"} },
 		func(e *Entry) { e.Screenshots = []string{"../foo"} },
+		func(e *Entry) { e.Screenshots = []string{shot, shot, shot, shot} },
 		func(e *Entry) { e.Screenshots2x = map[string]string{shot: "../foo"} },
 		func(e *Entry) { e.Screenshots2x = map[string]string{strings.Repeat("c", 64): shot} },
 		func(e *Entry) { e.Commit = "HEAD" },

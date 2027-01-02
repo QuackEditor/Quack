@@ -357,9 +357,7 @@ func TestTabAppearancePreview(t *testing.T) {
 
 func TestSettingsValueDoubleClick(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, key := range []string{"QUACK_SCALE", "QE_SCALE", "QC_SCALE"} {
-		t.Setenv(key, "")
-	}
+	t.Setenv("QUACK_SCALE", "")
 	for _, tc := range []struct {
 		group  preferenceCategory
 		less   setting

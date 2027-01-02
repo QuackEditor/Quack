@@ -78,8 +78,7 @@ func installLauncher() error {
 		if err := os.MkdirAll(filepath.Dir(file.name), 0755); err != nil {
 			return err
 		}
-		// Older managed launchers owned only the SVG. Check for a
-		// conflicting PNG before updating any files.
+		// Check for a conflicting PNG before updating any files.
 		if file.name == path || (managed && file.name == svg) {
 			continue
 		}

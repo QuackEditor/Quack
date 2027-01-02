@@ -421,17 +421,6 @@ func TestTerminalSections(t *testing.T) {
 	}
 }
 
-func TestTerminalLegacySections(t *testing.T) {
-	a := problemsApp(t)
-	a.restoreTerminals(&savedTerminals{Visible: true, Current: 1, Tabs: []savedTermTab{
-		{Panes: []savedTermPane{{ID: 1, Local: true}}},
-		{Active: 1, Panes: []savedTermPane{{ID: 2, Local: true}, {ID: 3, Local: true}}},
-	}})
-	if len(a.term.sections) != 2 || a.term.current.active.id != 3 || a.term.sections[0].active.id != 2 || a.term.sections[0].tabs[0].id != 1 {
-		t.Fatal("previous split layout lost a shell or its selection")
-	}
-}
-
 func TestTerminalRestoreBackground(t *testing.T) {
 	for _, visible := range []bool{false, true} {
 		a := problemsApp(t)

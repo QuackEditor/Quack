@@ -66,8 +66,7 @@ func forwardFile(ctx context.Context, path string) error {
 	}
 }
 
-// A folder-only editor replies with 1 on connection. Require a distinct
-// acknowledgement for files so an older window can't drop the filename.
+// Check that the peer accepted the requested activation type.
 func activationAck(file string) byte {
 	if strings.HasPrefix(file, "quack://") {
 		return 5

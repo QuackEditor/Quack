@@ -49,12 +49,7 @@ func (s scale) fit(area box) scale {
 }
 
 func scaleOverride() float64 {
-	for _, key := range []string{"QUACK_SCALE", "QE_SCALE", "QC_SCALE"} {
-		if v := envScale(key); v > 0 {
-			return v
-		}
-	}
-	return 0
+	return envScale("QUACK_SCALE")
 }
 
 const minScale, maxScale, scaleStep = 75, 400, 25

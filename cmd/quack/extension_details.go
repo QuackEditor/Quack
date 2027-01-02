@@ -100,7 +100,7 @@ func (a *app) screenshotGallery(c settingsColumn, e listing, paint bool) int {
 	cols := clamp((c.w+gap)/(170+gap), 1, extbridge.MaxScreenshots)
 	width := max(1, (c.w-(cols-1)*gap)/cols)
 	top, row := c.y, 0
-	shots := e.Gallery()
+	shots := e.Screenshots
 	zoom := a.settings.discovery.zoom
 	for i, hash := range shots {
 		if i > 0 && i%cols == 0 {

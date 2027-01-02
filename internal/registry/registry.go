@@ -146,7 +146,7 @@ func (e Entry) validate() error {
 		return errors.New("too many categories")
 	case len(e.Readme) > MaxReadme || len(e.ReadmeMarkdown) > MaxReadme:
 		return errors.New("readme too large")
-	case len(e.Screenshots) > 6:
+	case len(e.Screenshots) > extbridge.MaxScreenshots:
 		return errors.New("too many screenshots")
 	case e.Icon != "" && !digest.MatchString(e.Icon):
 		return errors.New("invalid icon digest")

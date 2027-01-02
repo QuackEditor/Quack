@@ -73,10 +73,10 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	if p != defaults() {
 		t.Fatal(p)
 	}
-	s := session{Font: 20}
+	s := session{Font: 20, FontBase: 16}
 	s.setFontBase(16)
 	if s.Font != 20 {
-		t.Fatal("lost zoom from old session")
+		t.Fatal("lost zoom with unchanged default")
 	}
 	s.setFontBase(18)
 	if s.Font != 18 {
@@ -88,7 +88,7 @@ func TestSettingsDefaultsAndZoom(t *testing.T) {
 	must(t, os.WriteFile(path, []byte("{\"FontSize\":500,\"Theme\":\"missing\",\"LineHeight\":0}"), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.FontSize != 36 || p.InterfaceSize != 36 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.InlineHints || !p.SmoothCaretBlink || !p.StartupAnimation || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
+	if p.FontSize != 36 || p.InterfaceSize != 16 || p.LineHeight != 120 || p.Theme != "Quack" || !p.LineNumbers || !p.FontLigatures || !p.IndentGuides || !p.InlineHints || !p.SmoothCaretBlink || !p.StartupAnimation || p.ScrollSpeed != 1 || !p.OverscrollBounce || !p.ScrollPastEnd {
 		t.Fatal(p)
 	}
 }
@@ -127,28 +127,16 @@ func TestHalfFontSizes(t *testing.T) {
 	}
 }
 
-// Earlier releases stored whole sizes and fail to open a project otherwise.
 func TestSessionFontSize(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	root := t.TempDir()
 	s, err := openSession(root)
 	must(t, err)
 	path := s.state
-	s.close()
-	must(t, os.WriteFile(path, []byte(`{"Font":20,"FontBase":18}`), 0600))
-	s, err = openSession(root)
-	must(t, err)
-	if s.Font != 20 || s.FontBase != 18 {
-		t.Fatal("earlier session", s.Font, s.FontBase)
-	}
 	s.Font, s.FontBase = 16.5, 17.5
 	data, err := json.Marshal(s)
 	must(t, err)
 	s.close()
-	var old struct{ Font, FontBase int }
-	if err = json.Unmarshal(data, &old); err != nil || old.Font != 0 {
-		t.Fatal("not readable by an earlier release", old, err)
-	}
 	must(t, os.WriteFile(path, data, 0600))
 	s, err = openSession(root)
 	must(t, err)
@@ -219,7 +207,7 @@ func TestScrollControls(t *testing.T) {
 		want float64
 	}{
 		{`{"ScrollFactor":0.1,"SmoothScroll":true}`, 1},
-		{`{"ScrollFactor":0.8,"SmoothScroll":false}`, 0},
+		{`{"ScrollFactor":0.8,"SmoothScroll":false}`, 1},
 		{`{"SmoothScroll":false,"ScrollSpeed":2.5}`, 2.5},
 		{`{"ScrollSpeed":12}`, maxScrollSpeed}, {`{"ScrollSpeed":1.1}`, 1.1}, {`{"ScrollSpeed":-1}`, 0}, {`{"ScrollSpeed":0.326}`, 0.33},
 	} {
@@ -305,8 +293,8 @@ func TestAdaptiveControls(t *testing.T) {
 	must(t, os.WriteFile(path, []byte(`{"ScrollFactor":0.45,"SmoothScroll":true,"AdaptivePower":-1}`), 0600))
 	p, err := loadPreferences()
 	must(t, err)
-	if p.ScrollSpeed != 1 || p.SmoothFactor != 0.45 || p.AdaptivePower != 0 {
-		t.Fatal("legacy smoothing", p)
+	if p.ScrollSpeed != 1 || p.SmoothFactor != defaults().SmoothFactor || p.AdaptivePower != 0 {
+		t.Fatal("unexpected smoothing", p)
 	}
 	must(t, os.WriteFile(path, []byte(`{"ScrollSpeed":1.5,"SmoothFactor":0.8,"ScrollFactor":0.2,"AdaptivePower":8}`), 0600))
 	p, err = loadPreferences()
@@ -443,7 +431,7 @@ func TestCompactInputLayouts(t *testing.T) {
 	}
 }
 
-func TestUpgradeConfigAndRecents(t *testing.T) {
+func TestIgnoreLegacyConfigAndRecents(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", base)
 	t.Setenv("XDG_CONFIG_HOME", base)
@@ -452,14 +440,14 @@ func TestUpgradeConfigAndRecents(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(prev, "snippets.json"), []byte(`{"hi":"hello"}`), 0600))
 	var custom map[string]string
 	must(t, readConfig("snippets.json", &custom))
-	if custom["hi"] != "hello" {
+	if custom != nil {
 		t.Fatal(custom)
 	}
 	must(t, os.WriteFile(filepath.Join(prev, "recent.json"), []byte(`["ssh://example.org/project"]`), 0600))
 	must(t, rememberProject(base))
 	list, err := loadRecent()
 	must(t, err)
-	if len(list) != 2 || list[0].root != base || list[1].name != "project" {
+	if len(list) != 1 || list[0].root != base {
 		t.Fatal(list)
 	}
 }

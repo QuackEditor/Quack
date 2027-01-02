@@ -1039,7 +1039,7 @@ func TestApprovalAfterManifestUpdate(t *testing.T) {
 			w := open(t, program(`await ui.notify("ran")`))
 			updated := strings.Replace(manifest, tc.before, tc.after, 1)
 			must(t, os.WriteFile(filepath.Join(w.dir, "quack.json"), []byte(updated), 0600))
-			m, err := extbridge.ReadInstalledManifest(w.dir)
+			m, err := extbridge.ReadManifest(w.dir)
 			must(t, err)
 			run := func(host *window, grant string) ([]string, *extbridge.Error) {
 				return host.finish(host.call("run", extbridge.Run{Command: "go", Allowed: grant}))

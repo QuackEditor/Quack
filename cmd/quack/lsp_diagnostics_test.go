@@ -85,9 +85,9 @@ func TestDiagnosticStream(t *testing.T) {
 	defer a.stopLSP()
 	c.replies = make(chan lspbridge.Reply, 1)
 	c.receive(strings.NewReader(`{"Report":{"Revision":1}}
-{"Hover":"symbol"}
+{"HoverBlocks":[{"Kind":"paragraph","Parts":[{"Text":"symbol"}]}]}
 {"Report":{"Revision":2}}`))
-	if r := <-c.replies; r.Hover != "symbol" || len(c.reports) != 1 || (<-c.reports).Revision != 2 {
+	if r := <-c.replies; r.HoverBlocks.IndexText() != "symbol" || len(c.reports) != 1 || (<-c.reports).Revision != 2 {
 		t.Fatal("diagnostics displaced a hover reply or lost the latest set")
 	}
 }

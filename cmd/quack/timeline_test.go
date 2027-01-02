@@ -399,7 +399,7 @@ func TestTimelineCurrentAboveEvents(t *testing.T) {
 	must(t, j.store())
 	j.event, j.when = timelineDelete, now.Add(-time.Second).UnixNano()
 	must(t, j.store())
-	j.event, j.when = timelineRestore, now.UnixNano()
+	j.event, j.eventDetail, j.when = timelineRestore, "recovery", now.UnixNano()
 	must(t, j.store())
 	a.loadHistory(name)
 	waitHistory(t, a)

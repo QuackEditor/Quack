@@ -42,7 +42,7 @@ func fakeExtensionHost(mode string) {
 		time.Sleep(20 * time.Second)
 	case "views": // refreshes and pages without an end, and never the rows asked for
 		go io.Copy(io.Discard, os.Stdin)
-		page := extbridge.Page{Run: 1, Title: "Page", Text: strings.Repeat(strings.Repeat("word ", 30)+"\n", 1500)}
+		page := extbridge.Page{Run: 1, Title: "Page", Blocks: pageText(strings.Repeat(strings.Repeat("word ", 30)+"\n", 1500))}
 		for i := uint64(1); ; i++ {
 			for method, data := range map[string]any{"ui.showPage": page, "views.refresh": extbridge.Run{View: "list"}, "ui.setStatus": extbridge.Status{Text: fmt.Sprint(i)}} {
 				write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)})
@@ -175,6 +175,7 @@ func workBesideHost(t *testing.T) (slowest time.Duration, at int) {
 	provider.InlineHints = true
 	a.HintProvider = provider.ID
 	prepareStatusPainter(a)
+	a.markdownFonts = &markdownFonts{body: a.small, strong: a.strong}
 	a.files, a.italic, a.code = a.small, a.small, a.small
 	a.allowTestExtension()
 	step := func(f func()) {

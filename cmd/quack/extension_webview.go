@@ -86,9 +86,6 @@ func (a *app) queueWebViews(w *world) {
 		return
 	}
 	tabs := slices.Clone(w.WebTabs)
-	if len(tabs) == 0 && w.WebTab != nil {
-		tabs = append(tabs, *w.WebTab)
-	}
 	if w.WebSide != nil {
 		// Use the final column width for wrapping and terminal sizing from
 		// the first layout. A resize during activation takes precedence.

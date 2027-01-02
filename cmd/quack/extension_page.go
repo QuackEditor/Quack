@@ -41,7 +41,6 @@ type extensionPage struct {
 type pageBlock struct {
 	start int // in the text of the page
 	text  string
-	runs  []lspbridge.HoverRun
 }
 
 type pageKey struct {
@@ -71,36 +70,31 @@ const (
 
 // Index selectable text in the reader, before the page reaches the UI thread.
 func newExtensionPage(q extbridge.Page) (*extensionPage, error) {
-	invalid := extbridge.Errorf(extbridge.InvalidArgument, "The page is not valid")
-	if q.Blocks != nil {
-		text := q.Blocks.IndexText()
-		if len(text) > 2*extbridge.MaxPage || !utf8.ValidString(text) {
-			return nil, invalid
-		}
-		return &extensionPage{title: extensionText(q.Title, 100), document: q.Blocks, card: hoverCard{text: text}}, nil
+	if len(q.Blocks) == 0 {
+		q.Blocks = markup.Document{{Kind: "space"}}
 	}
-	// Literal diffs and older hosts provide text with byte-indexed runs.
-	if len(q.Text) > 2*extbridge.MaxPage || !utf8.ValidString(q.Text) {
-		return nil, invalid
+	text := q.Blocks.IndexText()
+	if len(text) > 2*extbridge.MaxPage || !utf8.ValidString(text) {
+		return nil, extbridge.Errorf(extbridge.InvalidArgument, "The page is not valid")
 	}
-	last := 0
-	for _, r := range q.Runs {
-		if r.Start < last || r.End <= r.Start || r.End > len(q.Text) || !utf8.RuneStart(q.Text[r.Start]) || r.End < len(q.Text) && !utf8.RuneStart(q.Text[r.End]) {
-			return nil, invalid
-		}
-		last = r.End
+	return &extensionPage{title: extensionText(q.Title, 100), document: q.Blocks, card: hoverCard{text: text}}, nil
+}
+
+// Literal edit previews use fixed-width text and per-line diff colors.
+func newPreviewPage(title, body string) (*extensionPage, error) {
+	if len(body) > 2*extbridge.MaxPage || !utf8.ValidString(body) {
+		return nil, extbridge.Errorf(extbridge.InvalidArgument, "The preview is not valid")
 	}
 	text := strings.Map(func(r rune) rune {
 		if r < ' ' && r != '\n' || r == 0x7f {
 			return ' ' // also one byte
 		}
 		return r
-	}, q.Text)
+	}, body)
 	if text == "" {
 		text = "\n"
 	}
-	p := &extensionPage{title: extensionText(q.Title, 100), card: hoverCard{text: text}}
-	runs := q.Runs
+	p := &extensionPage{title: extensionText(title, 100), card: hoverCard{text: text}}
 	for start := 0; start < len(text); {
 		end, lines := start, 0
 		for end < len(text) && lines < pageBlockLines {
@@ -123,16 +117,6 @@ func newExtensionPage(q extbridge.Page) (*extensionPage, error) {
 			end, lines = end+n, lines+1
 		}
 		b := pageBlock{start: start, text: text[start:end]}
-		for _, r := range runs {
-			if r.Start >= end {
-				break
-			}
-			r.Start, r.End = max(r.Start, start)-start, min(r.End, end)-start
-			b.runs = append(b.runs, r)
-		}
-		for len(runs) > 0 && runs[0].End <= end {
-			runs = runs[1:]
-		}
 		p.blocks = append(p.blocks, b)
 		start = end
 	}
@@ -232,7 +216,7 @@ func (a *app) measurePageText(p *extensionPage, until time.Time) {
 	for p.next < len(p.blocks) && len(c.lines) < maxPageLines {
 		b := p.blocks[p.next]
 		p.next++
-		part := hoverCard{text: b.text, runs: b.runs}
+		part := hoverCard{text: b.text, runs: []lspbridge.HoverRun{{End: len(b.text), Style: lspbridge.CodeBlock}}}
 		part.wrap(a.measureHover(&part), min(c.panel.w, pageWidth), 2*a.cw, true)
 		for _, line := range part.lines {
 			line.start += b.start

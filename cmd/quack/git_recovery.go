@@ -223,12 +223,7 @@ func (d *conflictDraft) matches(next *conflictDraft) bool {
 	return g.KeepBoth == h.KeepBoth && maps.Equal(g.Stages, h.Stages) && maps.EqualFunc(g.Versions, h.Versions, syncFile.same)
 }
 
-// Keep pending recovery records and repository locks together across upgrades.
 func syncDir(base string) string {
-	legacy := filepath.Join(base, "qe", "git-sync")
-	if st, err := os.Stat(legacy); err == nil && st.IsDir() {
-		return legacy
-	}
 	return filepath.Join(base, "quack", "git-sync")
 }
 
@@ -372,58 +367,52 @@ func holdProjects(ctx context.Context, root, project string) (func(), error) {
 			c.Close()
 		}
 	}
-	for _, prefix := range stateNames {
-		parent := filepath.Join(base, prefix)
-		entries, e := os.ReadDir(parent)
-		if os.IsNotExist(e) {
+	parent := filepath.Join(base, "quack")
+	entries, e := os.ReadDir(parent)
+	if e != nil && !os.IsNotExist(e) {
+		return nil, e
+	}
+	for _, d := range entries {
+		if !d.IsDir() || len(d.Name()) != sessionIDLength {
 			continue
 		}
+		dir := filepath.Join(parent, d.Name())
+		data, e := os.ReadFile(filepath.Join(dir, "open-project"))
+		if e != nil {
+			continue
+		}
+		other := string(data)
+		rel, e := filepath.Rel(root, other)
+		if other == project || e != nil || !filepath.IsLocal(rel) {
+			continue
+		}
+		f, e := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR, 0)
 		if e != nil {
 			release()
 			return nil, e
 		}
-		for _, d := range entries {
-			if !d.IsDir() || len(d.Name()) != sessionIDLength {
-				continue
-			}
-			dir := filepath.Join(parent, d.Name())
-			data, e := os.ReadFile(filepath.Join(dir, "open-project"))
-			if e != nil {
-				continue
-			}
-			other := string(data)
-			rel, e := filepath.Rel(root, other)
-			if other == project || e != nil || !filepath.IsLocal(rel) {
-				continue
-			}
-			f, e := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR, 0)
-			if e != nil {
-				release()
-				return nil, e
-			}
-			if lockSession(f) == nil {
-				f.Close()
-				continue
-			}
-			owner := windowOwner(f)
+		if lockSession(f) == nil {
 			f.Close()
-			dial := net.Dialer{Timeout: time.Second}
-			c, e := dial.DialContext(ctx, "unix", string(owner))
+			continue
+		}
+		owner := windowOwner(f)
+		f.Close()
+		dial := net.Dialer{Timeout: time.Second}
+		c, e := dial.DialContext(ctx, "unix", string(owner))
+		if e == nil {
+			peers = append(peers, c)
+			c.SetDeadline(time.Now().Add(2 * time.Second))
+			_, e = io.WriteString(c, syncHandshake+"\x00")
 			if e == nil {
-				peers = append(peers, c)
-				c.SetDeadline(time.Now().Add(2 * time.Second))
-				_, e = io.WriteString(c, syncHandshake+"\x00")
-				if e == nil {
-					var ok [1]byte
-					_, e = io.ReadFull(c, ok[:])
-					if e == nil && ok[0] == 3 {
-						continue
-					}
+				var ok [1]byte
+				_, e = io.ReadFull(c, ok[:])
+				if e == nil && ok[0] == 3 {
+					continue
 				}
 			}
-			release()
-			return nil, fmt.Errorf("Another Quack window has drafts or is busy · check %s", other)
 		}
+		release()
+		return nil, fmt.Errorf("Another Quack window has drafts or is busy · check %s", other)
 	}
 	return release, nil
 }

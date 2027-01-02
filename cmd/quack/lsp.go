@@ -159,7 +159,6 @@ func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Reques
 			return
 		}
 	}
-	q.WatchServer = true
 	if err = c.input.Encode(q); err != nil {
 		return
 	}

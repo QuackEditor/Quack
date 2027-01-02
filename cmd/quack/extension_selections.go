@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
-	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 type selectionRequest struct {
@@ -221,7 +220,7 @@ func buildPreview(ctx context.Context, root *tree, q selectionRequest) (*extensi
 	if len(body) > patchLimit {
 		return nil, extbridge.Errorf(extbridge.TooLarge, "The diff is too large to preview")
 	}
-	p, err := newExtensionPage(extbridge.Page{Title: q.Title, Text: body, Runs: []lspbridge.HoverRun{{Start: 0, End: len(body), Style: lspbridge.CodeBlock}}})
+	p, err := newPreviewPage(q.Title, body)
 	if err != nil {
 		return nil, err
 	}

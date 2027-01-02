@@ -38,20 +38,17 @@ func (s *session) renameTimeline(old, next string, folder bool, info os.FileInfo
 func (j timelineWrite) rename() error {
 	files, m := filepath.Dir(j.dir), j.move
 	if m.folder {
-		_, err := visitTimelines(context.Background(), files, m.root, m.old, func(full, rel string) error {
+		return visitTimelines(context.Background(), files, m.root, m.old, func(full, rel string) error {
 			return j.moveFile(files, full, timelineFull(m.root, m.next+rel[len(m.old):]))
 		})
-		return err
 	}
 	old := timelineFull(m.root, m.old)
 	if j.after != nil {
 		capture := j
 		capture.dir, capture.name = filepath.Join(files, sessionID(old)), old
-		if err := capture.saveSnapshot(files); err != nil {
+		if err := capture.saveSnapshot(); err != nil {
 			return err
 		}
-	} else if err := importTimeline(files, old); err != nil {
-		return err
 	}
 	return j.moveFile(files, old, j.name)
 }
@@ -60,9 +57,6 @@ func (j timelineWrite) moveFile(files, old, next string) error {
 	src := filepath.Join(files, sessionID(old))
 	if _, err := os.Stat(src); os.IsNotExist(err) {
 		return nil
-	}
-	if err := importTimeline(files, next); err != nil {
-		return err
 	}
 	if err := mergeTimeline(src, files, next); err != nil {
 		return err

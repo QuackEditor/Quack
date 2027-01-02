@@ -56,7 +56,7 @@ func TestRecoverDeletedFolder(t *testing.T) {
 	captureDeleted(a.session, a.prefs, a.timelineWriter(), "folder")
 	must(t, os.RemoveAll(dir))
 	list := func(folder string) []deletedFile {
-		files, _, err := deletedFiles(t.Context(), a.root, filepath.Dir(a.timelineDir("")), folder, a.prefs)
+		files, err := deletedFiles(t.Context(), a.root, filepath.Dir(a.timelineDir("")), folder, a.prefs)
 		must(t, err)
 		return files
 	}
@@ -116,19 +116,11 @@ func TestRecoverDeletedAfterSave(t *testing.T) {
 	path := filepath.Join(a.root, "a.go")
 	must(t, os.Remove(path))
 	dir := filepath.Dir(a.timelineDir("a.go"))
-	files, legacy, err := deletedFiles(t.Context(), a.root, dir, "", a.prefs)
-	if err != nil || legacy || len(files) != 1 || len(files[0].versions) != 2 {
-		t.Fatal(files, legacy, err)
+	files, err := deletedFiles(t.Context(), a.root, dir, "", a.prefs)
+	if err != nil || len(files) != 1 || len(files[0].versions) != 2 {
+		t.Fatal(files, err)
 	}
-	must(t, os.Remove(filepath.Join(a.timelineDir("a.go"), "path")))
-	files, legacy, err = deletedFiles(t.Context(), a.root, dir, "", a.prefs)
-	if err != nil || !legacy || len(files) != 0 {
-		t.Fatal(files, legacy, err)
-	}
-	old := missingHistory(a.root, dir, "a.go", "", a.prefs)
-	if len(old.versions) != 2 {
-		t.Fatal("old history unreachable")
-	}
+	old := files[0]
 	capture := timelineCapture{a.timelineWriter(), a.timelineJob("a.go", a.prefs)}
 	must(t, capture.recoverDeleted(a.root, "a.go", nil, old.versions[1].path))
 	rows, err := localTimeline(a.timelineDir("a.go"), "a.go")

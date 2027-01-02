@@ -27,9 +27,8 @@ func loadReadme(parent context.Context, e registry.Entry) <-chan markup.Document
 				}
 			}
 		}
-		// Older installations can have a helper without the readme command.
 		if lines == nil {
-			lines = e.PlainReadmeLines()
+			lines = markup.Document{}
 		}
 		result <- lines
 		postWake()

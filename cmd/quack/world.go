@@ -30,7 +30,6 @@ type world struct {
 	Commit    *savedDiff          `json:",omitempty"`
 	View      *savedExtensionView `json:",omitempty"` // of an extension
 	WebTabs   []savedWebView      `json:",omitempty"`
-	WebTab    *savedWebView       `json:",omitempty"` // legacy single-tab sessions
 	WebSide   *savedWebView       `json:",omitempty"`
 	// Back closed the commit beside a kept comparison.
 	Alone                 bool         `json:",omitempty"`

@@ -71,8 +71,8 @@ func TestSemanticRouting(t *testing.T) {
 {"Report":{"Revision":11}}
 {"Colors":{"ID":3,"Refresh":true}}
 {"Colors":{"ID":1}}
-{"Hover":"method"}`))
-	if (<-c.replies).Hover != "method" || len(c.colors) != 1 || (<-c.reports).Revision != 11 {
+{"HoverBlocks":[{"Kind":"paragraph","Parts":[{"Text":"method"}]}]}`))
+	if (<-c.replies).HoverBlocks.IndexText() != "method" || len(c.colors) != 1 || (<-c.reports).Revision != 11 {
 		t.Fatal("interleaved results displaced foreground reply")
 	}
 	if got := <-c.colors; got.ID != 3 || len(got.Spans) != 1 {

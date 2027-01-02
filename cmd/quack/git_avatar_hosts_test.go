@@ -147,11 +147,7 @@ func TestAvatarBotLogo(t *testing.T) {
 		t.Fatal("unexpected request", req.URL)
 		return nil, nil
 	})
-	// Replace the generated pattern that older versions cached.
-	writeAvatarFixture(t, r.cachePath(email), avatarRecord{URL: "https://avatars.githubusercontent.com/u/41898282?s=64",
-		Pixels: avatarImage(data).Pix, Expires: time.Now().Add(time.Hour)})
-	stale := func(avatarRecord) { t.Fatal("showed the old pattern") }
-	if rec := r.load(context.Background(), email, email, strings.Repeat("a", 40), stale); rec.URL != logo || rec.image() == nil {
+	if rec := r.load(context.Background(), email, email, strings.Repeat("a", 40), nil); rec.URL != logo || rec.image() == nil {
 		t.Fatal(rec.URL)
 	}
 }

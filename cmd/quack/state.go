@@ -180,13 +180,10 @@ const maxSearchedBytes = 2 << 30 // takes a few seconds
 func searchable(log []delta, t *tree) bool {
 	return int64(len(log))*int64(t.len()) <= maxSearchedBytes
 }
-func (d *document) recover(log []delta, same bool) {
-	d.recoverFrom(log, same, d.root, 0)
-}
 
-// recoverFrom applies the edits it finds a place for, and returns them with
-// that place.
-func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) []delta {
+// recover applies the edits it can place and returns their resolved positions.
+func (d *document) recover(log []delta, same bool) []delta {
+	base := d.root
 	high := base.len()
 	search := searchable(log, base)
 	var ops []change
@@ -207,9 +204,9 @@ func (d *document) recoverFrom(log []delta, same bool, base *tree, skip int) []d
 			d.conflict = append(d.conflict, entry)
 			continue
 		}
-		ops = append(ops, change{max(0, pos-skip), max(0, pos+entry.Remove-skip), string(entry.Add)})
+		ops = append(ops, change{pos, pos + entry.Remove, string(entry.Add)})
 		high = pos
-		entry.At = max(0, pos-skip)
+		entry.At = pos
 		found = append(found, entry)
 	}
 	d.apply(ops, false)
@@ -540,11 +537,6 @@ func (t *tab) loadSource(root string, remote *sshProject, name string) error {
 	if f, ok := d.disk.(*sshFile); ok {
 		same = f.rev == t.SSHRevision
 	}
-	// Older sessions measured offsets and recovery context including the BOM.
-	skip := 0
-	if !t.BOM && d.hasBOM() && same {
-		skip = len(utf8BOM)
-	}
 	if !same && len(t.Edits) > 0 && t.landed(d) {
 		t.Edits = nil
 	}
@@ -556,7 +548,7 @@ func (t *tab) loadSource(root string, remote *sshProject, name string) error {
 	if saved != nil && d.replaySaved(saved, t.Edits) {
 		same = true // the draft's positions still hold
 	} else {
-		found = d.recoverFrom(t.Edits, same, d.root.fileTree(skip != 0), skip)
+		found = d.recover(t.Edits, same)
 	}
 	if t.NewBOM != nil && !d.binary() {
 		d.bom = *t.NewBOM
@@ -572,7 +564,7 @@ func (t *tab) loadSource(root string, remote *sshProject, name string) error {
 		}
 	}
 	restored := func(at int) int {
-		at = clamp(at-skip, 0, d.root.len())
+		at = clamp(at, 0, d.root.len())
 		// The file may have changed since the offset was saved, even if its
 		// size and time match.
 		if !same || at < d.root.len() && !utf8.RuneStart(d.root.at(at)) {
@@ -647,13 +639,9 @@ type session struct {
 	ProblemsPanel bool              `json:",omitempty"`
 	OutputPanel   *savedOutputPanel `json:",omitempty"`
 	ProblemsShare float64           `json:",omitempty"` // of the editor above the status bar
-	// Older releases can't open a session with a fractional size under the
-	// previous names. Read those, but no longer write them.
-	Font         float64         `json:"FontSize"`
-	FontBase     float64         `json:"FontSizeBase"`
-	OldFont      int             `json:"Font,omitempty"`
-	OldFontBase  int             `json:"FontBase,omitempty"`
-	askedServers map[string]bool // prompt once per built-in server per session
+	Font          float64           `json:"FontSize"`
+	FontBase      float64           `json:"FontSizeBase"`
+	askedServers  map[string]bool   // prompt once per built-in server per session
 
 	PrivateStorage       bool `json:",omitempty"`
 	inheritedRestriction bool
@@ -685,19 +673,8 @@ func sessionID(root string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(root)))[:sessionIDLength]
 }
 
-// Retain the same draft log and exclusive lock for projects opened before
-// upgrading. New projects and new preferences use the Quack directories.
-var stateNames = [...]string{"quack", "qe", "qc"}
-
 func sessionDir(base, root string) string {
-	id := sessionID(root)
-	for _, name := range stateNames {
-		dir := filepath.Join(base, name, id)
-		if _, err := os.Stat(dir); !os.IsNotExist(err) {
-			return dir
-		}
-	}
-	return filepath.Join(base, stateNames[0], id)
+	return filepath.Join(base, "quack", sessionID(root))
 }
 
 func openSession(root string) (*session, error) {
@@ -756,10 +733,6 @@ func openSession(root string) (*session, error) {
 	s.problems.keepEmpty = s.ProblemsPanel
 	s.restoreDiffs()
 	s.Active = clamp(s.Active, 0, max(0, len(s.Tabs)-1))
-	if s.OldFont != 0 {
-		s.Font, s.FontBase = float64(s.OldFont), float64(s.OldFontBase)
-		s.OldFont, s.OldFontBase = 0, 0
-	}
 	s.restoreGroups()
 	s.Font = fontSize(s.Font)
 	return s, nil

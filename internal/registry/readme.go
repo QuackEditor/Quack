@@ -4,7 +4,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/markup"
 )
 
@@ -27,7 +26,7 @@ func CleanReadmeText(value string) string {
 	}, value)
 }
 
-// PlainReadmeLines preserves legacy text without interpreting any formatting.
+// PlainReadmeLines displays plain README files without interpreting any formatting.
 func (e *Entry) PlainReadmeLines() markup.Document {
 	lines := markup.Document{}
 	if e.Readme == "" {
@@ -49,12 +48,6 @@ func (e Entry) RawBase() string {
 		return "https://raw.githubusercontent.com/" + repo + "/" + e.Commit + "/"
 	}
 	return e.WebURL() + "/raw/" + e.Commit + "/"
-}
-
-// Older indexes could include six screenshots. Keep them readable while
-// limiting the quick preview to the current manifest allowance.
-func (e Entry) Gallery() []string {
-	return e.Screenshots[:min(len(e.Screenshots), extbridge.MaxScreenshots)]
 }
 
 // BindReadmeImages uses the registry's mirrored, high-resolution images

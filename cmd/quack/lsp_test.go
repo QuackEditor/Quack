@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/markup"
 )
 
 func TestLSPPreference(t *testing.T) {
@@ -938,7 +939,7 @@ func TestHoverInactiveGroup(t *testing.T) {
 	if q.Name != "a.go" || q.Offset != 6 || q.Action != lspbridge.Hover {
 		t.Fatal("wrong hover target", q)
 	}
-	c.replies <- lspbridge.Reply{HoverContent: lspbridge.HoverContent{Hover: "world"}}
+	c.replies <- lspbridge.Reply{HoverBlocks: markup.Document{{Kind: "paragraph", Parts: []markup.Span{{Text: "world"}}}}}
 	for until := time.Now().Add(2 * time.Second); h.pending != nil && time.Now().Before(until); {
 		time.Sleep(time.Millisecond)
 		a.tickHover(time.Now())

@@ -44,7 +44,7 @@ func TestRecentDrafts(t *testing.T) {
 	}
 }
 
-func TestLegacyRecentDrafts(t *testing.T) {
+func TestIgnoreLegacyRecentDrafts(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", base)
 	for root, data := range map[string]string{
@@ -54,7 +54,7 @@ func TestLegacyRecentDrafts(t *testing.T) {
 		"ssh://host/work/broken":   `{"Tabs":[`,
 	} {
 		must(t, rememberProject(root))
-		dir := filepath.Join(base, "qc", sessionID(root))
+		dir := sessionDir(base, root)
 		must(t, os.MkdirAll(dir, 0700))
 		must(t, os.WriteFile(filepath.Join(dir, "session.json"), []byte(data), 0600))
 	}
@@ -63,10 +63,10 @@ func TestLegacyRecentDrafts(t *testing.T) {
 		t.Fatal(w.projects)
 	}
 	for _, p := range w.projects {
-		if !p.remote || p.edited != (p.name == "edited" || p.name == "conflict") {
+		if !p.remote || p.edited {
 			t.Error(p)
 		}
-		if _, err := os.Stat(filepath.Join(base, "qc", sessionID(p.root), "lock")); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(sessionDir(base, p.root), "lock")); !os.IsNotExist(err) {
 			t.Fatal("welcome should not open a session")
 		}
 	}
@@ -87,9 +87,9 @@ func TestRecentCheckpointScope(t *testing.T) {
 	const other = "ssh://other@test.invalid/project"
 	const legacy = "ssh://dev@test.invalid/legacy"
 	must(t, rememberProject(current))
-	// A current checkpoint takes precedence over an older draft. A checkpoint
+	// Ignore checkpoints outside the Quack state directory. A checkpoint
 	// copied into a different project's state directory belongs to neither.
-	save("qc", current, current)
+	save("qc", legacy, legacy)
 	save("quack", current, "")
 	save("quack", other, current)
 	save("qe", legacy, legacy)
@@ -98,13 +98,13 @@ func TestRecentCheckpointScope(t *testing.T) {
 	}
 	list, err := loadRecent()
 	must(t, err)
-	if len(list) != 2 || list[0].root != current || list[0].edited || list[1].root != legacy || !list[1].edited {
+	if len(list) != 1 || list[0].root != current || list[0].edited {
 		t.Fatal("draft discovery mixed project identities or revived a superseded checkpoint")
 	}
 	save("quack", other, other)
 	list, err = loadRecent()
 	must(t, err)
-	if len(list) != 3 || list[0].edited || !slices.ContainsFunc(list, func(p recentProject) bool { return p.root == other && p.edited }) {
+	if len(list) != 2 || list[0].edited || !slices.ContainsFunc(list, func(p recentProject) bool { return p.root == other && p.edited }) {
 		t.Fatal("a matching checkpoint did not recover its own project")
 	}
 }

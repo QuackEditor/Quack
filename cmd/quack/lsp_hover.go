@@ -326,10 +326,7 @@ func (a *app) tickSourceHover(now time.Time) {
 	ticket := h.ticket
 	go func() {
 		reply, _ := s.run(c.ctx, c)
-		content := reply.HoverContent
-		if len(reply.HoverBlocks) > 0 {
-			content = lspbridge.CompactHover(reply.HoverBlocks)
-		}
+		content := lspbridge.CompactHover(reply.HoverBlocks)
 		done <- hoverResult{ticket, content}
 	}()
 }

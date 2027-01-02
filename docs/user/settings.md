@@ -30,7 +30,7 @@ The Settings window saves your **global preferences** for all projects. For **lo
 
 On any platform, if `XDG_CONFIG_HOME` is an absolute path, Quack looks for `quack/settings.json` under that directory instead of the default location.
 
-If the global file is missing, Quack checks the same configuration directory for `qe/settings.json`, then `qc/settings.json` from older versions. If none exists, Quack uses its built-in defaults. The next change you make in Settings writes to `quack/settings.json`.
+If the global file is missing, Quack uses its built-in defaults and creates `quack/settings.json` the first time you change a preference.
 
 Quack looks for the local file only at the project root. For each file you open, it also checks for `.editorconfig` from the file’s folder up to the project root or the first `root = true`. The project’s `editor` rules override EditorConfig, then matching `languages` rules take precedence. Explicit indentation and wrapping choices for a file win over both.
 

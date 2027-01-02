@@ -23,7 +23,10 @@ func readConfig(name string, v any) error {
 	if err != nil {
 		return err
 	}
-	b, err := readSettingsFile(path)
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		b, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qe", name))
+	}
 	if os.IsNotExist(err) {
 		return nil
 	}

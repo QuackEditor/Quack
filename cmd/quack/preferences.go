@@ -146,25 +146,13 @@ func settingsPath() (string, error) {
 	return filepath.Join(dir, "quack", "settings.json"), err
 }
 
-func readSettingsFile(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		data, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qe", filepath.Base(path)))
-	}
-	return data, err
-}
-
 func loadPreferences() (preferences, error) {
 	p := defaults()
 	path, err := settingsPath()
 	if err != nil {
 		return p, err
 	}
-	data, err := readSettingsFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		// Read previous preferences until the first save under the new name.
-		data, err = os.ReadFile(filepath.Join(filepath.Dir(path), "..", "qc", "settings.json"))
-	}
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return p, nil
 	}

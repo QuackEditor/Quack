@@ -136,10 +136,11 @@ func (a *app) guestFile() string {
 	return ""
 }
 
-// Lay out the open commit after the open tabs: first its overview, then the
-// file open from it.
+// A temporary commit uses one slot after the open tabs, for either the
+// overview or the file selected in it.
 func (a *app) layoutGuest(space int) int {
 	r := &a.tabRow
+	r.space = space
 	r.profile = a.prefs.tabProfile(a.barHeight() - tabTop)
 	name, path := a.overviewName(), a.guestFile()
 	if name == "" && path == "" {
@@ -155,23 +156,15 @@ func (a *app) layoutGuest(space int) int {
 			a.guest = box{}
 		}
 		a.overviewTab = box{}
-		return a.layoutFileGuest(space, path, true)
+		return a.layoutFileGuest(space, path)
 	}
 	a.tabRow.overview = name
-	room := space / 2
-	if path != "" {
-		room = space / 3
-	}
-	w := r.openingWidth(a.guestWidth(name, room))
-	end := a.layoutFileGuest(max(0, space-w+r.profile.overlap), path, false)
-	x := a.tabStart() + max(0, min(r.view.w, r.extent)-r.profile.overlap)
-	a.overviewTab = box{x, tabTop, w, a.barHeight() - tabTop}
-	a.guest.x += w - r.profile.overlap
-	r.guest.x += w - r.profile.overlap
-	if end == 0 {
-		return w
-	}
-	return end + w - r.profile.overlap
+	a.guest, r.guest = box{}, closingGuest{}
+	w := r.openingWidth(a.guestWidth(name, space/2))
+	a.layoutTabs(max(0, space-w+r.profile.overlap))
+	x := max(0, min(r.view.w, r.extent)-r.profile.overlap)
+	a.overviewTab = box{a.tabStart() + x, tabTop, w, a.barHeight() - tabTop}
+	return x + w
 }
 
 func (a *app) guestWidth(name string, room int) int {
@@ -188,7 +181,7 @@ func (r *tabStrip) openingWidth(width int) int {
 }
 
 // It stays in view when the open tabs scroll.
-func (a *app) layoutFileGuest(space int, path string, first bool) int {
+func (a *app) layoutFileGuest(space int, path string) int {
 	r := &a.tabRow
 	w := 0
 	if path != "" {
@@ -200,9 +193,7 @@ func (a *app) layoutFileGuest(space int, path string, first bool) int {
 		} else {
 			w = a.guestWidth(title, space/2)
 		}
-		if first {
-			w = r.openingWidth(w)
-		}
+		w = r.openingWidth(w)
 		r.guest = closingGuest{path: path, title: title}
 	} else if a.guest.w > 0 {
 		r.guest.start, r.guest.from = time.Now(), a.guest.w
@@ -321,18 +312,28 @@ func (a *app) drawGuest() {
 	a.label(&a.italic, x, mid+a.fileBaseline, a.fitName(&a.italic, a.tabRow.guest.title, close.x-x), a.fg)
 }
 
+// Give the menu or a drag a stable tab even before the diff has loaded.
+func (a *app) selectGuestTab() bool {
+	v := a.inspection()
+	if v == nil || v.id == "" || v.selected < 0 || a.syncUI.editor != nil {
+		return false
+	}
+	a.stashCommit()
+	i := a.keptTab(v, v.paths[v.selected])
+	if i < 0 {
+		return false
+	}
+	a.selectKept(i)
+	if a.revision == nil {
+		v.restoring = a.current()
+	}
+	return true
+}
+
 func (a *app) guestPress(e event) {
-	if e.button == 3 && a.syncUI.editor == nil {
-		if v := a.inspection(); v != nil && v.id != "" && v.selected >= 0 {
-			// Give the menu a stable tab target even while the snapshot loads.
-			a.stashCommit()
-			if i := a.keptTab(v, v.paths[v.selected]); i >= 0 {
-				a.selectKept(i)
-				if a.revision == nil {
-					v.restoring = a.current()
-				}
-				a.openTabMenuAt(e.x, e.y, i)
-			}
+	if e.button == 3 {
+		if a.selectGuestTab() {
+			a.openTabMenuAt(e.x, e.y, a.Active)
 		}
 		return
 	}
@@ -344,6 +345,8 @@ func (a *app) guestPress(e event) {
 		}
 		if e.clicks == 2 && a.syncUI.editor == nil {
 			a.keepDiff()
+		} else if v := a.inspection(); v != nil && v.id != "" && v.selected >= 0 && a.syncUI.editor == nil && len(a.Tabs) > 0 {
+			a.tabRow.drag = &tabDrag{press: e.x, grab: e.x - a.guest.x, grabY: e.y - a.guest.y, guest: true}
 		}
 	}
 }

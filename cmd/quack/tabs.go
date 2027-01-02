@@ -118,6 +118,7 @@ func (a *app) measureTab(title *tabTitle, t *tab, space int) {
 }
 
 type tabStrip struct {
+	space         int // full strip width before reserving the temporary Git tab
 	profile       tabProfile
 	view          box
 	gitDigest     [32]byte

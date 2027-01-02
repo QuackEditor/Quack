@@ -22,9 +22,9 @@ Only the graph moves. The label beside the minimap, such as `1-8/18`, shows the 
 
 Click a commit message, hash or branch label to **inspect** the commit. **Enter** inspects the selected row. Double-click a commit to keep its tab. Neither changes your branch or files. The commit opens on an [overview](history.md#read-a-whole-commit) of all its changes, in a tab of its own after your open files.
 
-A file you select opens in a second tab beside it. Close that tab to return to the overview. Closing the overview, **Back** or Esc returns to your files. Double-click a file in the list or either tab to keep that one too, so that the next commit opens beside it.
+Click a changed file to replace the overview in the same preview tab. Click the heading above the file list to return to the overview. Closing the preview takes you back to your previous tab. To keep the overview open beside a file, double-click the overview tab first.
 
-The other tabs stay too when you switch to another tab, in italics, until you open another commit or go **Back**. Kept tabs stay when you go **Back** and until you close them. Selecting one opens its commit again. Reopening the project restores these tabs.
+A preview stays in italics when you switch tabs. Opening another commit replaces it. Double-click a preview tab to keep it. Kept tabs stay open when you go **Back** and return when you reopen the project. Selecting one opens its commit again.
 
 The sidebar shows the full message, author, date and changed files. The up and down arrows above the files open the previous or next one, like Shift+F8 and F8. Click the full hash at the top to copy it. Drag across the message, author or date to copy that text on release, or double-click a word.
 
@@ -42,7 +42,7 @@ Press **Ctrl+F** to search the overview, including file names, hunk headings and
 
 Use **Enter** or **F3** for the next match and add **Shift** to go backwards. These views support Find only.
 
-- Click a file's header to open its full comparison, or double-click a line to open the file there. The heading above the files in the sidebar, or the overview's tab, returns to the same place.
+- Click a file's header to open its full comparison, or double-click a line to open the file there. Click the heading above the files in the sidebar to return to the same place.
 - Click the arrow in a header to fold or unfold that file.
 - Drag across lines, or Shift+click, to select them. **Ctrl+C** copies them without the `+` and `-` signs.
 - **F7** and **Shift+F7** move between changes. The arrows, **Page Up**, **Page Down**, **Home** and **End** scroll.

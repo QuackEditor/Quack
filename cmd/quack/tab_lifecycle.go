@@ -362,21 +362,15 @@ func (a *app) removeTab(i int, discard bool) {
 			a.focus = "code"
 			a.activate(a.Active)
 		}
-	} else if v != nil && (!shown || len(a.Tabs) == 0 || closed.Preview) {
-		// The open commit stays when its own file is still on screen, or
-		// when there is no tab to select.
-		if shown {
-			a.closeInspectedFile(v)
-		}
+	} else if v != nil && shown {
+		a.dismissInspectedFile(v)
+	} else if v != nil {
+		// Another tab closed while the commit is still on screen.
 		if t := a.current(); t != nil && t.diff == nil {
 			a.loadTab(t)
 		}
 		a.paint = true
 	} else {
-		if v != nil {
-			a.closeRevision() // the closed tab showed it
-			v.selected, v.path = -1, closed.diff.path
-		}
 		a.focus = "code"
 		a.activate(a.Active)
 	}

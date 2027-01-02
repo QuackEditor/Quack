@@ -206,12 +206,10 @@ func TestPanelProblemsSummaryWidths(t *testing.T) {
 	bar := a.problemSummaryBar(a.problemsHeader())
 	compact := problemLabels{"1", "41"}
 	for _, want := range []problemSummary{
-		{total: "42 total", counts: compact, files: "in 2 files"},
-		{total: "42 total", counts: compact},
-		{total: "42", counts: compact},
-		{total: "42"},
+		{counts: compact, files: "in 2 files"},
+		{counts: compact},
 	} {
-		bar.w = problemsBar + problemCountGap + a.width(&a.small, want.total) + a.problemCountsWidth(want.counts)
+		bar.w = problemsBar + a.problemCountsWidth(want.counts)
 		if want.files != "" {
 			bar.w += problemCountGap + a.width(&a.small, want.files)
 		}
@@ -237,11 +235,11 @@ func TestPanelProblemsSummary(t *testing.T) {
 	if bar.h != problemsBar || bar.y != b.y+b.h || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
 		t.Fatal("summary must be above the scrollable rows", tools, bar)
 	}
-	want := problemSummary{total: "42 total", counts: problemLabels{"1 error", "41 warnings"}, files: "in 2 files"}
+	want := problemSummary{counts: problemLabels{"1 error", "41 warnings"}, files: "in 2 files"}
 	if tools.summary != want {
 		t.Fatal(tools.summary)
 	}
-	wantX := bar.x + problemCountGap + a.width(&a.small, want.total) + a.problemCountsWidth(want.counts) + problemCountGap + a.width(&a.small, "in 2 files") + 4
+	wantX := bar.x + a.problemCountsWidth(want.counts) + problemCountGap + a.width(&a.small, "in 2 files") + 4
 	if tools.copy.x != wantX || tools.copy.y != bar.y || a.overProblemsButton(bar.x+bar.w-1, bar.y+1) {
 		t.Fatal("copy should follow the file count", tools.copy, wantX)
 	}

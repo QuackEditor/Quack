@@ -767,37 +767,28 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 }
 
 type problemSummary struct {
-	total, files string
-	counts       problemLabels
+	files  string
+	counts problemLabels
 }
 
 func (a *app) problemSummaryLayout(bar box) (problemSummary, box) {
 	button := panelClose(bar)
 	n, w := a.problemCounts()
-	total := strconv.Itoa(n + w)
-	s := problemSummary{total: total + " total", files: "in " + plural(len(a.problems.shown), "file"), counts: problemCountLabels(n, w, true)}
+	s := problemSummary{files: "in " + plural(len(a.problems.shown), "file"), counts: problemCountLabels(n, w, true)}
 	available := button.x - bar.x
-	totalWidth := problemCountGap + a.width(&a.small, s.total)
 	filesWidth := problemCountGap + a.width(&a.small, s.files)
 	countsWidth := a.problemCountsWidth(s.counts)
-	if totalWidth+countsWidth+filesWidth > available {
+	if countsWidth+filesWidth > available {
 		s.counts = problemCountLabels(n, w, false)
 		countsWidth = a.problemCountsWidth(s.counts)
 	}
-	if totalWidth+countsWidth+filesWidth > available {
+	if countsWidth+filesWidth > available {
 		s.files, filesWidth = "", 0
 	}
-	if totalWidth+countsWidth > available {
-		s.total = total
-		totalWidth = problemCountGap + a.width(&a.small, total)
-	}
-	if totalWidth+countsWidth > available {
-		s.counts, countsWidth = problemLabels{}, 0
-	}
-	if totalWidth > available {
+	if countsWidth > available {
 		return problemSummary{}, button
 	}
-	button.x = min(button.x, bar.x+totalWidth+countsWidth+filesWidth+4)
+	button.x = min(button.x, bar.x+countsWidth+filesWidth+4)
 	return s, button
 }
 
@@ -805,12 +796,9 @@ func (a *app) drawProblemSummary(bar box, tools panelTools) {
 	mid := bar.y + bar.h/2
 	a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
 	a.fillBox(bar, a.pane)
-	if s := tools.summary; s.total != "" {
-		x := a.note(bar.x+problemCountGap, mid+4, s.total, a.dim)
-		x = a.drawProblemCounts(x+problemCountGap, mid, s.counts)
-		if s.files != "" {
-			a.note(x, mid+4, s.files, a.dim)
-		}
+	x := a.drawProblemCounts(bar.x+problemCountGap, mid, tools.summary.counts)
+	if files := tools.summary.files; files != "" {
+		a.note(x, mid+4, files, a.dim)
 	}
 	if tools.copy.w > 0 && a.overTool(bar) {
 		a.drawProblemCopy(tools.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)

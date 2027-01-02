@@ -40,4 +40,4 @@ require (
 	gopkg.in/ini.v1 v1.68.0 // indirect
 )
 
-replace browser => github.com/QuackEditor/ombrine-webview v0.0.0-20261231085343-750749b63f4f
+replace browser => github.com/QuackEditor/ombrine-webview v0.0.0-20270102082239-39e7adca1946

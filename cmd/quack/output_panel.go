@@ -2,7 +2,6 @@ package main
 
 import (
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -10,7 +9,8 @@ import (
 type panelTools struct {
 	tabPad                                               int
 	terminal, output, problems, pick, copy, clear, close box
-	problemsTitle, problemFiles                          string
+	problemsTitle                                        string
+	summary                                              problemSummary
 }
 
 func (a *app) panelTools() panelTools {
@@ -28,16 +28,13 @@ func (a *app) panelTools() panelTools {
 		t.copy = take()
 		t.clear = take()
 	} else if bar := a.problemSummaryBar(b); bar.w >= problemsBar {
-		t.problemFiles, t.copy = a.problemSummaryLayout(bar)
+		t.summary, t.copy = a.problemSummaryLayout(bar)
 	}
 	space := max(0, right-b.x)
 	if a.logs.visible && a.logs.current != nil {
 		space = max(0, space-problemsBar-4)
 	}
 	t.problemsTitle = "Problems"
-	if n, w := a.problemCounts(); n+w > 0 {
-		t.problemsTitle += " " + strconv.Itoa(n+w)
-	}
 	const minPad, maxPad = 4, 15
 	tw := toolIconSpace + a.width(&a.small, "Terminal") + 2*maxPad
 	pw := toolIconSpace + a.width(&a.small, t.problemsTitle)

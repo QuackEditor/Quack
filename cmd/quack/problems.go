@@ -513,11 +513,26 @@ func (a *app) problemsClose() box {
 
 const problemCountGap = 14
 
-func (a *app) problemCountsWidth(errors, warnings int) int {
-	w := 0
-	for _, n := range []int{errors, warnings} {
+type problemLabels [2]string
+
+func problemCountLabels(errors, warnings int, verbose bool) (labels problemLabels) {
+	for i, n := range [2]int{errors, warnings} {
 		if n > 0 {
-			w += 19 + problemCountGap + a.width(&a.small, strconv.Itoa(n))
+			if verbose {
+				labels[i] = plural(n, [2]string{"error", "warning"}[i])
+			} else {
+				labels[i] = strconv.Itoa(n)
+			}
+		}
+	}
+	return labels
+}
+
+func (a *app) problemCountsWidth(labels problemLabels) int {
+	w := 0
+	for _, label := range labels {
+		if label != "" {
+			w += 19 + problemCountGap + a.width(&a.small, label)
 		}
 	}
 	return w
@@ -750,33 +765,50 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	return nil, true
 }
 
-func (a *app) problemSummaryLayout(bar box) (string, box) {
+type problemSummary struct {
+	total, files string
+	counts       problemLabels
+}
+
+func (a *app) problemSummaryLayout(bar box) (problemSummary, box) {
 	button := panelClose(bar)
 	n, w := a.problemCounts()
-	end := bar.x + a.problemCountsWidth(n, w)
-	if end > button.x {
-		button.x = bar.x
-		return "", button
+	total := strconv.Itoa(n + w)
+	s := problemSummary{total: total + " total", files: "in " + plural(len(a.problems.shown), "file"), counts: problemCountLabels(n, w, true)}
+	available := button.x - bar.x
+	totalWidth := problemCountGap + a.width(&a.small, s.total)
+	filesWidth := problemCountGap + a.width(&a.small, s.files)
+	countsWidth := a.problemCountsWidth(s.counts)
+	if totalWidth+countsWidth+filesWidth > available {
+		s.counts = problemCountLabels(n, w, false)
+		countsWidth = a.problemCountsWidth(s.counts)
 	}
-	files := "in " + plural(len(a.problems.shown), "file")
-	if right := end + problemCountGap + a.width(&a.small, files); right <= button.x {
-		end = right
-	} else {
-		files = ""
+	if totalWidth+countsWidth+filesWidth > available {
+		s.files, filesWidth = "", 0
 	}
-	button.x = min(button.x, end+4)
-	return files, button
+	if totalWidth+countsWidth > available {
+		s.total = total
+		totalWidth = problemCountGap + a.width(&a.small, total)
+	}
+	if totalWidth+countsWidth > available {
+		s.counts, countsWidth = problemLabels{}, 0
+	}
+	if totalWidth > available {
+		return problemSummary{}, button
+	}
+	button.x = min(button.x, bar.x+totalWidth+countsWidth+filesWidth+4)
+	return s, button
 }
 
 func (a *app) drawProblemSummary(bar box, tools panelTools) {
 	mid := bar.y + bar.h/2
 	a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
 	a.fillBox(bar, a.pane)
-	if tools.copy.x > bar.x {
-		n, w := a.problemCounts()
-		x := a.drawProblemCounts(bar.x+problemCountGap, mid, n, w)
-		if tools.problemFiles != "" {
-			a.note(x, mid+4, tools.problemFiles, a.dim)
+	if s := tools.summary; s.total != "" {
+		x := a.note(bar.x+problemCountGap, mid+4, s.total, a.dim)
+		x = a.drawProblemCounts(x+problemCountGap, mid, s.counts)
+		if s.files != "" {
+			a.note(x, mid+4, s.files, a.dim)
 		}
 	}
 	if tools.copy.w > 0 && a.overTool(bar) {
@@ -864,12 +896,12 @@ func (a *app) drawProblemRows(rows []problemRow, b box, s scrollList, right int,
 	}
 }
 
-func (a *app) drawProblemCounts(x, mid, errors, warnings int) int {
-	for _, n := range []struct{ severity, count int }{{lspbridge.Error, errors}, {lspbridge.Warning, warnings}} {
-		if n.count > 0 {
-			color := a.diagnosticColor(n.severity)
-			a.badge(x+7, mid, 7, problemIcon(n.severity), color)
-			x = a.note(x+19, mid+4, strconv.Itoa(n.count), color) + problemCountGap
+func (a *app) drawProblemCounts(x, mid int, labels problemLabels) int {
+	for i, severity := range [2]int{lspbridge.Error, lspbridge.Warning} {
+		if labels[i] != "" {
+			color := a.diagnosticColor(severity)
+			a.badge(x+7, mid, 7, problemIcon(severity), color)
+			x = a.note(x+19, mid+4, labels[i], color) + problemCountGap
 		}
 	}
 	return x
@@ -883,7 +915,7 @@ type problemFileLabel struct {
 
 func (a *app) problemFileLayout(r problemRow, y, right int) problemFileLabel {
 	left := a.Width + 28 + tabLabel - tabIcon
-	counts := a.problemCountsWidth(r.errors, r.warnings)
+	counts := a.problemCountsWidth(problemCountLabels(r.errors, r.warnings, false))
 	room := max(0, right-12-problemStep-counts-14-left)
 	base := a.fitName(&a.small, filepath.Base(r.name), room)
 	end := left + a.width(&a.small, base)
@@ -911,7 +943,7 @@ func (a *app) drawProblemFile(r *problemRow, row box, over bool) {
 	l := a.problemFileLayout(*r, row.y, row.x+row.w)
 	a.note(l.left, mid+4, l.base, a.fg)
 	a.note(l.dirX, mid+4, l.dir, a.dim)
-	a.drawProblemCounts(l.countsX, mid, r.errors, r.warnings)
+	a.drawProblemCounts(l.countsX, mid, problemCountLabels(r.errors, r.warnings, false))
 	if over && l.button.w > 0 {
 		a.drawProblemCopy(l.button, a.session.problems.copiedRow == r)
 	}

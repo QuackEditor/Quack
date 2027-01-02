@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	tb "github.com/QuackEditor/Quack/internal/termbridge"
@@ -182,18 +181,37 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 			t.Fatal("terminal tab overlaps controls", tools)
 		}
 		if width == 180 {
-			if !strings.HasSuffix(tools.problemsTitle, " 42") {
-				t.Fatal("shortened label lost count", tools)
-			}
 			continue
 		}
-		if tools.problemsTitle != "Problems 42" {
-			t.Fatal("missing problem count", tools)
+		if tools.problemsTitle != "Problems" {
+			t.Fatal("unexpected Problems title", tools)
 		}
 		left := p.w - toolIconSpace - a.width(&a.small, tools.problemsTitle)
 		right := o.w - toolIconSpace - a.width(&a.small, "Output")
 		if left != right || left%2 != 0 || left < 8 || width == 600 && left != 2*15 {
 			t.Fatal("unequal tab padding", left, right)
+		}
+	}
+}
+
+func TestPanelProblemsSummaryWidths(t *testing.T) {
+	a := problemsApp(t)
+	a.showProblemsPanel()
+	bar := a.problemSummaryBar(a.problemsHeader())
+	compact := problemLabels{"1", "41"}
+	for _, want := range []problemSummary{
+		{total: "42 total", counts: compact, files: "in 2 files"},
+		{total: "42 total", counts: compact},
+		{total: "42", counts: compact},
+		{total: "42"},
+	} {
+		bar.w = problemsBar + problemCountGap + a.width(&a.small, want.total) + a.problemCountsWidth(want.counts)
+		if want.files != "" {
+			bar.w += problemCountGap + a.width(&a.small, want.files)
+		}
+		got, button := a.problemSummaryLayout(bar)
+		if got != want || button.x+button.w != bar.x+bar.w {
+			t.Fatal(bar.w, got, button, want)
 		}
 	}
 }
@@ -204,8 +222,8 @@ func TestPanelProblemsSummary(t *testing.T) {
 	a.showOutputPanel(true)
 	tools := a.panelTools()
 	b := tools.problems
-	if tools.problemsTitle != "Problems 42" || tools.pick.w == 0 || b.x+b.w > tools.pick.x || tools.copy.y != b.y {
-		t.Fatal("output header lost the total or channel controls", tools)
+	if tools.problemsTitle != "Problems" || tools.pick.w == 0 || b.x+b.w > tools.pick.x || tools.copy.y != b.y {
+		t.Fatal("output header lost the tab or channel controls", tools)
 	}
 	clickAt(a, b.x+b.w-tools.tabPad-1, b.y+b.h/2)
 	tools = a.panelTools()
@@ -213,7 +231,11 @@ func TestPanelProblemsSummary(t *testing.T) {
 	if bar.h != problemsBar || bar.y != b.y+b.h || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
 		t.Fatal("summary must be above the scrollable rows", tools, bar)
 	}
-	wantX := bar.x + a.problemCountsWidth(1, 41) + problemCountGap + a.width(&a.small, "in 2 files") + 4
+	want := problemSummary{total: "42 total", counts: problemLabels{"1 error", "41 warnings"}, files: "in 2 files"}
+	if tools.summary != want {
+		t.Fatal(tools.summary)
+	}
+	wantX := bar.x + problemCountGap + a.width(&a.small, want.total) + a.problemCountsWidth(want.counts) + problemCountGap + a.width(&a.small, "in 2 files") + 4
 	if tools.copy.x != wantX || tools.copy.y != bar.y || a.overProblemsButton(bar.x+bar.w-1, bar.y+1) {
 		t.Fatal("copy should follow the file count", tools.copy, wantX)
 	}

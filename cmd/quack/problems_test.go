@@ -535,7 +535,7 @@ func TestProblemsCopyFile(t *testing.T) {
 	}
 	s := a.problemsList()
 	l := a.problemFileLayout(r, s.origin(), a.w)
-	if l.button.x != l.countsX+a.problemCountsWidth(1, 40) || l.button.w != s.stride || l.button.h != s.stride || a.problemAt(l.button.x, l.button.y) != 0 {
+	if l.button.x != l.countsX+a.problemCountsWidth(problemLabels{"1", "40"}) || l.button.w != s.stride || l.button.h != s.stride || a.problemAt(l.button.x, l.button.y) != 0 {
 		t.Fatal("expected a square button after both counts", l)
 	}
 }

@@ -134,13 +134,20 @@ func TestCloseInspectedFile(t *testing.T) {
 	}
 	a.toggleHistory()
 	waitHistory(t, a)
-	a.chooseHistory(historyIndex(t, a, "change"), -1, false)
-	waitHistory(t, a)
-	v := a.inspection()
+	var v *commitInspector
+	open := func() {
+		t.Helper()
+		a.chooseHistory(historyIndex(t, a, "change"), -1, false)
+		waitHistory(t, a)
+		v = a.inspection()
+		if v == nil || v.selected != -1 || a.overview() == nil {
+			t.Fatal("expected the commit overview")
+		}
+	}
 	closed := func(how string) {
 		t.Helper()
-		if a.inspection() != v || v.selected != -1 || a.revision != nil || a.guestFile() != "" || len(a.Tabs) != 0 || a.focus != "tree" {
-			t.Fatal(how, "should close only the file", a.inspection() == v, v.selected, len(a.Tabs), a.focus)
+		if a.inspection() != nil || a.history == nil || a.overview() != nil || a.revision != nil || a.guestFile() != "" || len(a.Tabs) != 0 || a.focus != "tree" {
+			t.Fatal(how, "should return to the commit list", len(a.Tabs), a.focus)
 		}
 	}
 	shows := func(name string) {
@@ -150,13 +157,14 @@ func TestCloseInspectedFile(t *testing.T) {
 			t.Fatal("expected", name, "got", a.comparedFile())
 		}
 	}
-	closed("opening a commit")
+	open()
 	press(a, "F8", 0)
 	shows("a.go")
 	a.guestPress(event{kind: evDown, button: 2})
 	closed("middle click")
 
-	// The arrows pick up from there and wrap around.
+	// Reopen the commit and check that the arrows wrap around.
+	open()
 	step := func(down bool) {
 		b := a.fileSteps(v, a.sidebarList())
 		x := b.x + 2
@@ -177,6 +185,7 @@ func TestCloseInspectedFile(t *testing.T) {
 	}
 	press(a, "W", ctrl)
 	closed("Ctrl+W")
+	open()
 	step(true)
 	shows("a.go")
 
@@ -187,7 +196,6 @@ func TestCloseInspectedFile(t *testing.T) {
 	}
 	press(a, "W", ctrl)
 	closed("Ctrl+W on a kept tab")
-	a.leaveInspection()
 
 	// With tabs open, closing always selects the one used before.
 	a.open("b.go")
@@ -209,13 +217,12 @@ func TestCloseInspectedFile(t *testing.T) {
 	}
 	inspect()
 	press(a, "W", ctrl)
-	if a.inspection() != v || a.overview() == nil || a.current() != file {
-		t.Fatal("closing a file should return to the overview")
-	}
-	press(a, "W", ctrl)
-	if a.inspection() != nil || a.history == nil || a.doc() == nil || a.current() != file {
-		t.Fatal("closing the overview should go back")
-	}
+	selected(file)
+	open()
+	press(a, "F8", 0)
+	a.closePreview()
+	waitHistory(t, a)
+	selected(file)
 	inspect()
 	a.keepDiff()
 	first := a.current()
@@ -225,10 +232,6 @@ func TestCloseInspectedFile(t *testing.T) {
 	press(a, "W", ctrl)
 	if a.current() != first || !a.showingKept() || a.inspection() != v {
 		t.Fatal("expected the other comparison from the commit")
-	}
-	press(a, "W", ctrl)
-	if a.overview() == nil || a.inspection() == nil {
-		t.Fatal("expected the overview, which is still open")
 	}
 	press(a, "W", ctrl)
 	selected(file)

@@ -283,9 +283,23 @@ func (a *app) closePreview() {
 		a.leaveMerge()
 	} else if a.showingKept() {
 		a.removeTab(a.Active, false)
-	} else if v := a.inspection(); v != nil && v.selected >= 0 && (v.overviewOpen() || !a.history.fromBlame) {
-		a.closeInspectedFile(v) // back to the overview
+	} else if v := a.inspection(); v != nil && v.selected >= 0 {
+		a.dismissInspectedFile(v)
 	} else {
 		a.exitHistory()
+	}
+}
+
+// Closing a file reveals only an existing tab. The cached overview is
+// available for explicit navigation, but isn't a tab in its own right.
+func (a *app) dismissInspectedFile(v *commitInspector) {
+	if t := a.current(); t != nil && t.diff != nil && v.shows(t.diff) {
+		a.closeRevision()
+		a.openKept(t)
+		return
+	}
+	a.leaveInspection()
+	if a.current() != nil {
+		a.activate(a.Active)
 	}
 }

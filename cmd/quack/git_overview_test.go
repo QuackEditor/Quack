@@ -199,7 +199,7 @@ func TestCommitOverview(t *testing.T) {
 	o.row = 0
 	a.overviewList()
 
-	// A double click opens the file there. Closing it returns to the page.
+	// A double click opens the file there. Going back preserves the scroll position.
 	o.row = position(o.heads[1] + 6)
 	want := o.files[1].lines[o.rows[int(o.row)+3].line].line
 	row := o.row
@@ -211,7 +211,7 @@ func TestCommitOverview(t *testing.T) {
 	if got := a.revision.draft.root.prefix(a.revision.draft.main().Head).lines + 1; got != want {
 		t.Fatal("wrong line", got, want)
 	}
-	press(a, "W", ctrl)
+	a.returnToOverview(v)
 	if a.overview() != o || o.busy() || o.row != row {
 		t.Fatal("the page was not kept")
 	}
@@ -283,8 +283,8 @@ func TestKeepOverview(t *testing.T) {
 		a.layoutGuest(700)
 	}
 
-	// A file replaces the temporary overview. Closing it returns there.
-	one := open("two")
+	// A file replaces the temporary overview. Closing it leaves the commit.
+	open("two")
 	id := a.inspection().id
 	press(a, "F8", 0)
 	waitHistory(t, a)
@@ -294,19 +294,12 @@ func TestKeepOverview(t *testing.T) {
 	}
 	a.closePreview()
 	a.layoutGuest(700)
-	if a.overview() != one || a.guest.w != 0 || a.overviewTab.w == 0 || len(a.Tabs) != 0 {
-		t.Fatal("the file did not return to the overview", len(a.Tabs))
-	}
-
-	// Closing it goes back to the list.
-	press(a, "W", ctrl)
-	a.layoutGuest(700)
-	if a.inspection() != nil || a.history == nil || a.overviewTab.w != 0 || len(a.Tabs) != 0 {
-		t.Fatal("closing should go back")
+	if a.inspection() != nil || a.history == nil || a.overview() != nil || a.guest.w != 0 || a.overviewTab.w != 0 || len(a.Tabs) != 0 {
+		t.Fatal("closing the file revived the overview")
 	}
 
 	// A double click keeps it beside the next commit.
-	one = open("two")
+	one := open("two")
 	press2(a.overviewTab, 60, 1)
 	press2(a.overviewTab, 60, 2)
 	if len(a.Tabs) != 1 || a.overview() != one || !a.showingKept() || a.overviewTab.w != 0 || a.current().title() != "Changes ("+id[:7]+")" {
@@ -619,6 +612,11 @@ func TestCommitPreviewFirstDrag(t *testing.T) {
 			waitHistory(t, a)
 			if len(a.Tabs) != 2 || a.Active != 0 || !a.current().Preview || a.Tabs[1] != file || !a.showingKept() || a.comparedFile() != "a.go" {
 				t.Fatal("first drag did not move the preview", len(a.Tabs), a.Active)
+			}
+			press(a, "W", ctrl)
+			a.layoutGuest(700)
+			if len(a.Tabs) != 1 || a.current() != file || a.inspection() != nil || a.revision != nil || a.guest.w != 0 || a.overviewTab.w != 0 {
+				t.Fatal("closing the moved preview should leave only the original file")
 			}
 		})
 	}

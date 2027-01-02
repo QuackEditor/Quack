@@ -760,7 +760,9 @@ func TestHistoryHintFollowsCommits(t *testing.T) {
 		t.Run(view, func(t *testing.T) {
 			a := historyHintApp(historyCommit{id: strings.Repeat("a", 40)}, 1)
 			h := a.history
-			h.rows = append(h.rows, historyCommit{id: strings.Repeat("b", 40)})
+			for _, id := range []string{"b", "c", "d"} {
+				h.rows = append(h.rows, historyCommit{id: strings.Repeat(id, 40)})
+			}
 			if view == "timeline" {
 				h.file = "main.go"
 				for i := range h.rows {
@@ -769,12 +771,20 @@ func TestHistoryHintFollowsCommits(t *testing.T) {
 				h.layoutTimeline(time.Now())
 			}
 			s := a.commitPane().scrollList
-			for _, i := range []int{0, 1, 0} {
+			move := func(i int) {
 				row := i
 				if h.file != "" {
 					row = h.entryRows[i]
 				}
 				a.mouse(event{kind: evMouse, x: 100, y: s.origin() + row*s.stride + 10})
+			}
+			for _, i := range []int{0, 1, 0, 3, 0} {
+				// Several motion events can arrive before the next paint.
+				if i == 3 {
+					move(1)
+					move(2)
+				}
+				move(i)
 				a.drawButtonHint()
 				if a.commitHint == nil || a.commitHint.commitID != h.rows[i].id {
 					t.Fatalf("expected commit %d on the first frame", i)

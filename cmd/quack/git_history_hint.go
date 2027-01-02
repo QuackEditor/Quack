@@ -231,6 +231,7 @@ func (a *app) drawCommitHint(h *commitHint) {
 }
 
 func (a *app) dismissCommitHint() {
+	a.pendingCommitHint = nil
 	if h := a.commitHint; h != nil {
 		a.releaseHoverCard(&h.hoverCard)
 		a.commitHint = nil
@@ -243,7 +244,7 @@ func (a *app) switchCommitHint(i int) {
 	h := a.commitHint
 	a.dismissCommitHint()
 	if i >= 0 && a.commits() == h.history {
-		a.buttonHint = h.history.rows[i].id
+		a.pendingCommitHint = h.history
 	}
 }
 

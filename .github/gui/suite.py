@@ -187,6 +187,25 @@ def text_left(w):
     return sidebar_width(w) + 54
 
 
+def focus_mac_draft(d, rec, left):
+    # The original process can be frontmost before the editor accepts
+    # input again. Retry only the click, never the edit. The caret spans
+    # the row above and below the glyphs even when the status bar is hidden.
+    y = FIRST_LINE_Y
+    for _ in range(3):
+        d.focus()
+        d.click(left+3, y)
+        for _ in range(6):
+            frame = rec.frame(d)
+            strip = frame.crop((left-2, y-10, left+6, y+10)).convert("L")
+            if any(strip.crop((x, 0, x+1, strip.height)).getextrema()[0] >= 100
+                   for x in range(strip.width)):
+                return
+            time.sleep(.1)
+    frame.save(rec.output / "14l-missing-caret.png")
+    raise AssertionError("no first-column caret after returning from the second Mac window")
+
+
 def test_mac_focus(d, rec, name, peer=None):
     # Keep the caret on the first line for both keyboard and mouse activation.
     point = (text_left(d.w), FIRST_LINE_Y)
@@ -642,7 +661,10 @@ def test(driver, exe, root, rec, log):
                     require(renamed.read_bytes() == other, "changing projects saved the draft to disk")
                     # Quit with a new edit that the earlier project switch
                     # could not have stored.
-                    d.click(left, FIRST_LINE_Y)
+                    if isinstance(d, Mac):
+                        focus_mac_draft(d, rec, left)
+                    else:
+                        d.click(left, FIRST_LINE_Y)
                     d.type("z")
                     draft = "z" + draft
                     edited = screen(d, "14m-before-close", 0, retry=True,

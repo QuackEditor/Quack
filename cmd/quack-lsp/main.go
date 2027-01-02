@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/lsphover"
 	"github.com/QuackEditor/Quack/internal/toolpath"
 )
 
@@ -236,7 +237,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	case lspbridge.CodeAction:
 		r.Actions, err = p.active.codeActions(p.root, result)
 	case lspbridge.Hover:
-		r.HoverBlocks, err = hover(result, language)
+		r.HoverBlocks, err = lsphover.Decode(result, language)
 	case lspbridge.Rename:
 		r.Edits, err = p.active.renameEdits(ctx, p.root, params, result)
 	default:

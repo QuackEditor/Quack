@@ -205,7 +205,7 @@ func (a *app) drawTerminals(b box, pad int) {
 	bottom := a.px(b.y + b.h)
 	if t.current == nil {
 		a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
-		a.fillBox(bar, a.top)
+		a.fillBox(bar, a.pane)
 		add := panelClose(bar)
 		a.toolIcon(add, iconPlus, a.overTool(add), false)
 		a.clip = b
@@ -259,7 +259,7 @@ func (a *app) drawTerminals(b box, pad int) {
 func (a *app) drawTermTabs(section *termSection, bar box, pad int) {
 	barTop, barBottom := a.drawY(bar.y), a.drawY(bar.y+bar.h)
 	a.clipBand(bar, barTop, barBottom)
-	a.fillBox(bar, a.top)
+	a.fillBox(bar, a.pane)
 	a.layoutTerminalTabs(section, bar, pad)
 	viewEnd := bar.x + termTabSpace(bar)
 	overStrip := a.mx >= bar.x && a.mx < viewEnd && !a.onSplit(a.mx) && a.term.dividerAt(a.mx, a.my, a.contentBottom()) == 0

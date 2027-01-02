@@ -224,6 +224,25 @@ func TestPanelProblemsSummary(t *testing.T) {
 	}
 }
 
+func TestTerminalTabBackground(t *testing.T) {
+	a := problemsApp(t)
+	a.term = &terminalPanel{visible: true, send: make(chan tb.Request, 4)}
+	tab := &termPane{}
+	section := &termSection{tabs: []*termPane{tab}, active: tab}
+	for _, current := range []*termSection{nil, section} {
+		if current != nil {
+			a.term.current, a.term.sections = current, []*termSection{current}
+		}
+		a.list = a.list[:0]
+		a.drawTerminals(a.problemsPanel(), 15)
+		r := a.drawRect(a.terminalBar())
+		want := quad{uint16(r.x), uint16(r.y), uint16(r.w), uint16(r.h), -1, 0, a.pane}
+		if !slices.Contains(a.list, want) {
+			t.Fatalf("terminal tab row should match the file tree (empty=%v)", current == nil)
+		}
+	}
+}
+
 func TestTerminalTabCloseHover(t *testing.T) {
 	a := problemsApp(t)
 	tab := &termPane{frame: tb.Frame{Title: "/work/quackeditor/quack"}}

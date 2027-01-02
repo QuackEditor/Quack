@@ -750,21 +750,37 @@ func (a *app) problemsPress(e event, doubleClick bool) (after func(), ok bool) {
 	return nil, true
 }
 
-func (a *app) drawProblemSummary(bar, copyButton box) {
+func (a *app) problemSummaryLayout(bar box) (string, box) {
+	button := panelClose(bar)
+	n, w := a.problemCounts()
+	end := bar.x + a.problemCountsWidth(n, w)
+	if end > button.x {
+		button.x = bar.x
+		return "", button
+	}
+	files := "in " + plural(len(a.problems.shown), "file")
+	if right := end + problemCountGap + a.width(&a.small, files); right <= button.x {
+		end = right
+	} else {
+		files = ""
+	}
+	button.x = min(button.x, end+4)
+	return files, button
+}
+
+func (a *app) drawProblemSummary(bar box, tools panelTools) {
 	mid := bar.y + bar.h/2
 	a.clipBand(bar, a.drawY(bar.y), a.drawY(bar.y+bar.h))
 	a.fillBox(bar, a.pane)
-	n, w := a.problemCounts()
-	x := bar.x + problemCountGap
-	if x+a.problemCountsWidth(n, w)-problemCountGap <= copyButton.x {
-		x = a.drawProblemCounts(x, mid, n, w)
-		files := "in " + plural(len(a.problems.shown), "file")
-		if x+a.width(&a.small, files) <= copyButton.x {
-			a.note(x, mid+4, files, a.dim)
+	if tools.copy.x > bar.x {
+		n, w := a.problemCounts()
+		x := a.drawProblemCounts(bar.x+problemCountGap, mid, n, w)
+		if tools.problemFiles != "" {
+			a.note(x, mid+4, tools.problemFiles, a.dim)
 		}
 	}
-	if copyButton.w > 0 {
-		a.drawProblemCopy(copyButton, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
+	if tools.copy.w > 0 && a.overTool(bar) {
+		a.drawProblemCopy(tools.copy, !a.problems.copiedUntil.IsZero() && a.problems.copiedRow == nil)
 	}
 	a.clip = a.problemsPanel()
 	a.topLine(bar.x, bar.y+bar.h, bar.w, a.border)
@@ -794,7 +810,7 @@ func (a *app) drawProblems() {
 		return
 	}
 	if bar := a.problemSummaryBar(header); bar.h > 0 {
-		a.drawProblemSummary(bar, tools.copy)
+		a.drawProblemSummary(bar, tools)
 	}
 	s := a.problemsList()
 	divider := a.drawY(s.top())

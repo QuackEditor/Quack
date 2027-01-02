@@ -506,7 +506,7 @@ func TestProblemsCopy(t *testing.T) {
 		a.w = width
 		b := a.panelTools().copy
 		close := a.problemsClose()
-		if b.x != close.x || b.y != close.y+close.h || close.x+close.w != a.w {
+		if b.x+b.w > a.w || b.y != close.y+close.h || close.x+close.w != a.w {
 			t.Fatal("misaligned Problems controls", b, close)
 		}
 		for _, button := range []box{b, close} {

@@ -169,7 +169,7 @@ func TestPanelHeaderTabPadding(t *testing.T) {
 		a.w = a.Width + width + problemsBar // Allow room for Close.
 		tools := a.panelTools()
 		p, o := tools.problems, tools.output
-		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != o.x || o.x+o.w != p.x || p.x+p.w > tools.close.x || tools.copy.w > 0 && p.x+p.w > tools.copy.x {
+		if tools.terminal.x != a.Width || tools.terminal.x+tools.terminal.w != o.x || o.x+o.w != p.x || p.x+p.w > tools.close.x {
 			t.Fatal("tabs overlap or leave a gap", tools)
 		}
 		if width == 90 {
@@ -210,8 +210,23 @@ func TestPanelProblemsSummary(t *testing.T) {
 	clickAt(a, b.x+b.w-tools.tabPad-1, b.y+b.h/2)
 	tools = a.panelTools()
 	bar := a.problemSummaryBar(a.problemsHeader())
-	if bar.h != problemsBar || bar.y != b.y+b.h || tools.copy != panelClose(bar) || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
+	if bar.h != problemsBar || bar.y != b.y+b.h || a.problemsList().top() != bar.y+bar.h+1 || a.problemAt(bar.x+40, bar.y+10) != -1 {
 		t.Fatal("summary must be above the scrollable rows", tools, bar)
+	}
+	wantX := bar.x + a.problemCountsWidth(1, 41) + problemCountGap + a.width(&a.small, "in 2 files") + 4
+	if tools.copy.x != wantX || tools.copy.y != bar.y || a.overProblemsButton(bar.x+bar.w-1, bar.y+1) {
+		t.Fatal("copy should follow the file count", tools.copy, wantX)
+	}
+	a.icons[iconDuplicate] = box{x: 990, w: 12, h: 12}
+	a.mx = bar.x + bar.w - 2
+	for _, y := range []int{bar.y - 1, bar.y, bar.y + bar.h - 1, bar.y + bar.h} {
+		a.my = y
+		a.list = a.list[:0]
+		a.drawProblemSummary(bar, tools)
+		visible := slices.ContainsFunc(a.list, func(q quad) bool { return q.u == 990 })
+		if visible != bar.has(a.mx, y) {
+			t.Fatal("unexpected summary copy visibility", y, visible)
+		}
 	}
 	a.focused = true
 	a.mx, a.my = tools.copy.x+2, tools.copy.y+2

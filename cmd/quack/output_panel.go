@@ -10,7 +10,7 @@ import (
 type panelTools struct {
 	tabPad                                               int
 	terminal, output, problems, pick, copy, clear, close box
-	problemsTitle                                        string
+	problemsTitle, problemFiles                          string
 }
 
 func (a *app) panelTools() panelTools {
@@ -28,7 +28,7 @@ func (a *app) panelTools() panelTools {
 		t.copy = take()
 		t.clear = take()
 	} else if bar := a.problemSummaryBar(b); bar.w >= problemsBar {
-		t.copy = panelClose(bar)
+		t.problemFiles, t.copy = a.problemSummaryLayout(bar)
 	}
 	space := max(0, right-b.x)
 	if a.logs.visible && a.logs.current != nil {

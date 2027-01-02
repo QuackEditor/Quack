@@ -18,11 +18,29 @@ In **Preferences**, type to find a setting across categories or press `Ctrl+F` t
 
 Use **Shortcuts** to choose a keyboard mode, preset or [shortcut for each command](bindings.md). **Extensions** lets you [find, install and update extensions](extensions.md#use-an-extension) and manage project permissions.
 
+## Where Quack looks for settings
+
+The Settings window saves your **global preferences** for all projects. For **local settings**, create a `.quack` folder in the root of the project you opened and put `settings.json` inside it.
+
+| Platform | Global file by default | Local file relative to the project root |
+| --- | --- | --- |
+| Linux, FreeBSD, NetBSD and OpenBSD | `~/.config/quack/settings.json` | `.quack/settings.json` |
+| macOS | `~/Library/Application Support/quack/settings.json` | `.quack/settings.json` |
+| Windows | `%APPDATA%\quack\settings.json` | `.quack\settings.json` |
+
+On any platform, if `XDG_CONFIG_HOME` is an absolute path, Quack looks for `quack/settings.json` under that directory instead of the default location.
+
+If the global file is missing, Quack uses its built-in defaults and creates `quack/settings.json` the first time you change a preference.
+
+Quack looks for the local file only at the project root. For each file you open, it also checks for `.editorconfig` from the file’s folder up to the project root or the first `root = true`. The project’s `editor` rules override EditorConfig, then matching `languages` rules take precedence. Explicit indentation and wrapping choices for a file win over both.
+
+See the [project settings example](project.md#override-the-defaults) for the local file format. After editing project rules, run **Reload Project Settings**, then **Show Effective File Settings** to see which values apply to the current file and where they came from.
+
 ## Keyboard and tools
 
 **[Keyboard mode](keys.md)** switches between Regular, Vim and Emacs.
 
-**Clear caches** resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars and failed lookups across projects. Quack rebuilds the caches as needed. Your preferences, open tabs, drafts and undo history stay intact.
+**Clear caches** resets the window's display caches and the current project's per-file word wrap choices. It also deletes saved Git avatars, failed lookups and cached extension indexes and images across projects. See [caches and saved data](storage.md) for folder locations on each platform. Your preferences, open tabs, drafts and undo history stay intact.
 
 **[Language servers (LSP)](servers.md)** checks supported files for errors and warnings, shows details on hover and adds navigation and rename actions to the right-click menu. It’s off by default.
 

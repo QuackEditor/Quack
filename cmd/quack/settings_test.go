@@ -368,11 +368,28 @@ func TestSettingsFontScroll(t *testing.T) {
 	}
 }
 
+func TestIgnoreLegacySettings(t *testing.T) {
+	for _, legacy := range []string{"qe", "qc"} {
+		t.Run(legacy, func(t *testing.T) {
+			base := t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", base)
+			dir := filepath.Join(base, legacy)
+			must(t, os.Mkdir(dir, 0700))
+			must(t, os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"FontSize":22}`), 0600))
+			p, err := loadPreferences()
+			must(t, err)
+			if p != defaults() {
+				t.Fatalf("loaded preferences from %s", dir)
+			}
+		})
+	}
+}
+
 func TestPreviousSettings(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
-	must(t, os.MkdirAll(dir+"/qc", 0700))
-	must(t, os.WriteFile(dir+"/qc/settings.json", []byte(`{"Theme":"QuickCode","FontSize":22}`), 0600))
+	must(t, os.MkdirAll(dir+"/quack", 0700))
+	must(t, os.WriteFile(dir+"/quack/settings.json", []byte(`{"Theme":"QuickCode","FontSize":22}`), 0600))
 	p, err := loadPreferences()
 	must(t, err)
 	if p.Theme != "Quack" || p.FontSize != 22 {
@@ -432,12 +449,6 @@ func TestUpgradeConfigAndRecents(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", base)
 	prev := filepath.Join(base, "qe")
 	must(t, os.MkdirAll(prev, 0700))
-	must(t, os.WriteFile(filepath.Join(prev, "settings.json"), []byte(`{"FontSize":21,"Theme":"Nord"}`), 0600))
-	p, err := loadPreferences()
-	must(t, err)
-	if p.Theme != "Nord" || p.FontSize != 21 {
-		t.Fatal(p)
-	}
 	must(t, os.WriteFile(filepath.Join(prev, "snippets.json"), []byte(`{"hi":"hello"}`), 0600))
 	var custom map[string]string
 	must(t, readConfig("snippets.json", &custom))

@@ -16,7 +16,7 @@ Project state lives under `$XDG_STATE_HOME/quack` (by default `~/.local/state/qu
 
 It can contain private code. Quack checkpoints edits periodically and writes the session again on normal exit.
 
-Quack reads existing settings and reuses earlier project folders so your drafts and session locks stay available after an upgrade.
+Quack reuses earlier project folders so your drafts and session locks stay available after an upgrade.
 
 ## Renames and recovery
 

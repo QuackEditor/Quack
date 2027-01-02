@@ -87,6 +87,7 @@ Open a folder, edit your first file or look up a shortcut. Each guide walks you 
 - [Keyboard shortcuts](shortcuts.md) Look up a key combination in Regular mode.
 - [Commands](commands.md) Find commands by name, shortcut or open file.
 - [Settings](settings.md) Find a preference and see how it affects your editor.
+- [Caches and saved data](storage.md) Find Quack’s files and clear caches without losing drafts or file history.
 - [Command line](cli.md) Open a project, start a restricted session or restart the editor.
 
 ## Troubleshooting

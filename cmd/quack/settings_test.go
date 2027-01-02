@@ -495,12 +495,11 @@ func TestInterfaceFontSettings(t *testing.T) {
 	if a.prefs.InterfaceFont == bad || a.settings.problem == "" {
 		t.Fatal("applied a missing interface font")
 	}
-	// Settings saved before the sizes were split keep their appearance.
 	must(t, os.WriteFile(path, []byte(`{"FontSize":20}`), 0600))
 	p, err = loadPreferences()
 	must(t, err)
-	if p.InterfaceSize != 20 {
-		t.Fatal("upgraded size", p.InterfaceSize)
+	if p.InterfaceSize != defaults().InterfaceSize || p.FontSize != 20 {
+		t.Fatal("code size changed the default interface size", p)
 	}
 	must(t, os.WriteFile(path, []byte(`{"FontSize":20,"InterfaceSize":5}`), 0600))
 	p, err = loadPreferences()

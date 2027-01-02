@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
@@ -212,9 +211,6 @@ func (a *app) extensionEdited() {
 	}
 	a.closeHunk()
 	a.keepPreview()
-	if a.checkpoint.IsZero() {
-		a.checkpoint = time.Now().Add(450 * time.Millisecond)
-	}
-	a.scheduleSearch()
+	a.scheduleAfterEdit()
 	a.paint = true
 }

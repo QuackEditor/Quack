@@ -211,9 +211,7 @@ func (a *app) selectOccurrence(skip bool) {
 		count := len(d.carets)
 		d.rememberSelection()
 		err := d.nextOccurrence()
-		if err != nil {
-			a.notify(iconWarning, err.Error())
-		}
+		a.warnError(err)
 		if c.empty() || err != nil || len(d.carets) > count {
 			a.reveal()
 			return
@@ -261,8 +259,7 @@ func (a *app) selectOccurrence(skip bool) {
 			err = m.scan(ctx, root, 0, c.lo(), accept)
 		}
 		return func() {
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			if hit.Head < 0 {
@@ -310,8 +307,7 @@ func (a *app) replaceMatches(query string) {
 			return len(ops) <= limit
 		})
 		return func() {
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			if len(ops) > limit {

@@ -41,8 +41,7 @@ func (a *app) confirmDiscard(s syncSnapshot, item entry, name string, disk, inde
 	label := "Discard changes in " + item.name
 	if i := slices.IndexFunc(a.Tabs, func(t *tab) bool { return !t.Untitled && t.Name == item.name && t.dirty() }); i >= 0 {
 		draft = a.Tabs[i]
-		if err := a.loadTab(draft); err != nil {
-			a.notify(iconWarning, err.Error())
+		if a.warnError(a.loadTab(draft)) {
 			return
 		}
 		edits = draft.doc.root
@@ -69,8 +68,7 @@ func (a *app) confirmDiscard(s syncSnapshot, item entry, name string, disk, inde
 			_, err = gitRun(ctx, s.Root, "", "--literal-pathspecs", "restore", "--worktree", "--", filepath.ToSlash(name))
 			return err
 		}, func(err error) {
-			if err != nil {
-				a.notify(iconWarning, err.Error())
+			if a.warnError(err) {
 				return
 			}
 			if draft != nil && slices.Contains(a.Tabs, draft) && same() {

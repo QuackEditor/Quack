@@ -336,9 +336,7 @@ func (a *app) vimText(key string) {
 			a.vimOperator(d, c)
 		case keys == "J" && f.field == nil:
 			version := d.version
-			if err := d.lineCommand(joinLines); err != nil {
-				a.message(err.Error())
-			}
+			a.messageError(d.lineCommand(joinLines))
 			if v.mode >= visual && d.version != version {
 				// The selection no longer fits the joined text.
 				v.mode, v.selection = normal, nil
@@ -372,8 +370,7 @@ func (a *app) vimText(key string) {
 			}
 		case v.mode >= visual && strings.HasPrefix(c.motion, "r"):
 			n, err := v.replaceSelection(d, c.motion[1:])
-			if err != nil {
-				a.message(err.Error())
+			if a.messageError(err) {
 				return
 			}
 			keys = strconv.Itoa(n) + c.motion

@@ -306,11 +306,8 @@ func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
 // Stop Git as soon as the reply budget is spent, even with a huge diff.
 func readGitOutput(cmd *exec.Cmd, limit int) ([]byte, bool, error) {
 	cancelGitChildren(cmd)
-	pipe, err := cmd.StdoutPipe()
+	pipe, err := startOutput(cmd)
 	if err != nil {
-		return nil, false, err
-	}
-	if err = cmd.Start(); err != nil {
 		return nil, false, err
 	}
 	data, err := io.ReadAll(io.LimitReader(pipe, int64(limit)+1))
@@ -432,9 +429,7 @@ func (g *gitTracker) stop() {
 	if g.preload != nil {
 		g.preload.cancel()
 	}
-	if g.cancel != nil {
-		g.cancel()
-	}
+	cancelIfSet(g.cancel)
 	g.watch.close()
 }
 
@@ -450,9 +445,7 @@ func (a *app) pollGit(now time.Time) {
 	if g.result != nil {
 		select {
 		case status := <-g.result:
-			if g.cancel != nil {
-				g.cancel()
-			}
+			cancelIfSet(g.cancel)
 			g.cancel, g.result = nil, nil
 			if h := g.preload; h != nil {
 				g.preload = nil

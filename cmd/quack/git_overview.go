@@ -109,11 +109,8 @@ func overviewPatch(ctx context.Context, root string, args []string, ids ...strin
 	args = append(args, "--raw", "-z", "--patch", "--unified=3", "--inter-hunk-context=0", "--no-textconv", "--no-color", "--submodule=short")
 	args = append(args, ids...)
 	cmd := gitCommand(ctx, root, append(args, "--")...)
-	out, err := cmd.StdoutPipe()
+	out, err := startOutput(cmd)
 	if err != nil {
-		return nil, err
-	}
-	if err = cmd.Start(); err != nil {
 		return nil, err
 	}
 	files, err := readPatch(out)

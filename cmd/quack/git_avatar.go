@@ -143,9 +143,7 @@ type avatarStore struct {
 }
 
 func (s *avatarStore) stop() {
-	if s.cancel != nil {
-		s.cancel()
-	}
+	cancelIfSet(s.cancel)
 	*s = avatarStore{}
 }
 

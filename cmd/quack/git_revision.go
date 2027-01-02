@@ -59,9 +59,7 @@ func (a *app) paneName(d *document) string {
 
 func (a *app) closeRevision() {
 	if p := a.revision; p != nil {
-		if p.cancel != nil {
-			p.cancel()
-		}
+		cancelIfSet(p.cancel)
 		a.cancelScan()
 		a.stopScroll()
 		a.target = nil
@@ -305,9 +303,7 @@ func (a *app) pollRevision(now time.Time) {
 		p.start(a.revisionRoot())
 	}
 	if p.snapshot != p.draft.root {
-		if p.cancel != nil {
-			p.cancel()
-		}
+		cancelIfSet(p.cancel)
 		if p.old == nil || p.restore {
 			a.closeRevision()
 			a.message(errChangeMoved.Error())

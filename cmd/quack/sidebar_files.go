@@ -28,8 +28,7 @@ func (a *app) rebuild() {
 		if list == nil {
 			var err error
 			list, err = r.list(a.Expanded)
-			if err != nil {
-				a.notify(iconWarning, err.Error())
+			if a.warnError(err) {
 				return
 			}
 		}

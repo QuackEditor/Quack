@@ -54,8 +54,7 @@ func (a *app) playAttack(stop <-chan os.Signal) {
 	a.flush(true)
 	a.paint = true
 	view, err := win.captureAttack(g)
-	if err != nil {
-		a.notify(iconWarning, err.Error())
+	if a.warnError(err) {
 		return
 	}
 	defer view.close(win)

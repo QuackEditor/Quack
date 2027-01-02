@@ -312,11 +312,8 @@ func (h *gitHistory) stream(ctx context.Context, root, path string, q *historyQu
 	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.StdoutPipe()
+	out, err := startOutput(cmd)
 	if err != nil {
-		return batch, err
-	}
-	if err = cmd.Start(); err != nil {
 		return batch, err
 	}
 	defer func() {

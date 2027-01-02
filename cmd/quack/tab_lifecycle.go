@@ -408,8 +408,7 @@ func (a *app) checkDisk() {
 	if a.remote != nil && len(a.Tabs) > 1 {
 		var err error
 		stat, err = a.remote.tabStats(a.Tabs)
-		if err != nil {
-			a.notify(iconWarning, err.Error())
+		if a.warnError(err) {
 			return
 		}
 	}

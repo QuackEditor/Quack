@@ -61,10 +61,7 @@ func (a *app) stageEditorMenu(m *treeMenu) {
 		if !a.liveComparison(p) {
 			return
 		}
-		item := entry{name: a.activeName()}
-		if a.review != nil {
-			item = a.review.item
-		}
+		item := a.reviewItem()
 		sel := newGitSelection()
 		for _, c := range m.doc.carets {
 			if c.empty() {

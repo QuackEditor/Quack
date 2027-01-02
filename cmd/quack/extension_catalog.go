@@ -166,9 +166,7 @@ func (a *app) runExtensionCommand(c command) bool {
 		}
 		for id, run := range a.extensions.runs {
 			run.cancelled = true
-			if run.stopFormat != nil {
-				run.stopFormat()
-			}
+			cancelIfSet(run.stopFormat)
 			if !a.extensions.client.send(extbridge.Message{ID: id, Kind: extbridge.Cancel}) {
 				a.stopExtensions() // it no longer reads
 				break

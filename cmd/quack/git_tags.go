@@ -89,8 +89,7 @@ func (a *app) createTag(s syncSnapshot, id string) {
 				_, err := gitRun(ctx, s.Root, message, args...)
 				return err
 			}, func(err error) {
-				if err != nil {
-					a.notify(iconWarning, err.Error())
+				if a.warnError(err) {
 					return
 				}
 				a.notify(iconCheck, "Created tag "+name+" at "+id[:7])
@@ -149,8 +148,7 @@ func (a *app) deleteTag(s syncSnapshot, name string) {
 		_, err = gitRun(ctx, s.Root, "", "tag", "-d", "--", name)
 		return err
 	}, func(err error) {
-		if err != nil {
-			a.notify(iconWarning, err.Error())
+		if a.warnError(err) {
 			return
 		}
 		a.notify(iconCheck, "Deleted tag "+name+" · was "+was[:7])

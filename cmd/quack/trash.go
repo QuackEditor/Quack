@@ -71,8 +71,7 @@ func (a *app) promptTrash(item entry) {
 			defer cancel()
 			reply, err := server.request(ctx, request)
 			return func() {
-				if err != nil {
-					a.notify(iconWarning, err.Error())
+				if a.warnError(err) {
 					return
 				}
 				if a.remoteFor(item.name) != r || r.server != server || a.restricted() || a.saving != nil || a.moving != nil || a.trash != nil || a.dialog != "" {
@@ -167,8 +166,7 @@ func (a *app) finishTrash() {
 	case err := <-t.done:
 		a.trash, a.dialog, a.focus = nil, "", "tree"
 		a.rebuild()
-		if err != nil {
-			a.notify(iconWarning, err.Error())
+		if a.warnError(err) {
 			return
 		}
 		// Keep open buffers and drafts available, including unloaded tabs.

@@ -179,6 +179,24 @@ func (a *app) notify(id symbol, s string) {
 	a.until = time.Now().Add(4 * time.Second)
 	a.paint = true
 }
+
+func cancelIfSet(cancel context.CancelFunc) {
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (a *app) messageError(err error) bool { return a.notifyError(iconInfo, err) }
+func (a *app) warnError(err error) bool    { return a.notifyError(iconWarning, err) }
+
+func (a *app) notifyError(id symbol, err error) bool {
+	if err == nil {
+		return false
+	}
+	a.notify(id, err.Error())
+	return true
+}
+
 func (a *app) editDone() {
 	a.cancelHints()
 	a.completion = nil
@@ -191,11 +209,16 @@ func (a *app) editDone() {
 	a.keepPreview()
 	a.reveal()
 	a.nav.lastEdit = a.location()
+	a.scheduleAfterEdit()
+}
+
+func (a *app) scheduleAfterEdit() {
 	if a.checkpoint.IsZero() {
 		a.checkpoint = time.Now().Add(450 * time.Millisecond)
 	}
 	a.scheduleSearch()
 }
+
 func (a *app) tick() {
 	if len(a.setups) > 0 {
 		a.pollSetups()

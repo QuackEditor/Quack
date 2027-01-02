@@ -211,8 +211,7 @@ func (a *app) openConflict(s syncSnapshot, d *conflictDraft) {
 		return
 	}
 	r, e := loadSyncRecord(s.Root)
-	if e != nil {
-		a.message(e.Error())
+	if a.messageError(e) {
 		return
 	}
 	if r != nil && r.Project != a.root {
@@ -323,8 +322,7 @@ func (a *app) resumeConflict(s syncSnapshot, r *syncRecord) {
 	if d.Left.Mode != "" && d.Right.Mode != "" {
 		actions = append(actions, side(iconUseBoth, "Keep both and save %s separately", 1, func() {
 			a.syncInput(title, "New repository path", d.Name+".incoming", func(name string) {
-				if err := putVersion(s.Root, name, syncFile{}, d.Right); err != nil {
-					a.message(err.Error())
+				if a.messageError(putVersion(s.Root, name, syncFile{}, d.Right)) {
 					return
 				}
 				d.Result = d.Left
@@ -344,8 +342,7 @@ func (a *app) resolveFile(s syncSnapshot, r *syncRecord, stage bool) {
 		a.runRestore(s, r, true)
 		return
 	}
-	if err := r.save(); err != nil {
-		a.message(err.Error())
+	if a.messageError(r.save()) {
 		return
 	}
 	label := "Saving " + d.Name
@@ -410,8 +407,7 @@ func abortChoice(s syncSnapshot) menuAction {
 func (a *app) recoveryRecord(s syncSnapshot) (*syncRecord, bool) {
 	a.storeMerge()
 	r, e := loadSyncRecord(s.Root)
-	if e != nil {
-		a.message(e.Error())
+	if a.messageError(e) {
 		return nil, false
 	}
 	if r != nil && r.Project != "" && r.Project != a.root {
@@ -447,8 +443,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 	}
 	discard := func() {
 		a.closeMerge()
-		if err := r.clear(); err != nil {
-			a.message(err.Error())
+		if a.messageError(r.clear()) {
 			return
 		}
 		a.syncUI.recovery = false
@@ -465,8 +460,7 @@ func (a *app) recoverMenu(s syncSnapshot) {
 				r.Replaced = nil
 				r.Updated = s.Head
 				r.Phase = "restore"
-				if e := r.save(); e != nil {
-					a.message(e.Error())
+				if a.messageError(r.save()) {
 					return
 				}
 			}

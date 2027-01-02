@@ -210,8 +210,8 @@ func (k diffKey) patch(cmd *exec.Cmd) gitDiff {
 			return gitDiff{}
 		}
 	}
-	patch, err := cmd.StdoutPipe()
-	if err != nil || cmd.Start() != nil {
+	patch, err := startOutput(cmd)
+	if err != nil {
 		return gitDiff{}
 	}
 	var done chan error

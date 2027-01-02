@@ -50,9 +50,7 @@ func (a *app) repoSaved(name string) {
 }
 
 func (p *repoPanel) stop() {
-	if p.cancel != nil {
-		p.cancel()
-	}
+	cancelIfSet(p.cancel)
 	p.cancel, p.results, p.folders = nil, nil, nil
 	p.localPending = 0
 }

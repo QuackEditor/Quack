@@ -66,9 +66,7 @@ func diagnose(root string) error {
 		a.tick()
 		a.paintFrame(time.Now())
 		if a.quit && a.saving == nil {
-			if a.cancel != nil {
-				a.cancel()
-			}
+			cancelIfSet(a.cancel)
 			return s.persist()
 		}
 		select {

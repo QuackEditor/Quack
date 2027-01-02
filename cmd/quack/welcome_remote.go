@@ -26,9 +26,7 @@ func (a *app) remotePrompt() (string, ink, string) {
 
 func (a *app) dismissRemote() {
 	w := a.welcome
-	if w.cancelRemote != nil {
-		w.cancelRemote()
-	}
+	cancelIfSet(w.cancelRemote)
 	w.message = ""
 	a.dialog, a.focus, a.drag = "", "code", ""
 	a.dialogPressed, a.closeFocus = noPart, noPart

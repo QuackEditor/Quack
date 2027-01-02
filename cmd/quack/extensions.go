@@ -383,8 +383,7 @@ func (a *app) sendExtension(ext *installedExtension, method string, data json.Ra
 
 func (a *app) launchExtension(ext *installedExtension, name, method string, q extbridge.Run) uint64 {
 	id, err := a.callExtension(ext, method, q)
-	if err != nil {
-		a.notify(iconWarning, err.Error())
+	if a.warnError(err) {
 		return 0
 	}
 	a.extensions.runs[id] = &extensionRun{ext: ext, name: name, origin: a.extensionOrigin(), labelAt: time.Now().Add(extensionLabel)}
@@ -421,9 +420,7 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		r.ask, r.picker = 0, nil
 		a.finishCommands(false)
 	}
-	if r.stopFormat != nil {
-		r.stopFormat()
-	}
+	cancelIfSet(r.stopFormat)
 	a.extensions.programs.stop(func(p *extensionProgram) bool { return p.run == r }) // nothing waits for them
 	if err == nil || err.Code == extbridge.Cancelled {
 		return

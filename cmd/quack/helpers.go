@@ -36,6 +36,15 @@ func helperPath(name string) (string, error) {
 	return path, nil
 }
 
+// The caller reads stdout and waits for the command.
+func startOutput(cmd *exec.Cmd) (io.ReadCloser, error) {
+	out, err := cmd.StdoutPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	return out, err
+}
+
 // Each helper has one reader. Finish reading before Wait closes both pipes.
 // Even after killing a child, a grandchild may still hold stdout open.
 func startHelper(ctx context.Context, cmd *exec.Cmd, grace time.Duration) (io.WriteCloser, io.ReadCloser, error) {

@@ -579,8 +579,7 @@ func (a *app) startStage(r *stageRequest) {
 				continue
 			}
 			if t.dirty() {
-				if err := a.loadTab(t); err != nil {
-					a.message(err.Error())
+				if a.messageError(a.loadTab(t)) {
 					return
 				}
 				r.tab, r.snapshot = t, t.doc.root

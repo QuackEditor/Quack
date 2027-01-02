@@ -227,9 +227,7 @@ func (a *app) webMouse(e event) bool {
 						a.closeWeb(p)
 					}
 				} else if move.has(e.x, e.y) {
-					if err := a.moveWeb(p); err != nil {
-						a.message(err.Error())
-					}
+					a.messageError(a.moveWeb(p))
 				} else if v.state == "ready" {
 					a.focusWeb(slot)
 				}

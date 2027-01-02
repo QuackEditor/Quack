@@ -346,10 +346,7 @@ func (a *app) replaceInProject(r projectReplacement) error {
 	if a.doc() != nil {
 		a.editDone()
 	} else {
-		if a.checkpoint.IsZero() {
-			a.checkpoint = time.Now().Add(450 * time.Millisecond)
-		}
-		a.scheduleSearch()
+		a.scheduleAfterEdit()
 	}
 	done := "Replaced " + countLabel(total, "match", "matches") + " in " + countLabel(len(r.files)-skipped, "file", "files")
 	if skipped > 0 {

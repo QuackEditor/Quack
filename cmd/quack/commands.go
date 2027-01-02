@@ -920,8 +920,7 @@ func (a *app) runCommand(c command) {
 		if d.src != nil && d.src.ready != nil && !d.indexedThrough(d.main().Head) {
 			err := d.installIndex(<-d.src.indexResults())
 			a.finishJump(d, err)
-			if err != nil {
-				a.notify(iconWarning, err.Error())
+			if a.warnError(err) {
 				return
 			}
 		}

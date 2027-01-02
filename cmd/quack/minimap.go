@@ -297,9 +297,7 @@ type minimap struct {
 }
 
 func (m *minimap) stop() {
-	if m.cancel != nil {
-		m.cancel()
-	}
+	cancelIfSet(m.cancel)
 	m.cancel, m.result, m.due = nil, nil, time.Time{}
 }
 

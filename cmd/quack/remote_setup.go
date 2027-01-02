@@ -230,11 +230,8 @@ func (s *remoteServer) request(ctx context.Context, q remotehost.Request) (remot
 	}
 	cmd := s.project.sshCommand(ctx, s.command)
 	cmd.Stdin = io.MultiReader(bytes.NewReader(append(data, '\n')), bytes.NewReader(q.Git.Result))
-	out, err := cmd.StdoutPipe()
+	out, err := startOutput(cmd)
 	if err != nil {
-		return reply, err
-	}
-	if err = cmd.Start(); err != nil {
 		return reply, err
 	}
 	limit := int64(65536)
@@ -330,8 +327,7 @@ func (a *app) initRemote(r *sshProject, ask bool) {
 				if err == nil {
 					err = os.WriteFile(approval, []byte(r.authority()), 0600)
 				}
-				if err != nil {
-					a.message(err.Error())
+				if a.messageError(err) {
 					return
 				}
 				a.initRemote(r, true)

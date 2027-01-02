@@ -344,9 +344,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			a.repoCancel()
 		}
 		if (a.quit || a.closeProject) && a.repoJob == nil && a.syncUI.busy == nil && a.saving == nil && a.copying == nil && a.moving == nil && !a.trashing() && a.gitJob == nil && a.clearingCaches == nil {
-			if a.cancel != nil {
-				a.cancel()
-			}
+			cancelIfSet(a.cancel)
 			win.rememberWindow(s)
 			if (a.syncUI.editor == nil || a.syncUI.editor.save()) && a.store() {
 				if a.restart.exe != "" {

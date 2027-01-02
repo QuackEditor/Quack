@@ -111,10 +111,7 @@ func (a *app) pickGitLine(e event, p *revisionPreview) bool {
 		return true
 	}
 	if p.picked != nil && e.button == 3 && p.picked.side(p.right)[line] {
-		item := entry{name: a.activeName()}
-		if a.review != nil {
-			item = a.review.item
-		}
+		item := a.reviewItem()
 		a.gitMenu(e, item, p.picked, "")
 		a.treeMenu.preview = p
 		a.treeMenu.git.expected = p.hunks
@@ -137,11 +134,15 @@ func (a *app) pickGitLine(e event, p *revisionPreview) bool {
 	return false
 }
 
-func (a *app) changeMenu(e event, p *revisionPreview, h *gitHunk) {
-	item := entry{name: a.activeName()}
+func (a *app) reviewItem() entry {
 	if a.review != nil {
-		item = a.review.item
+		return a.review.item
 	}
+	return entry{name: a.activeName()}
+}
+
+func (a *app) changeMenu(e event, p *revisionPreview, h *gitHunk) {
+	item := a.reviewItem()
 	r := &stageRequest{item: item, status: a.git.gitStatus, selection: gitBlock(h), expected: p.hunks}
 	valid := func() bool {
 		if !a.liveComparison(p) || p.hunkAt(p.changeRow(h)) != h {

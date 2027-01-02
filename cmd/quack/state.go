@@ -283,13 +283,7 @@ func stagedWrite(path string, prepare func(*os.File) error, publish func(string)
 			os.Remove(f.Name())
 		}
 	}()
-	err = prepare(f)
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
+	err = syncAndClose(f, prepare(f))
 	if err != nil {
 		return err
 	}

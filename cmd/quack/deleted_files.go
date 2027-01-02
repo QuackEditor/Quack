@@ -193,8 +193,7 @@ func (a *app) recoverDeletedFiles(folder string) {
 	a.asyncScan(func(ctx context.Context) func() {
 		files, err := deletedHistory(ctx, root, dir, folder, p, r)
 		return func() {
-			if err != nil {
-				a.notify(iconWarning, err.Error())
+			if a.warnError(err) {
 				return
 			}
 			if len(files) == 0 {
@@ -291,12 +290,8 @@ func writeRecovered(root, name string, data []byte) error {
 		return err
 	}
 	created, _ := f.Stat()
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
+	_, err = f.Write(data)
+	err = syncAndClose(f, err)
 	if err != nil && created != nil {
 		if now, e := project.Lstat(name); e == nil && os.SameFile(created, now) {
 			project.Remove(name)

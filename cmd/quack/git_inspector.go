@@ -70,9 +70,7 @@ func (v *commitInspector) busy() bool {
 func (v *commitInspector) stop() {
 	if v != nil {
 		v.cancel()
-		if v.cancelFile != nil {
-			v.cancelFile()
-		}
+		cancelIfSet(v.cancelFile)
 		v.overview.release(false)
 	}
 }
@@ -292,9 +290,7 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	if i < 0 || i >= len(v.paths) {
 		return
 	}
-	if v.cancelFile != nil {
-		v.cancelFile()
-	}
+	cancelIfSet(v.cancelFile)
 	if v.selected >= 0 {
 		v.line, v.scroll = 0, 0
 	}
@@ -354,9 +350,7 @@ func (a *app) loadFile(v *commitInspector, i int) {
 
 // Close the comparison but not the commit, with no file selected.
 func (a *app) closeInspectedFile(v *commitInspector) {
-	if v.cancelFile != nil {
-		v.cancelFile()
-	}
+	cancelIfSet(v.cancelFile)
 	a.closeRevision()
 	a.stopScroll()
 	v.selected, v.preview, v.cancelFile, v.keep, v.line = -1, nil, nil, false, 0

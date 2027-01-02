@@ -263,11 +263,8 @@ func writePackage(ctx context.Context, repo, commit, dir string) error {
 	}
 	cmd := gitCommand(ctx, filepath.Dir(repo), "--git-dir="+repo, "cat-file", "--batch")
 	cmd.Stdin = &names
-	out, err := cmd.StdoutPipe()
+	out, err := startOutput(cmd)
 	if err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
 		return err
 	}
 	defer cmd.Wait()
@@ -422,8 +419,7 @@ func (a *app) installExtension(address string) {
 func (a *app) installVersion(want registry.Entry) {
 	x := &a.extensions
 	address := want.Repository
-	if err := checkPackageURL(address); err != nil {
-		a.notify(iconWarning, err.Error())
+	if a.warnError(checkPackageURL(address)) {
 		return
 	}
 	if x.stopFetch != nil {

@@ -371,8 +371,7 @@ func (a *app) rebaseRecent(s syncSnapshot) {
 func (a *app) startRebase() {
 	e := a.rebase
 	steps, err := a.rebaseSteps()
-	if err != nil {
-		a.message(err.Error())
+	if a.messageError(err) {
 		return
 	}
 	messages := make([]string, len(steps))

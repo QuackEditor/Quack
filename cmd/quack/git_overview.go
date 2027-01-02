@@ -430,11 +430,10 @@ const overviewNumberPad = 8
 
 func overviewTitle(label string) string { return "Changes (" + label + ")" }
 
-// The overview of the open commit has a tab of its own beside the file open
-// from it, unless a kept tab holds it already.
+// The temporary overview gives up its slot when a file is selected.
 func (a *app) overviewName() string {
 	v := a.inspection()
-	if v == nil || !v.overviewOpen() || a.keptOverview(v.ref) >= 0 {
+	if v == nil || v.selected >= 0 || !v.overviewOpen() || a.keptOverview(v.ref) >= 0 {
 		return ""
 	}
 	if v.id == "" && v.ref.Range == nil && v.ref.From == "" && v.ref.ID != "" {
@@ -567,8 +566,8 @@ func (a *app) openKeptOverview(t *tab) {
 	a.focus = "code"
 }
 
-// Leaving the commit for another tab keeps what was open from it. Both tabs
-// stay temporary until they are kept or another commit takes their place.
+// Only the visible preview gets a tab when leaving the commit. The cached
+// overview remains available for Back while a file is selected.
 func (a *app) stashCommit() (name string) {
 	v := a.inspection()
 	if v == nil || v.ref.ID == "" || v.restoring != nil || v.id == "" && (v.ref.Range != nil || v.ref.From != "") {
@@ -593,7 +592,7 @@ func (a *app) stashCommit() (name string) {
 		name = t.Name
 	}
 	path := a.guestFile()
-	if v.overviewOpen() && a.keptOverview(v.ref) < 0 {
+	if v.selected < 0 && v.overviewOpen() && a.keptOverview(v.ref) < 0 {
 		if v.overview != nil {
 			v.overview.kept = true
 		}
@@ -620,7 +619,12 @@ func (a *app) dropStashed(drop func(*tab) bool) {
 			continue
 		}
 		a.forgetUntitled(t)
-		t.diff.page.release(true)
+		if v := a.inspection(); v != nil && v.overview != nil && v.overview == t.diff.page {
+			// The inspector still owns the page, including any pending load.
+			v.overview.kept = false
+		} else {
+			t.diff.page.release(true)
+		}
 		if p := t.diff.revisionPreview; p != nil && a.revision == p {
 			a.closeRevision()
 		}
@@ -641,19 +645,16 @@ func (a *app) dropStashed(drop func(*tab) bool) {
 
 // Open another commit in place of the temporary one.
 func (a *app) replaceInspection(path string, line int, ref commitRef) {
-	a.dropStashed(func(t *tab) bool { return !t.diff.ref.same(ref) })
+	a.dropStashed(func(t *tab) bool { return !t.diff.ref.same(ref) || t.diff.path != path })
 	a.beginInspection(path, line, ref)
 }
 
-// Select the overview while a file is open from the commit, which stays.
+// Returning to the overview replaces the file preview in the same slot.
 func (a *app) returnToOverview(v *commitInspector) {
-	if v.overview == nil {
-		a.showOverview(v)
-	}
+	a.dropStashed(func(t *tab) bool { return !t.diff.whole() })
+	a.closeInspectedFile(v)
 	a.stashCommit()
 	if i := a.keptOverview(v.ref); i >= 0 {
-		a.switchTab(i)
-		return
+		a.selectKept(i)
 	}
-	a.closeInspectedFile(v)
 }

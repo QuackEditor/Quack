@@ -283,18 +283,19 @@ func TestKeepOverview(t *testing.T) {
 		a.layoutGuest(700)
 	}
 
-	// The file opens beside the overview. Its tab leads back there.
+	// A file replaces the temporary overview. Closing it returns there.
 	one := open("two")
 	id := a.inspection().id
 	press(a, "F8", 0)
 	waitHistory(t, a)
 	a.layoutGuest(700)
-	if a.guest.w == 0 || a.overviewTab.w == 0 || a.guest.x != a.overviewTab.x+a.overviewTab.w-tabOverlap || a.overviewSelected() {
-		t.Fatal("expected two tabs", a.overviewTab, a.guest)
+	if a.guest.w == 0 || a.overviewTab.w != 0 || a.overviewSelected() {
+		t.Fatal("expected only the file preview", a.overviewTab, a.guest)
 	}
-	press2(a.overviewTab, 60, 1)
-	if a.overview() != one || a.guest.w != 0 || !a.showingKept() || len(a.Tabs) != 2 || !a.Tabs[0].Preview || !a.Tabs[1].Preview {
-		t.Fatal("the tab did not return to the overview", len(a.Tabs))
+	a.closePreview()
+	a.layoutGuest(700)
+	if a.overview() != one || a.guest.w != 0 || a.overviewTab.w == 0 || len(a.Tabs) != 0 {
+		t.Fatal("the file did not return to the overview", len(a.Tabs))
 	}
 
 	// Closing it goes back to the list.
@@ -492,7 +493,22 @@ func TestCommitStaysAcrossTabs(t *testing.T) {
 		t.Fatal("the overview is not on screen")
 	}
 
-	// So does a file open from the commit.
+	// A temporary overview already in the tab strip is replaced too.
+	press(a, "F8", 0)
+	waitHistory(t, a)
+	tabs("a.go")
+	a.switchTab(0)
+	tabs("a.go", "a.go ("+id+")")
+	a.switchTab(1)
+	a.returnToOverview(a.inspection())
+	waitHistory(t, a)
+	tabs("a.go", whole)
+	if !a.current().Preview || !a.showingKept() {
+		t.Fatal("expected only the overview preview after returning")
+	}
+	// Explicitly keeping the overview lets files open beside it.
+	a.keepPreview()
+	one = a.overview()
 	press(a, "F8", 0)
 	waitHistory(t, a)
 	p := a.revision
@@ -518,7 +534,7 @@ func TestCommitStaysAcrossTabs(t *testing.T) {
 		t.Fatal("closing the file should return to the overview")
 	}
 
-	// An ordinary preview doesn't take the place of a commit's.
+	// An ordinary preview leaves the kept overview in place.
 	a.openMode("b.go", true)
 	tabs("a.go", whole, "b.go")
 	a.removeTab(2, false)
@@ -526,7 +542,7 @@ func TestCommitStaysAcrossTabs(t *testing.T) {
 		t.Fatal("expected the tab used before")
 	}
 
-	// Closing the overview goes back, along with its file.
+	// Closing the kept overview also dismisses the temporary file beside it.
 	press(a, "F8", 0)
 	waitHistory(t, a)
 	a.switchTab(1)
@@ -564,5 +580,46 @@ func TestCommitStaysAcrossTabs(t *testing.T) {
 	waitHistory(t, a)
 	if a.overview() == nil || a.inspection().id[:7] != id {
 		t.Fatal("the commit did not load")
+	}
+}
+
+func TestCommitPreviewFirstDrag(t *testing.T) {
+	root, run := gitFixture(t)
+	must(t, os.WriteFile(filepath.Join(root, "a.go"), []byte("first\n"), 0644))
+	run("add", ".")
+	run("commit", "-qm", "base")
+	for _, state := range []string{"loading", "loaded"} {
+		t.Run(state, func(t *testing.T) {
+			a := historyApp(t, root)
+			a.w, a.h, a.Width = 1100, 600, 260
+			prepareStatusPainter(a)
+			overviewGlyphs(a)
+			a.openMode("a.go", false)
+			file := a.current()
+			a.toggleHistory()
+			waitHistory(t, a)
+			a.chooseHistory(historyIndex(t, a, "base"), -1, false)
+			waitHistory(t, a)
+			a.layoutGuest(700)
+			v := a.inspection()
+			s := a.sidebarList()
+			a.inspectorPress(event{kind: evDown, button: 1, x: 60, y: s.origin() + v.fileRow(0)*s.stride + 4}, s, v)
+			a.layoutGuest(700)
+			if a.guest.w == 0 || a.overviewTab.w != 0 {
+				t.Fatal("file must replace the overview")
+			}
+			if state == "loaded" {
+				waitHistory(t, a)
+			}
+			// Motion and release can precede the next paint.
+			x := a.guest.x + 35
+			a.mouse(event{kind: evDown, button: 1, x: x, y: tabMid})
+			a.mouse(event{kind: evMouse, x: a.Width + 15, y: tabMid})
+			a.mouse(event{kind: evUp, button: 1, x: a.Width + 15, y: tabMid})
+			waitHistory(t, a)
+			if len(a.Tabs) != 2 || a.Active != 0 || !a.current().Preview || a.Tabs[1] != file || !a.showingKept() || a.comparedFile() != "a.go" {
+				t.Fatal("first drag did not move the preview", len(a.Tabs), a.Active)
+			}
+		})
 	}
 }

@@ -13,6 +13,7 @@ const (
 type tabDrag struct {
 	press, grab, grabY int
 	moving, outside    bool
+	guest              bool
 	to                 int
 }
 
@@ -49,6 +50,16 @@ func (a *app) moveTabDrag(now time.Time) {
 	d.outside = a.groupDrop().split
 	if !d.outside && !d.moving && abs(a.mx-d.press) < 4 {
 		return
+	}
+	if d.guest {
+		// Defer creating a real tab until the pointer crosses the drag
+		// threshold. Motion and release can precede the next paint.
+		if !a.selectGuestTab() {
+			r.drag = nil
+			return
+		}
+		d.guest = false
+		a.layoutGuest(r.space)
 	}
 	if r.transition != nil {
 		// Dragging takes over the strip. Start the neighbors at their

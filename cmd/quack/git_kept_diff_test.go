@@ -442,10 +442,13 @@ func TestCommitDiffTabWidth(t *testing.T) {
 	if width < a.width(&a.italic, title)+tabLabel+tabEnd {
 		t.Fatal("initial tab truncated the filename", width, title)
 	}
-	for _, i := range []int{0, 2} {
+	for _, i := range []int{0, 1} {
 		a.switchTab(i)
 		a.layoutGuest(900)
-		if got := a.tabRow.titles[2]; got.w != width || got.label != title {
+		if len(a.tabRow.titles) != 2 {
+			t.Fatal("unexpected overview beside file preview")
+		}
+		if got := a.tabRow.titles[1]; got.w != width || got.label != title {
 			t.Fatalf("switching to tab %d changed %q (%d) to %q (%d)", i, title, width, got.label, got.w)
 		}
 	}

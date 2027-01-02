@@ -303,7 +303,7 @@ func (a *app) inspectFile(v *commitInspector, i int) {
 	if n := a.keptTab(v, v.paths[i]); n >= 0 && commit != "" && v.line == 0 {
 		kept = a.Tabs[n]
 	}
-	a.dropStashed(func(t *tab) bool { return t != kept && !t.diff.whole() })
+	a.dropStashed(func(t *tab) bool { return t != kept })
 	if kept != nil {
 		if n := slices.Index(a.Tabs, kept); n >= 0 {
 			v.selected, v.preview, v.cancelFile, v.note = i, nil, nil, ""
